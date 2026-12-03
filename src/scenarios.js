@@ -1,0 +1,418 @@
+// Szenarien. Parameter als [leicht, schwer] werden je nach Schwierigkeitsstufe interpoliert.
+// Einheiten: Compliance l/cmH2O, Resistance cmH2O/(l/s), Volumina l, VO2/VCO2 ml/min,
+// Hb g/dl, HCO3 mmol/l, Laktat mmol/l, Laktatbildung mmol/l/min, Kapillarleck l/h, Blutung l/min.
+// Alle Zahlen sind Lehr-Kalibrierungen (siehe docs/MODELL.md) und keine klinischen Referenzen.
+
+export const BASE_PARAMS = {
+  complianceOpen: 0.08,
+  recruitable: 0,
+  pClose50: 5,
+  openingOffset: 15,
+  rInsp: 3,
+  rExp: 3,
+  frc: 2.5,
+  shuntFixed: 0.03,
+  shuntRecruitable: 0,
+  lowVQ: 0.05,
+  lowVQFactor: 0.7,
+  vdAlvFrac: 0.05,
+  o2VdSensitivity: 0,
+  vco2: 200,
+  vo2: 250,
+  hb: 14,
+  hco3Base: 24,
+  lactate0: 1.0,
+  lactateProduction: 0,
+  svrFactor: 1,
+  contractility: 1,
+  stressedVolume: 1.0,
+  capillaryLeak: 0,
+  bleeding: 0,
+  veMax: 40,
+  hrExtra: 0,
+  temperature: 37.0,
+  paco2Initial: 40,
+  co2Setpoint: 40,
+  rrBase: 12,
+  fluidLungSensitivity: 0,
+  rReversible: 0,
+  crackles: false, // Auskultationsbefund feinblasige Rasselgeräusche (Pneumonie/ARDS)
+  pimax: 90, // maximaler Inspirationsdruck in cmH2O (Kalibrierung; gesunde Erwachsene ca. 80–120)
+  ptxSide: 'rechts', // Seite eines (Spannungs-)Pneumothorax für den Untersuchungsbefund
+  pCrit: 0, // kritischer Verschlussdruck der kleinen Atemwege (exspiratorische Flusslimitierung, „Wasserfall“)
+  hrStress: 0,
+  stressMet: 0,
+  encephalopathy: 0,
+};
+
+export const SCENARIOS = {
+  sepsis_ards: {
+    id: 'sepsis_ards',
+    title: 'Pneumogene Sepsis mit ARDS',
+    caseTitle: 'Fieber, Atemnot und Hypotonie', // neutrale Bezeichnung ohne Diagnose (Stufe 3–4)
+    teaching: [ // Kernaussagen fürs Debriefing – fachlich zu prüfen
+      'Septischer Schock: frühe Volumengabe und Vasopressor (Noradrenalin) mit MAP-Ziel ≥ 65 mmHg.',
+      'Nicht jedes ARDS muss intubiert werden: Bei leichter bis mittlerer Oxygenierungsstörung kann NIV genügen. Versagenszeichen sind u. a. VTe > 9,5 ml/kg PBW bei P/F ≤ 200, hohe Atemfrequenz, zunehmende Erschöpfung oder Vigilanzminderung – dann nicht verzögert intubieren.',
+      'Narkoseeinleitung beim hypotensiven, hypoxämischen Patienten ist eine Hochrisikophase: Präoxygenierung (z. B. NIV), Kreislauf vorher stabilisieren, kreislaufschonende Induktion, Vasopressor bereit.',
+      'Lungenprotektive Beatmung: VT 6 ml/kg PBW, Pplat ≤ 30 cmH2O, Driving Pressure möglichst ≤ 15 cmH2O.',
+      'PEEP wirkt zweischneidig: Rekrutierung verbessert die Oxygenierung, senkt aber venösen Rückstrom und HZV – besonders bei Hypovolämie.',
+      'Bei schwerem ARDS (P/F < 150) wäre Bauchlage indiziert – in diesem Prototyp noch nicht modelliert.',
+    ],
+    summary:
+      '62-jähriger Patient mit Pneumonie, zunehmender Atemnot, Hypotonie und Hypoxämie trotz O2-Gabe. ' +
+      'Stabilisierung, Narkoseeinleitung/Intubation und lungenprotektive Beatmung.',
+    patient: { sex: 'm', heightCm: 178, weightKg: 85, age: 62 },
+    vignette: {
+      setting: 'Zentrale Notaufnahme, Übergabe durch den Rettungsdienst',
+      text: [
+        '62-jähriger Mann, seit vier Tagen Husten mit gelblichem Auswurf und Fieber bis 39 °C, seit heute Morgen zunehmende Luftnot. Die Ehefrau berichtet, er sei „seit Mittag irgendwie neben der Spur“.',
+        'Vorerkrankungen: arterielle Hypertonie, Diabetes mellitus Typ 2. Hausmedikation: Ramipril, Metformin. Keine Allergien bekannt.',
+        'Befund bei Übergabe: Patient wach, aber verlangsamt; Tachypnoe mit Einsatz der Atemhilfsmuskulatur, warme Haut, rechtsbasal feinblasige Rasselgeräusche. Der Rettungsdienst hat O2 über Nasenbrille begonnen und einen peripheren Zugang gelegt. Aktuelle Vitalparameter: siehe Monitor.',
+      ],
+    },
+    initial: { o2Device: 'nasal4' },
+    params: {
+      crackles: true,
+      complianceOpen: [0.045, 0.03],
+      recruitable: [0.45, 0.3],
+      pClose50: [8, 12],
+      shuntFixed: [0.08, 0.12],
+      shuntRecruitable: [0.2, 0.26],
+      lowVQ: [0.15, 0.2],
+      lowVQFactor: [0.5, 0.4],
+      vdAlvFrac: [0.15, 0.25],
+      rInsp: [4, 6],
+      rExp: [5, 8],
+      frc: [1.6, 1.2],
+      vco2: [240, 280],
+      vo2: [300, 340],
+      hb: [12.5, 11],
+      hco3Base: [22, 20],
+      lactate0: [2.5, 4.5],
+      lactateProduction: [0.02, 0.06],
+      svrFactor: [0.55, 0.5],
+      contractility: [0.95, 0.8],
+      stressedVolume: [0.85, 0.7],
+      capillaryLeak: [0.1, 0.25],
+      veMax: [24, 16],
+      fluidLungSensitivity: [0.01, 0.025],
+      rReversible: 0.1,
+      hrStress: 8,
+      stressMet: [0.05, 0.08],
+      encephalopathy: [0.08, 0.18],
+      hrExtra: [15, 25],
+      temperature: [38.6, 39.4],
+      paco2Initial: [33, 31],
+    },
+    progression: {
+      // Änderung pro Minute bei Progressionsfaktor 1, jeweils mit Grenze
+      shuntRecruitable: { perMin: 0.002, limit: 0.42 },
+      svrFactor: { perMin: -0.004, limit: 0.35 },
+    },
+    events: [
+      {
+        id: 'tube_obstruction',
+        minLevel: 4,
+        trigger: { type: 'afterIntubation', minutes: 6 },
+        title: 'Sekretverlegung des Tubus',
+        effect: { rAdd: 14 },
+        resolvedBy: 'suction',
+      },
+    ],
+    targets: { spo2Min: 88, mapMin: 65, vtPerKgMax: 8, pplatMax: 30, drivingPressureMax: 15 },
+    completion: {
+      stableSeconds: 300,
+      timeLimitSec: 5400, // 90 min, nur Stufe 3–4
+      criteria: [
+        { id: 'airway', label: 'Atmung gesichert: intubiert ODER stabil unter NIV (AF ≤ 30, VTe ≤ 9,5 ml/kg PBW bei P/F ≤ 200, keine zunehmende Erschöpfung, GCS ≥ 13)', metric: 'airwayOrNivStable', equals: true },
+        { id: 'spo2', label: 'SpO2 ≥ 88 %', metric: 'spo2', min: 88 },
+        { id: 'map', label: 'MAP ≥ 65 mmHg', metric: 'map', min: 65 },
+        { id: 'vt', label: 'VT ≤ 8 ml/kg PBW', metric: 'vtPerKg', max: 8 },
+        { id: 'pplat', label: 'Pplat ≤ 30 cmH2O', metric: 'pplat', max: 30 },
+        { id: 'dp', label: 'Driving Pressure ≤ 15 cmH2O', metric: 'drivingPressure', max: 15 },
+        { id: 'lactate', label: 'Laktat nicht mehr steigend (≥ 10 % Clearance, Plateau) oder < 2 mmol/l', metric: 'lactateImproving', equals: true },
+      ],
+      checklist: [
+        { id: 'abg', label: 'BGA abgenommen', action: 'abg' },
+        { id: 'fluid', label: 'Volumengabe', action: 'fluid' },
+        { id: 'vaso', label: 'Vasopressor (Perfusor oder Push-dose)', action: ['infusion', 'bolus'] },
+        { id: 'art', label: 'Arterielle Druckmessung', action: 'arterialLine' },
+        { id: 'resp', label: 'Atemunterstützung (NIV oder Intubation)', action: ['setVentilator', 'intubate'], anyMode: ['NIV', 'VC', 'PC', 'BVM'] },
+        { id: 'preox', label: 'Präoxygenierung vor Intubation (nur wenn intubiert)', action: 'setVentilator', mode: 'NIV', onlyIfIntubated: true },
+        { id: 'prone', label: 'Indikation zur Bauchlage erkannt (nur bei schwerem ARDS)', action: 'requestProne', onlyIfIndication: 'prone' },
+      ],
+      criticalErrors: ['intubationWithoutPreox', 'paralysisWithoutHypnosis', 'apneaUnventilated', 'severeHypoxemia', 'sustainedHypotension', 'injuriousVentilation', 'delayedIntubation'],
+    },
+    goals: [
+      'Hypoxämie und Schock erkennen und priorisieren',
+      'Kreislauf vor/nach Narkoseeinleitung stabilisieren',
+      'Lungenprotektive Beatmung: VT 6 ml/kg PBW, Pplat ≤ 30, Driving Pressure ≤ 15 cmH2O',
+      'PEEP-Wirkung auf Oxygenierung und Kreislauf verstehen',
+    ],
+  },
+
+  copd_hypercapnia: {
+    id: 'copd_hypercapnia',
+    title: 'COPD-Exazerbation mit hyperkapnischem Versagen',
+    caseTitle: 'Zunehmende Atemnot und Somnolenz', // neutrale Bezeichnung ohne Diagnose (Stufe 3–4)
+    teaching: [ // Kernaussagen fürs Debriefing – fachlich zu prüfen
+      'Zielsättigung 88–92 % bei Hyperkapnie-Risiko; unnötig hohe FiO2 kann die Hyperkapnie verstärken.',
+      'NIV ist Erstlinientherapie der akuten hyperkapnischen Exazerbation mit respiratorischer Azidose.',
+      'Intrinsischer PEEP bei Flusslimitierung: EPAP unterhalb des Verschlussdrucks senkt die Triggerarbeit, ohne die Überblähung zu verstärken; darüber nimmt die Überblähung zu.',
+      'Unter invasiver Beatmung: lange Exspirationszeit (niedrige AF, kurze Ti), Auto-PEEP per Exspirationshalt messen; dynamische Überblähung kann eine Hypotonie verursachen.',
+      'Flow-Kurve: erreicht der exspiratorische Fluss vor dem nächsten Atemzug nicht die Nulllinie, ist die Exspiration unvollständig.',
+    ],
+    summary:
+      '71-jähriger Patient mit bekannter COPD, zunehmender Dyspnoe und Somnolenz. ' +
+      'Kontrollierte O2-Gabe, Erschöpfung erkennen, Beatmung ohne dynamische Überblähung.',
+    patient: { sex: 'm', heightCm: 172, weightKg: 68, age: 71 },
+    vignette: {
+      setting: 'Zentrale Notaufnahme, Voranmeldung als „Atemnot, COPD“',
+      text: [
+        '71-jähriger Mann mit bekannter COPD (ehemaliger Raucher, ca. 50 Packungsjahre), seit drei Tagen zunehmende Atemnot und mehr, verfärbter Auswurf. Seit heute laut Tochter auffallend schläfrig.',
+        'Hausmedikation: inhalatives Tiotropium/Olodaterol, bei Bedarf Salbutamol. Keine Langzeit-Sauerstofftherapie. Letzter Krankenhausaufenthalt wegen Exazerbation vor einem Jahr.',
+        'Befund bei Übergabe: Lippenbremse, verlängertes Exspirium mit Giemen, Fassthorax. Der Rettungsdienst hat wegen niedriger Sättigung Sauerstoff über eine Gesichtsmaske mit 10 l/min gegeben. Aktuelle Vitalparameter: siehe Monitor.',
+      ],
+    },
+    initial: { o2Device: 'mask10' },
+    params: {
+      complianceOpen: [0.07, 0.06],
+      rInsp: [12, 18],
+      rExp: [20, 30],
+      pCrit: [5, 7], // Kalibrierung: dynamische Atemwegskompression bei COPD
+      pimax: [60, 50], // Kalibrierung: reduzierte Atemmuskelkraft bei Überblähung
+      frc: [3.5, 4.0],
+      shuntFixed: [0.05, 0.08],
+      lowVQ: [0.3, 0.4],
+      lowVQFactor: [0.45, 0.35],
+      vdAlvFrac: [0.3, 0.34],
+      o2VdSensitivity: [0.15, 0.25],
+      vco2: [220, 230],
+      vo2: [270, 280],
+      hb: [15, 15.5],
+      hco3Base: [30, 33],
+      lactate0: [1.2, 1.6],
+      contractility: [0.95, 0.85],
+      stressedVolume: [1.0, 0.9],
+      veMax: [10, 8.5],
+      co2Setpoint: [50, 55],
+      rrBase: 18,
+      rReversible: [0.4, 0.25],
+      hrStress: 12,
+      stressMet: [0.06, 0.08],
+      hrExtra: [15, 20],
+      paco2Initial: [62, 72],
+    },
+    progression: {
+      veMax: { perMin: -0.05, limit: 6 },
+    },
+    events: [
+      {
+        id: 'barotrauma_ptx',
+        minLevel: 3,
+        trigger: { type: 'condition', check: 'hyperinflation', seconds: 60 },
+        title: 'Spannungspneumothorax (Barotrauma)',
+        effect: { tensionPneumothorax: true },
+        resolvedBy: 'decompress',
+      },
+    ],
+    targets: { spo2Min: 88, spo2Max: 92, mapMin: 65, vtPerKgMax: 8, pplatMax: 30, autoPeepMax: 5 },
+    completion: {
+      stableSeconds: 300,
+      timeLimitSec: 5400, // 90 min, nur Stufe 3–4
+      criteria: [
+        { id: 'spo2', label: 'SpO2 88–92 % (höher nur ohne zusätzlichen O2)', metric: 'spo2CopdTarget', equals: true },
+        { id: 'ph', label: 'pH ≥ 7,25', metric: 'ph', min: 7.25 },
+        { id: 'paco2', label: 'PaCO2 fallend', metric: 'paco2Improving', equals: true },
+        { id: 'gcs', label: 'GCS ≥ 13 oder Atemweg gesichert', metric: 'gcsOrIntubated', equals: true },
+        { id: 'wob', label: 'Atemarbeit tragfähig (keine zunehmende Erschöpfung) oder kontrolliert beatmet', metric: 'breathingSustainable', equals: true },
+        { id: 'autopeep', label: 'Auto-PEEP ≤ 5 cmH2O', metric: 'autoPeep', max: 5 },
+      ],
+      checklist: [
+        { id: 'abg', label: 'BGA abgenommen', action: 'abg' },
+        { id: 'o2', label: 'O2-Gabe titriert (Nasenbrille/Raumluft oder FiO2-Einstellung)', action: 'setO2Device' },
+        { id: 'neb', label: 'Inhalative Bronchodilatation', action: 'nebulize' },
+        { id: 'niv', label: 'NIV begonnen', action: 'setVentilator', mode: 'NIV' },
+      ],
+      criticalErrors: ['hyperoxiaCopd', 'overinflationHypotension', 'intubationWithoutPreox', 'paralysisWithoutHypnosis', 'apneaUnventilated', 'severeHypoxemia', 'injuriousVentilation'],
+    },
+    goals: [
+      'Ziel-SpO2 88–92 % bei Hyperkapnie-Risiko',
+      'Erschöpfung und drohendes Atemversagen erkennen',
+      'Beatmung mit langer Exspiration, Auto-PEEP vermeiden',
+    ],
+  },
+
+  polytrauma_shock: {
+    id: 'polytrauma_shock',
+    title: 'Polytrauma mit hämorrhagischem Schock',
+    caseTitle: 'Schockraum nach Verkehrsunfall', // neutrale Bezeichnung ohne Diagnose (Stufe 3–4)
+    teaching: [ // Kernaussagen fürs Debriefing – fachlich zu prüfen
+      '<C>ABCDE: kritische Blutung zuerst kontrollieren.',
+      'Der Spannungspneumothorax ist eine klinische Diagnose (Atemgeräusch, Kreislauf) – sofort entlasten, nicht auf Bildgebung warten.',
+      'Hämorrhagischer Schock ohne Schädel-Hirn-Trauma: permissive Hypotension mit systolisch 80–90 mmHg (MAP 50–60) bis zur Blutungskontrolle, zurückhaltender Volumenersatz, früh Blutprodukte (Europäische Leitlinie 2023). Bei schwerem SHT (GCS ≤ 8) dagegen MAP ≥ 80 mmHg.',
+      'Kompensierter Schock: Der Blutdruck bleibt lange normal – steigende Herzfrequenz und schmaler Pulsdruck sind die frühen Zeichen; der Abfall kommt spät und steil.',
+      'Narkose und Überdruckbeatmung können einen hypovolämen Kreislauf dekompensieren.',
+    ],
+    summary:
+      '34-jähriger Motorradfahrer, Thoraxtrauma und Beckenverletzung, Tachykardie und Hypotonie. ' +
+      'Blutungskontrolle, Volumen-/Blutprodukte, Erkennen eines Spannungspneumothorax.',
+    patient: { sex: 'm', heightCm: 180, weightKg: 80, age: 34 },
+    vignette: {
+      setting: 'Schockraum, Voranmeldung über die Leitstelle',
+      text: [
+        '34-jähriger Motorradfahrer, Kollision mit einem Pkw bei etwa 70 km/h, mehrere Meter weggeschleudert. Helm getragen, am Unfallort ansprechbar.',
+        'Der Patient klagt über starke Schmerzen im Becken und in der linken Brustkorbseite. Keine Vorerkrankungen, keine Dauermedikation bekannt.',
+        'Befund bei Übergabe: blass, kaltschweißig, Prellmarke an der linken Thoraxwand, Becken druckschmerzhaft. Zwei periphere Zugänge, Sauerstoff über Reservoirmaske, Beckenschlinge noch nicht angelegt. Aktuelle Vitalparameter: siehe Monitor.',
+      ],
+    },
+    initial: { o2Device: 'nrb15' },
+    params: {
+      ptxSide: 'links',
+      complianceOpen: [0.06, 0.045],
+      recruitable: [0.2, 0.25],
+      pClose50: [6, 9],
+      shuntFixed: [0.06, 0.12],
+      shuntRecruitable: [0.08, 0.15],
+      lowVQ: [0.1, 0.12],
+      frc: [2.2, 1.8],
+      vco2: [230, 250],
+      vo2: [280, 300],
+      hb: [11, 8.5],
+      hco3Base: [21, 18],
+      lactate0: [3, 6],
+      svrFactor: [1.1, 1.0],
+      stressedVolume: [0.65, 0.55],
+      bleeding: [0.03, 0.06],
+      hrStress: 15,
+      stressMet: [0.08, 0.12],
+      veMax: [35, 30],
+      hrExtra: [20, 25],
+      paco2Initial: [35, 33],
+    },
+    progression: {},
+    events: [
+      {
+        id: 'tension_ptx',
+        minLevel: 2,
+        trigger: { type: 'time', seconds: { 2: 300, 3: 210, 4: 180 } },
+        title: 'Spannungspneumothorax',
+        effect: { tensionPneumothorax: true },
+        resolvedBy: 'decompress',
+      },
+      {
+        id: 'coagulopathy',
+        minLevel: 4,
+        trigger: { type: 'time', seconds: { 4: 0 } },
+        title: 'Traumainduzierte Koagulopathie',
+        effect: { residualBleedingAfterControl: 0.3 },
+        silent: true,
+      },
+    ],
+    targets: { spo2Min: 92, mapMin: 55 },
+    completion: {
+      stableSeconds: 300,
+      timeLimitSec: 5400, // 90 min, nur Stufe 3–4
+      criteria: [
+        { id: 'bleeding', label: 'Blutung kontrolliert', metric: 'bleedingControlled', equals: true },
+        { id: 'ptx', label: 'Kein unbehandelter Spannungspneumothorax', metric: 'noActivePtx', equals: true },
+        // Permissive Hypotension ohne SHT: Ziel-SBP 80–90 mmHg bis zur Blutungskontrolle (Europäische Leitlinie 2023, R13, 1B)
+        { id: 'sbp', label: 'Systolisch ≥ 80 mmHg', metric: 'sbp', min: 80 },
+        { id: 'spo2', label: 'SpO2 ≥ 94 %', metric: 'spo2', min: 94 },
+        { id: 'hb', label: 'Hb ≥ 7 g/dl', metric: 'hb', min: 7 },
+      ],
+      checklist: [
+        { id: 'bleed', label: 'Blutungskontrolle eingeleitet', action: 'bleedingControl' },
+        { id: 'prbc', label: 'Erythrozytenkonzentrate', action: 'fluid', fluid: 'prbc' },
+        { id: 'decomp', label: 'Thoraxentlastung', action: 'decompress', onlyIfEvent: 'tension_ptx' },
+        { id: 'abg', label: 'BGA abgenommen', action: 'abg' },
+        { id: 'art', label: 'Arterielle Druckmessung', action: 'arterialLine' },
+      ],
+      criticalErrors: ['missedTensionPtx', 'lateBleedingControl', 'crystalloidExcess', 'severeHypoxemia', 'sustainedHypotension', 'paralysisWithoutHypnosis', 'apneaUnventilated'],
+    },
+    goals: [
+      'Blutungskontrolle priorisieren',
+      'Volumen- und Transfusionsstrategie, Dilution vermeiden',
+      'Spannungspneumothorax erkennen und entlasten',
+    ],
+  },
+  vf_acs: {
+    id: 'vf_acs',
+    title: 'Kammerflimmern bei akutem Koronarsyndrom (innerklinischer Stillstand)',
+    caseTitle: 'Brustschmerz in der Notaufnahme', // neutrale Bezeichnung ohne Diagnose (Stufe 3–4)
+    teaching: [ // Kernaussagen fürs Debriefing – fachlich zu prüfen
+      'Stillstand sofort erkennen (keine Reaktion, keine normale Atmung, Monitor) und ohne Verzögerung Herzdruckmassage beginnen.',
+      'Bei Kammerflimmern ist die frühe Defibrillation entscheidend; Pausen vor und nach dem Schock kurz halten.',
+      'Hochwertige Kompressionen (100–120/min, 5–6 cm, vollständige Entlastung) mit Kompressionsanteil > 80 %; etCO2 als Qualitätsmonitor und ROSC-Hinweis.',
+      'Bei defibrillierbarem Rhythmus Adrenalin 1 mg und Amiodaron 300 mg nach dem 3. Schock (ERC 2025).',
+      'Nach ROSC: SpO2 94–98 %, Normokapnie, MAP ≥ 65 mmHg, 12-Kanal-EKG und Koronarangiographie erwägen.',
+    ],
+    summary:
+      '58-jähriger Patient mit akutem Brustschmerz in der Notaufnahme, plötzlicher Kreislaufstillstand. ' +
+      'Erweiterte Reanimation nach ERC, Postreanimationsbehandlung.',
+    patient: { sex: 'm', heightCm: 176, weightKg: 88, age: 58 },
+    vignette: {
+      setting: 'Notaufnahme, Behandlungsraum 3',
+      text: [
+        '58-jähriger Mann, seit 40 Minuten drückender retrosternaler Schmerz mit Ausstrahlung in den linken Arm, kaltschweißig. Raucher, arterielle Hypertonie.',
+        'Er wurde gerade an den Monitor angeschlossen, ein peripherer Zugang liegt. Das 12-Kanal-EKG ist angefordert. Aktuelle Vitalparameter: siehe Monitor.',
+      ],
+    },
+    initial: { o2Device: 'room' },
+    params: {
+      contractility: [0.85, 0.75],
+      lactate0: [1.8, 2.5],
+      hrExtra: [12, 18],
+      hrStress: 12,
+      stressMet: [0.08, 0.1],
+    },
+    progression: {},
+    events: [
+      {
+        id: 'vf',
+        minLevel: 1,
+        trigger: { type: 'time', seconds: { 1: 60, 2: 45, 3: 40, 4: 30 } },
+        title: 'Kammerflimmern',
+        effect: { arrest: 'VF' },
+        resolvedBy: 'rosc',
+      },
+    ],
+    targets: { spo2Min: 94, mapMin: 65 },
+    completion: {
+      stableSeconds: 300,
+      timeLimitSec: 5400,
+      criteria: [
+        { id: 'rosc', label: 'Spontankreislauf (ROSC)', metric: 'noArrest', equals: true },
+        { id: 'spo2', label: 'SpO2 94–98 %', metric: 'spo2Rounded', min: 94, max: 98 },
+        { id: 'map', label: 'MAP ≥ 65 mmHg', metric: 'map', min: 65 },
+        { id: 'paco2', label: 'PaCO2 35–45 mmHg (Normokapnie)', metric: 'paco2', min: 35, max: 45 },
+      ],
+      checklist: [
+        { id: 'cpr', label: 'Herzdruckmassage begonnen', action: 'cpr' },
+        { id: 'shock', label: 'Defibrillation', action: 'defibrillate' },
+        { id: 'adr', label: 'Adrenalin', action: 'arrestDrug' },
+        { id: 'airway', label: 'Atemweg/Beatmung (Beutel oder Tubus)', action: ['setVentilator', 'intubate'] },
+        { id: 'abg', label: 'BGA nach ROSC', action: 'abg' },
+      ],
+      criticalErrors: ['severeHypoxemia', 'sustainedHypotension', 'paralysisWithoutHypnosis', 'apneaUnventilated', 'injuriousVentilation'],
+    },
+    goals: [
+      'Kreislaufstillstand sofort erkennen und Herzdruckmassage beginnen',
+      'Frühe Defibrillation, Medikamente nach ERC-Algorithmus',
+      'Postreanimationsbehandlung: Oxygenierung, Normokapnie, Kreislauf',
+    ],
+  },
+};
+
+/** Löst die Szenarioparameter für eine Schwere 0..1 auf. */
+export function resolveParams(scenario, severity) {
+  const p = { ...BASE_PARAMS };
+  for (const [key, value] of Object.entries(scenario.params)) {
+    p[key] = Array.isArray(value) ? value[0] + (value[1] - value[0]) * severity : value;
+  }
+  return p;
+}
+
+export function listScenarios() {
+  return Object.values(SCENARIOS).map(({ id, title, summary, goals }) => ({ id, title, summary, goals }));
+}

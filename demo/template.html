@@ -1,0 +1,1049 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beatmung & Kreislauf – Simulator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* VOICE: klinisch, ruhig, präzise – wie ein Intensivplatz
+   IDEA: ein Patientenmonitor mit Beatmungsgerät daneben
+   PICTURE: der laufende Monitor selbst – Kurven links, große Vitalzahlen rechts
+   COLOUR+TYPE: Monitorschwarz mit Kanalfarben (grün HF, cyan SpO2, rot Druck, gelb CO2/Paw); Barlow Condensed für Zahlen, IBM Plex Sans für Text
+   LAYOUT: Monitor oben über volle Breite, darunter Bedienfelder und Verlauf; unter 900px gestapelt */
+:root{color-scheme:light dark;--bg:light-dark(#eef1f3,#0d1114);--card:light-dark(#ffffff,#151b20);--ink:light-dark(#141a1f,#e3e8ec);--mut:light-dark(#5b6670,#8f9aa3);--line:light-dark(#d5dbe0,#26303a);--acc:light-dark(#0b6e8a,#4cc3e0);--warn:#e0483e;--mon:#04070a;--hr:#3be37a;--spo2:#3ad6f0;--bp:#ff5a52;--co2:#f3d03a;--paw:#f3d03a;--flow:#7ee08a;--vol:#6ab7ff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+h1{font-size:clamp(20px,2.4vw,28px);line-height:1.1;margin:0;font-weight:600}
+h2{font-size:15px;margin:0 0 10px;font-weight:600}
+.top{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;padding:14px max(3vw,14px);border-bottom:1px solid var(--line);background:var(--card)}
+.top .grow{flex:1 1 260px}
+.sub{color:var(--mut);font-size:13px}
+select{max-width:100%}.top label{max-width:100%}
+select,input,button{font:inherit;font-size:15px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;min-height:40px;padding:6px 10px}
+input[type=number]{width:84px;text-align:right}
+button{cursor:pointer;font-weight:500}button:hover{border-color:var(--acc)}
+button.pri{background:var(--acc);color:light-dark(#fff,#04121a);border-color:var(--acc)}
+button.on{outline:2px solid var(--acc)}
+button:disabled{opacity:.45;cursor:not-allowed}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.scen{padding:10px max(3vw,14px);font-size:14px;display:flex;flex-wrap:wrap;gap:6px 24px;align-items:baseline}
+.scen b{font-weight:600}
+.mon{background:var(--mon);color:#dfe6ea;display:grid;grid-template-columns:minmax(0,1fr) minmax(250px,330px);gap:2px;padding:8px max(3vw,10px)}
+.waves{display:grid;grid-template-rows:repeat(5,minmax(62px,1fr));gap:2px;min-height:380px}
+.wv{position:relative;border-bottom:1px solid #121a20}
+.wv canvas{position:absolute;inset:0;width:100%;height:100%}
+.wv span{position:absolute;left:6px;top:3px;font-size:12px;z-index:1;opacity:.9}
+.vit{display:grid;grid-template-columns:1fr 1fr;gap:2px}
+.tile{padding:6px 10px;border-left:1px solid #121a20;font-family:"Barlow Condensed",sans-serif}
+.tile small{display:block;font:12px "IBM Plex Sans",sans-serif;opacity:.85}
+.tile .v{font-size:clamp(34px,4vw,50px);line-height:1;font-weight:600}
+.tile .u{font-size:16px;opacity:.8;margin-left:3px}
+#vVig{font:14px/1.3 "IBM Plex Sans",sans-serif}
+.tile.wide{grid-column:span 2}
+.alarm{animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{background:#5a1412}}
+@media (prefers-reduced-motion:reduce){.alarm{animation:none;background:#5a1412}}
+.vent{background:#0a1116;color:#cfd8de;display:flex;flex-wrap:wrap;gap:4px 22px;padding:8px max(3vw,14px);font-size:13px;border-top:1px solid #16212a}
+.vent b{font:600 20px "Barlow Condensed",sans-serif;color:var(--paw);margin-left:4px}
+.state{padding:6px max(3vw,14px);font-size:13px;display:flex;gap:14px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+.pill{padding:2px 8px;border-radius:99px;background:light-dark(#e2e8ec,#1d262e)}
+.pill.red{background:var(--warn);color:#fff}
+main{display:grid;grid-template-columns:minmax(0,2fr) minmax(280px,1fr);gap:14px;padding:14px max(3vw,14px)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;align-content:start}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
+.row label{font-size:13px;color:var(--mut);display:flex;flex-direction:column;gap:2px}
+.hint{font-size:12px;color:var(--mut)}
+.perf{border-top:1px solid var(--line);padding-top:8px;margin-top:8px}.perf b{font-size:13px;font-weight:600}
+.log{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;max-height:760px;overflow:auto}
+.log ol{list-style:none;margin:0;padding:0;font-size:13px}
+.log li{padding:6px 0;border-bottom:1px solid var(--line);display:grid;grid-template-columns:3.4em 1fr;gap:6px}
+.log li li{display:list-item;padding:0;border:0}
+.log time{color:var(--mut);font-variant-numeric:tabular-nums}
+.t-event{color:var(--warn);font-weight:600}.t-hint{color:var(--acc)}.t-warning{color:#d4881c}.t-lab{font-weight:500}
+table.abg{border-collapse:collapse;font-size:12px;margin-top:4px}table.abg td{padding:1px 8px 1px 0;font-variant-numeric:tabular-nums}
+.truth{font-size:12px;columns:2;color:var(--mut)}.truth div{break-inside:avoid}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;place-items:center;padding:16px;z-index:9}
+.ov.show{display:grid}
+.ov .card{max-width:640px;width:100%;max-height:85vh;overflow:auto}
+.ok{color:#2f9e55}.bad{color:var(--warn)}
+.t-critical{color:var(--warn);font-weight:700}.t-outcome{color:var(--acc);font-weight:700}
+.goals{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:12px}
+.goals h2{margin-top:0}.goals ul{list-style:none;margin:6px 0;padding:0;font-size:13px}.goals li{padding:3px 0;display:flex;gap:6px;justify-content:space-between}
+.goals .val{color:var(--mut);font-variant-numeric:tabular-nums}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin:6px 0}.bar>i{display:block;height:100%;background:#2f9e55;width:0;transition:width .3s}
+.score{font-size:28px;font-weight:700}.grade{font-size:15px;margin-left:8px}
+table.sc{border-collapse:collapse;font-size:13px;width:100%}table.sc td{padding:3px 4px;border-bottom:1px solid var(--line)}table.sc td:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.logcol{display:flex;flex-direction:column}
+.vigbtn{display:block;margin-top:6px;background:#1d1626;color:#e9c6ff;border-color:#4b3a5e;font:500 14px "IBM Plex Sans",sans-serif;min-height:36px}
+button.danger{background:#c62f26;color:#fff;border-color:#c62f26}
+.als.arrest{outline:3px solid var(--warn)}
+.alsinfo{font-size:13px;display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:2px 12px;margin:4px 0 6px}.alsinfo b{font-size:16px}
+@media print{body>*:not(#ov){display:none!important}#ov{position:static;display:block!important;background:none;padding:0}#ov .card{max-height:none;box-shadow:none;border:0}#ov .noprint{display:none}}
+.valarm{background:#7a1410;color:#fff;padding:2px 8px;border-radius:4px;font-weight:600;animation:blink 1s steps(2) infinite}
+.curcase{display:flex;flex-direction:column;line-height:1.2;max-width:280px}.curcase b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pick{max-width:820px}
+.caselist{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin-top:8px}
+.caselist button,.lvlist button{text-align:left;display:flex;flex-direction:column;gap:4px;padding:10px 12px;min-height:auto;white-space:normal}
+.caselist button[aria-checked=true],.lvlist button[aria-checked=true]{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc) inset;background:color-mix(in srgb,var(--acc) 8%,var(--card))}
+.caselist b,.lvlist b{font-size:15px}.caselist span,.lvlist span{font-size:12px;color:var(--mut)}
+.lvlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;margin-top:8px}
+.abc{display:inline-block;min-width:1.9em;padding:0 5px;margin-right:6px;border-radius:5px;background:var(--acc);color:light-dark(#fff,#04121a);font-size:12px;text-align:center}
+.sub2{font-size:12px;font-weight:600;color:var(--mut);margin:10px 0 4px;text-transform:uppercase;letter-spacing:.04em}
+.row{align-items:flex-end}
+.exam{font-size:13px;margin:0 0 8px}.exam ul{margin:4px 0;padding-left:18px}.exam:empty{display:none}
+.mech{background:#0a1116;color:#cfd8de;border-top:1px solid #16212a;padding:4px max(3vw,14px) 10px}
+.mech summary{cursor:pointer;font-size:13px;padding:6px 0;color:#9fb0bb}
+.mechgrid{display:grid;grid-template-columns:repeat(2,minmax(0,260px)) minmax(0,1fr);gap:14px;align-items:start}
+.mech figure{margin:0}.mech canvas{width:100%;aspect-ratio:4/3;background:#04070a;border:1px solid #16212a;border-radius:6px;display:block}
+.mech figcaption{font-size:12px;color:#8f9aa3;margin-top:3px}
+.mvals{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:4px 14px;font-size:13px;margin-bottom:8px}
+.mvals b{display:block;font:600 22px "Barlow Condensed",sans-serif;color:var(--paw)}
+.mech .hint{color:#8f9aa3}.mech button{background:#121b22;color:#dfe6ea;border-color:#26303a}
+.trainer summary{cursor:pointer;font-weight:600;font-size:14px}
+.t-exam{font-weight:500}.t-measure{color:var(--acc);font-weight:500}
+.trend{width:100%;height:auto;margin:6px 0}
+.seg{display:flex;gap:0}.seg button{border-radius:0;margin-left:-1px}.seg button:first-child{border-radius:6px 0 0 6px;margin-left:0}.seg button:last-child{border-radius:0 6px 6px 0}
+.top label{display:flex;flex-direction:column;gap:2px}
+.top{padding:8px max(2vw,12px)}
+.ctl{display:flex;flex-direction:column;gap:10px;min-width:0}
+.tabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:thin;border-bottom:1px solid var(--line);padding-bottom:6px}
+.tabs button{white-space:nowrap;border-radius:8px 8px 0 0;background:transparent;border-color:transparent;position:relative}
+.tabs button[aria-selected=true]{background:var(--card);border-color:var(--line);border-bottom-color:var(--card);color:var(--acc);font-weight:600}
+.tabs kbd{font:11px "IBM Plex Sans",sans-serif;color:var(--mut);margin-left:6px;border:1px solid var(--line);border-radius:3px;padding:0 4px}
+.badge{position:absolute;top:4px;right:4px;width:9px;height:9px;border-radius:50%;background:var(--warn);animation:blink 1s steps(2) infinite}
+.cards[data-mode=tab]{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+.cards[data-mode=tab]>[data-tab]:not(.show){display:none}
+.cards[data-mode=tab]>section.card.show{column-width:330px;column-gap:28px}
+.cards[data-mode=tab]>section.card.show>h2{column-span:all}
+.cards .row,.cards .perf,.cards .exam,.cards .alsinfo,.cards .hint{break-inside:avoid}
+.cards .perf:first-of-type{margin-top:0}
+.cards .mech{background:#0a1116;color:#cfd8de;border-color:#16212a;padding:10px 14px}
+.cards .mech .mechgrid{grid-template-columns:1fr 1fr}.cards .mech .mechtxt{grid-column:span 2}
+input.dirty,select.dirty{border-color:#d4881c;box-shadow:0 0 0 2px rgba(212,136,28,.35)}
+button.attn{animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 4px rgba(11,110,138,.35)}}
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%) translateY(20px);opacity:0;pointer-events:none;background:#14202a;color:#e8eef2;border-left:4px solid var(--acc);border-radius:8px;padding:10px 16px;max-width:min(680px,92vw);font-size:14px;box-shadow:0 6px 24px rgba(0,0,0,.3);transition:opacity .2s,transform .2s;z-index:20}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}.toast.err{border-left-color:var(--warn)}
+@media (prefers-reduced-motion:reduce){.toast{transition:none}.badge,button.attn{animation:none}}
+@media (min-width:1100px) and (min-height:760px){
+  .station{position:sticky;top:0;z-index:5;box-shadow:0 2px 10px rgba(0,0,0,.25);background:var(--bg)}
+  .waves{min-height:230px;grid-template-rows:repeat(5,minmax(42px,1fr))}
+  .tile{padding:3px 10px}.tile .v{font-size:clamp(28px,2.6vw,40px)}
+  .vigbtn{display:inline-block;margin:0 0 0 8px;min-height:28px;padding:2px 8px}
+  .scen{padding:6px max(2vw,12px)}
+  .tabs{position:sticky;top:var(--stH,0px);z-index:4;background:var(--bg);padding-top:6px}
+  .cards[data-mode=tab]>.mech{position:sticky;top:calc(var(--stH,0px) + 58px);align-self:start}
+}
+.mini{display:none}
+.tabs button{flex:0 0 auto}
+@media (max-width:1099px),(max-height:759px){
+  .mini{display:flex;position:sticky;top:0;z-index:6;gap:12px;flex-wrap:wrap;background:#04070a;color:#dfe6ea;padding:6px 12px;font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+  .mini b{font:600 20px "Barlow Condensed",sans-serif}
+  .waves{min-height:250px}
+}
+.foot{padding:4px max(3vw,14px) 24px;font-size:12px;color:var(--mut)}
+.busy{position:fixed;inset:0;display:none;place-items:center;background:rgba(0,0,0,.4);color:#fff;font-size:18px;z-index:10}.busy.show{display:grid}
+@media(max-width:900px){.tabs kbd{display:none}.mechgrid{grid-template-columns:1fr 1fr}.mechtxt{grid-column:span 2}.mon{grid-template-columns:1fr}.waves{min-height:280px}main{grid-template-columns:1fr}.vit{grid-template-columns:repeat(3,1fr)}.tile.wide{grid-column:span 3}}
+@media(max-width:520px){.vit{grid-template-columns:1fr 1fr}.tile.wide{grid-column:span 2}}
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="grow"><h1>Beatmung & Kreislauf</h1><div class="sub">Simulator · Prototyp</div></div>
+  <select id="scSel" hidden></select><select id="lvSel" hidden></select>
+  <div class="curcase"><span class="sub">Aktueller Fall</span><b id="curCase">–</b></div>
+  <button id="restart" class="pri">Fall wählen</button>
+  <div class="seg" role="group" aria-label="Zeitraffer (Leertaste: Pause)">
+    <button data-sp="0" id="pauseBtn" title="Pause (Leertaste)">❚❚</button><button data-sp="1">1×</button><button data-sp="4">4×</button><button data-sp="8">8×</button>
+  </div>
+  <div class="seg" role="group" aria-label="Fall">
+    <button id="vigBtn">Vignette</button><button id="debriefBtn">Debriefing</button><button id="trainerBtn" title="Öffnet ein zweites Fenster zur Steuerung durch Trainer">Trainer</button><button id="fbBtn" title="Rückmeldung an die Entwickler (mit Fallkontext)">Feedback</button><button id="helpBtn" title="Kurzanleitung und Tastenkürzel">?</button>
+  </div>
+</div>
+<div class="scen" id="scen"></div>
+<div class="mini" id="mini" aria-hidden="true"></div>
+<div class="station" id="station">
+<section class="mon" aria-label="Patientenmonitor">
+  <div class="waves">
+    <div class="wv"><span style="color:var(--hr)">EKG II</span><canvas id="cEcg"></canvas></div>
+    <div class="wv"><span style="color:var(--paw)">Paw cmH2O</span><canvas id="cPaw"></canvas></div>
+    <div class="wv"><span style="color:var(--flow)">Flow l/min</span><canvas id="cFlow"></canvas></div>
+    <div class="wv"><span style="color:var(--vol)">Volumen ml</span><canvas id="cVol"></canvas></div>
+    <div class="wv"><span id="lblArt" style="color:var(--bp)">Pleth</span><canvas id="cArt"></canvas></div>
+  </div>
+  <div class="vit">
+    <div class="tile" id="tHr" style="color:var(--hr)"><small>HF /min</small><span class="v" id="vHr">–</span></div>
+    <div class="tile" id="tSp" style="color:var(--spo2)"><small>SpO2 %</small><span class="v" id="vSp">–</span></div>
+    <div class="tile wide" id="tBp" style="color:var(--bp)"><small id="bpLbl">NIBP mmHg</small><span class="v" id="vBp">–</span><span class="u" id="vMap"></span></div>
+    <div class="tile" style="color:var(--co2)"><small id="co2Lbl">etCO2 mmHg</small><span class="v" id="vCo2">–</span></div>
+    <div class="tile" style="color:#dfe6ea"><small>AF /min</small><span class="v" id="mRr">–</span></div>
+    <div class="tile wide" id="tVig" style="color:#e9c6ff"><small>Vigilanz (Modellschätzung)</small><span class="v" id="vGcs">–</span><span class="u" id="vVig"></span><button id="vigCheck" class="vigbtn" hidden>Vigilanz prüfen</button></div>
+    <div class="tile wide" style="color:#dfe6ea"><small>Temperatur · Simulationszeit</small><span class="v" id="vTmp">–</span><span class="u" id="vTime"></span></div>
+  </div>
+</section>
+<div class="vent" id="vent"></div>
+<div class="state" id="state"></div>
+</div>
+
+<main>
+  <div class="ctl">
+  <nav class="tabs" role="tablist" aria-label="Bedienbereiche">
+    <button role="tab" data-tab="exam" aria-selected="true">Untersuchen<kbd>1</kbd></button>
+    <button role="tab" data-tab="air">Atemweg/NIV<kbd>2</kbd></button>
+    <button role="tab" data-tab="rsi">Narkose<kbd>3</kbd></button>
+    <button role="tab" data-tab="vent">Beatmung<kbd>4</kbd><i class="badge" id="bVent" hidden></i></button>
+    <button role="tab" data-tab="circ">Kreislauf<kbd>5</kbd></button>
+    <button role="tab" data-tab="als">Reanimation<kbd>6</kbd><i class="badge" id="bAls" hidden></i></button>
+    <button role="tab" data-tab="med">Medikamente<kbd>7</kbd></button>
+    <button role="tab" data-tab="all" title="Alle Bereiche untereinander">Alle</button>
+  </nav>
+  <div class="cards">
+    <section class="card" aria-labelledby="hExam" data-tab="exam">
+      <h2 id="hExam"><span class="abc">U</span>Untersuchen & Diagnostik</h2>
+      <div class="row"><button data-exam="B">Atmung (B)</button><button data-exam="C">Kreislauf (C)</button><button data-exam="D">Neurologie (D)</button><button data-exam="E">Exposition (E)</button></div>
+      <div class="exam" id="examOut" aria-live="polite"></div>
+      <div class="row"><button id="abg" class="pri">BGA</button><button id="art">Arterie legen</button><button id="nibp">NIBP jetzt</button>
+        <label>NIBP-Intervall<select id="nibpInt"><option value="60">1 min</option><option value="180" selected>3 min</option><option value="300">5 min</option></select></label></div>
+    </section>
+    <section class="card" aria-labelledby="hB" data-tab="air">
+      <h2 id="hB"><span class="abc">A/B</span>Atemweg, Oxygenierung, NIV</h2>
+      <div class="row"><label>O2-Applikation<select id="o2Sel"></select></label></div>
+      <div class="sub2">Nicht-invasive Beatmung (NIV-Gerät)</div>
+      <div class="row">
+        <label>Modus<select id="nMode">
+          <option value="CPAP">CPAP</option>
+          <option value="S" selected>S – spontan (PSV)</option>
+          <option value="ST">S/T – spontan mit Backup</option>
+          <option value="T">T – zeitgesteuert</option></select></label>
+        <label>FiO2<input type="number" id="nFio2" value="0.4" min="0.21" max="1" step="0.05"></label>
+      </div>
+      <div class="row">
+        <label class="nIp" title="inspiratorischer Druck (absolut)">IPAP<input type="number" id="nIpap" value="15" min="4" max="30"></label>
+        <label title="exspiratorischer Druck">EPAP<input type="number" id="nPeep" value="5" min="0" max="15"></label>
+        <span class="hint nIp" id="nPsInfo"></span>
+      </div>
+      <div class="row nSp">
+        <label class="nTr" title="Inspirationstrigger: Fluss, ab dem ein Hub ausgelöst wird (niedrig = empfindlich)">Insp.-Trigger l/min<input type="number" id="nTrig" value="2" min="0.5" max="10" step="0.5"></label>
+        <label title="Druckanstiegszeit">Rampe s<input type="number" id="nRise" value="0.15" min="0.05" max="0.4" step="0.05"></label>
+        <label class="nTr" title="Exspirationstrigger: Ende der Unterstützung bei diesem Anteil des Spitzenflusses">Exsp.-Trigger %<input type="number" id="nCyc" value="25" min="5" max="70" step="5"></label>
+      </div>
+      <div class="row nBk">
+        <label title="Mindestfrequenz zeitgesteuerter Hübe">Backup-AF /min<input type="number" id="nBr" value="12" min="4" max="30"></label>
+        <label title="Inspirationszeit der zeitgesteuerten Hübe">Backup-Ti s<input type="number" id="nTi" value="1.0" min="0.5" max="2.5" step="0.1"></label>
+      </div>
+      <div class="hint" id="nModeHelp"></div>
+      <div class="row"><button id="nivOn">NIV starten/ändern</button><button id="nivOff">NIV/Beutel beenden</button></div>
+      <div class="row"><button id="bvm">Beutel-Masken-Beatmung</button><button id="decomp">Thoraxentlastung</button></div>
+    </section>
+    <section class="card" aria-labelledby="hRsi" data-tab="rsi">
+      <h2 id="hRsi"><span class="abc">A</span>Narkose & Intubation</h2>
+      <div class="row"><label>Propofol mg/kg<input type="number" id="dProp" value="1.5" step="0.5" min="0"></label><button data-drug="propofol">geben</button></div>
+      <div class="row"><label>Ketamin mg/kg<input type="number" id="dKet" value="1.5" step="0.5" min="0"></label><button data-drug="ketamine">geben</button></div>
+      <div class="row"><label>Rocuronium mg/kg<input type="number" id="dRoc" value="1.2" step="0.1" min="0"></label><button data-drug="rocuronium">geben</button></div>
+      <div class="row"><button id="intub" class="pri">Intubieren</button></div>
+      <div class="hint">Dosierungen dienen nur der Simulation.</div>
+    </section>
+    <section class="card als" aria-labelledby="hAls" id="alsCard" data-tab="als">
+      <h2 id="hAls"><span class="abc">ALS</span>Reanimation</h2>
+      <div class="row"><button id="cprGood" class="pri">Herzdruckmassage starten</button><button id="cprPoor">CPR schlecht (Übung)</button><button id="cprStop">CPR stoppen</button></div>
+      <div class="row"><button id="rhythm">Rhythmus-/Pulskontrolle</button>
+        <label>Energie<select id="joules"><option>120</option><option selected>150</option><option>200</option><option>360</option></select></label><button id="shock" class="danger">Schock</button></div>
+      <div class="row"><button id="adr">Adrenalin 1 mg</button><button id="amio">Amiodaron 300/150 mg</button></div>
+      <div class="alsinfo" id="alsInfo"></div>
+      <div class="hint">Der Stillstand muss am Monitor bzw. per Untersuchung erkannt werden. Unter Kompressionen ist das EKG durch Artefakte überlagert – Rhythmusanalyse nur in der Pause.</div>
+    </section>
+    <section class="card" aria-labelledby="hVent" data-tab="vent">
+      <h2 id="hVent"><span class="abc">B</span>Beatmungsgerät</h2>
+      <div class="row">
+        <label>Modus<select id="vMode"><option value="VC">VC-CMV</option><option value="PC">PC-CMV</option><option value="PSV">PSV/CPAP (spontan)</option><option value="OFF">T-Stück (ohne Unterstützung)</option></select></label>
+        <label>VT ml<input type="number" id="vVt" value="500" step="10"></label>
+        <label>AF /min<input type="number" id="vRr" value="14"></label>
+      </div>
+      <div class="row">
+        <label>PEEP<input type="number" id="vPeep" value="5"></label>
+        <label>FiO2<input type="number" id="vFio2" value="1" step="0.05" min="0.21" max="1"></label>
+        <label>Pinsp ü. PEEP<input type="number" id="vPin" value="15"></label>
+      </div>
+      <div class="row">
+        <label>Ti s<input type="number" id="vTi" value="1.0" step="0.1"></label>
+        <label>Plateau s<input type="number" id="vPause" value="0" step="0.1" min="0" max="0.6"></label>
+        <label>Pmax<input type="number" id="vPmax" value="40" min="15" max="80"></label>
+      </div>
+      <div class="row">
+        <label title="nur PSV: Druckanstiegszeit">Rampe s<input type="number" id="vRise" value="0.15" min="0.05" max="0.4" step="0.05"></label>
+        <label title="nur PSV: Exspirationstrigger in % des Spitzenflusses">Exsp.-Trigger %<input type="number" id="vCyc" value="25" min="5" max="70" step="5"></label>
+        <button id="vApply" class="pri">Übernehmen</button>
+      </div>
+      <div class="hint" id="pbwHint"></div>
+      <div class="sub2">Manöver und Pflege</div>
+      <div class="row"><button id="iHold">Insp.-Halt</button><button id="eHold">Exsp.-Halt</button></div>
+      <div class="row"><button id="suction">Absaugen (geschlossen)</button><button id="suctionOpen">Absaugen (offen)</button></div>
+      <div class="sub2">Sedierung, Weaning, Lagerung</div>
+      <div class="row"><label>Sedierung<select id="sedSel"><option value="0.5">tief (Standard)</option><option value="0.25">leicht</option><option value="0">aus (Aufwachversuch)</option></select></label><button id="sedSet">setzen</button><button id="sugam">Sugammadex</button></div>
+      <div class="row"><button id="extub">Extubieren</button><button id="prone">Bauchlage</button><button id="supine">Rückenlage</button></div>
+      <div class="hint">PSV-Druckunterstützung = Feld „Pinsp ü. PEEP“. Spontanatmungsversuch z. B. PSV 5–8/PEEP 5; RSBI wird angezeigt.</div>
+    </section>
+    <section class="card" aria-labelledby="hC" data-tab="circ">
+      <h2 id="hC"><span class="abc">C</span>Kreislauf & Blutung</h2>
+      <div class="row"><button id="bleed">Blutungskontrolle</button></div>
+      <div class="row"><button data-fluid="crystalloid,500,15">Kristalloid 500 ml</button><button data-fluid="crystalloid,1000,20">Kristalloid 1000 ml</button><button data-fluid="prbc,300,10">EK 300 ml</button></div>
+      <div class="perf"><b>Push-dose (Bolus)</b>
+        <div class="row"><label>Dosis µg<input type="number" id="pushUg" value="10" step="5" min="1" max="100"></label><button data-push="norepinephrine">Noradrenalin</button><button data-push="epinephrine">Adrenalin</button></div>
+        <div class="hint">Wirkbeginn ca. 30–60 s, Abklingen über einige Minuten.</div></div>
+      <div class="perf" data-perf="norepinephrine"><b>Noradrenalin-Perfusor</b>
+        <div class="row"><label>Laufrate<input type="number" class="pRate" value="0" step="any" min="0"></label><label>Einheit<select class="pUnit"></select></label><label class="pConcL">Konz. mg/ml<input type="number" class="pConc" value="0.1" step="any" min="0.001"></label><button class="pSet">setzen</button></div>
+        <div class="hint pEq"></div></div>
+      <div class="perf" data-perf="epinephrine"><b>Adrenalin-Perfusor</b>
+        <div class="row"><label>Laufrate<input type="number" class="pRate" value="0" step="any" min="0"></label><label>Einheit<select class="pUnit"></select></label><label class="pConcL">Konz. mg/ml<input type="number" class="pConc" value="0.1" step="any" min="0.001"></label><button class="pSet">setzen</button></div>
+        <div class="hint pEq"></div></div>
+      <div class="hint">Konzentration 0,1 mg/ml (5 mg/50 ml) ist nur Voreinstellung – an euren Standard anpassen.</div>
+    </section>
+    <section class="card" aria-labelledby="hMed" data-tab="med">
+      <h2 id="hMed"><span class="abc">+</span>Weitere Medikamente</h2>
+      <div class="row"><label>Morphin mg i. v.<input type="number" id="dMor" value="2" step="1" min="0"></label><button id="morBtn">geben</button><button id="naloxBtn">Naloxon 0,4 mg</button></div>
+      <div class="row"><label>Inhalation<select id="nebSel"><option value="salbutamol">Salbutamol 2,5 mg</option><option value="ipratropium">Ipratropium 0,5 mg</option><option value="combo">Salbutamol + Ipratropium</option></select></label><button id="nebBtn">vernebeln</button></div>
+      <div class="row"><button data-anti="paracetamol">Paracetamol 1 g</button><button data-anti="metamizole">Metamizol 1 g</button></div>
+    </section>
+    <details class="card mech" id="mechBox" data-tab="vent" open>
+  <summary>Atemmechanik · Loops und Messwerte</summary>
+  <div class="mechgrid">
+    <figure><canvas id="cPV"></canvas><figcaption>Druck-Volumen-Loop (Paw → Volumen)</figcaption></figure>
+    <figure><canvas id="cFV"></canvas><figcaption>Flow-Volumen-Loop (Inspiration oben)</figcaption></figure>
+    <div class="mechtxt">
+      <div id="mechVals" class="mvals"></div>
+      <div class="row"><button id="refSave">Referenz-Loop speichern</button><button id="refClear">Referenz löschen</button></div>
+      <div class="hint" id="mechHelp"></div>
+    </div>
+  </div>
+</details>
+    <details class="card trainer" data-tab="all exam">
+      <summary>Trainer-Ansicht (Modellwerte – für Lernende verdeckt)</summary>
+      <div class="truth" id="truth"></div>
+    </details>
+  </div>
+  </div>
+  <div class="logcol">
+  <section class="goals" aria-label="Fallziele"><h2>Fallziele</h2><div id="goalStatus" class="sub"></div><div class="bar" title="Stabilität"><i id="goalBar"></i></div><ul id="goalList"></ul><div id="goalNote" class="hint"></div></section>
+  <aside class="log" aria-label="Verlauf"><h2>Verlauf</h2><ol id="log"></ol></aside>
+  </div>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="ov" id="fbOv"><div class="card"><h2>Feedback</h2>
+  <p class="hint">Danke fürs Testen! Bitte keine Patientendaten oder Namen Dritter eintragen. Der Fallkontext (Version, Fall, Stufe, Zeitpunkt, Vitalwerte, letzte Maßnahmen) wird automatisch angehängt.</p>
+  <div class="row"><label>Art<select id="fbKind">
+    <option value="Medizinisch unplausibel">Medizinisch unplausibel</option>
+    <option value="Fehler / Absturz">Fehler / Absturz</option>
+    <option value="Bedienung / Verständlichkeit">Bedienung / Verständlichkeit</option>
+    <option value="Wunsch / Idee">Wunsch / Idee</option></select></label>
+  <label>Schweregrad<select id="fbSev"><option>gering</option><option selected>mittel</option><option>hoch (falsche Lernbotschaft)</option></select></label></div>
+  <label style="display:block">Was ist passiert? Was hättest du erwartet (ggf. mit Quelle)?<textarea id="fbText" rows="6" style="width:100%"></textarea></label>
+  <details><summary class="hint">Angehängter Fallkontext</summary><pre id="fbCtx" style="white-space:pre-wrap;font-size:11px"></pre></details>
+  <div class="row" style="margin-top:10px"><button id="fbGit" class="pri" title="Öffnet ein vorausgefülltes Formular auf GitHub (GitHub-Konto nötig)">Auf GitHub senden</button><button id="fbCopy" title="Für Tester ohne GitHub-Konto: Text kopieren und per E-Mail/Messenger schicken">Text kopieren</button><button id="fbClose">Schließen</button></div>
+  <div class="hint" id="fbMsg"></div></div></div>
+<div class="ov" id="helpOv"><div class="card"><h2>Kurzanleitung</h2>
+  <ol style="padding-left:18px;font-size:14px">
+    <li>Fallvignette lesen, dann den Patienten am Monitor beobachten und <b>untersuchen</b> (Tab 1).</li>
+    <li>Maßnahmen in den Bereichen nach ABCDE wählen. Jede Maßnahme erscheint mit Ergebnis kurz unten im Bild und im Verlauf rechts.</li>
+    <li>Beatmungseinstellungen werden erst mit <b>Übernehmen</b> aktiv – geänderte Felder sind markiert.</li>
+    <li>Auf Stufe 1–2 zeigen die Fallziele live, was noch fehlt. Auf Stufe 3–4 erst im Debriefing.</li>
+    <li>Der Fall ist gelöst, wenn alle Ziele 5 min stabil erfüllt sind; dann öffnet sich das Debriefing.</li>
+  </ol>
+  <h2>Tastenkürzel</h2>
+  <table class="sc"><tr><td>Leertaste</td><td>Pause / weiter</td></tr><tr><td>1 – 7</td><td>Bereiche wechseln</td></tr><tr><td>0</td><td>alle Bereiche</td></tr><tr><td>B</td><td>BGA abnehmen</td></tr><tr><td>D</td><td>Debriefing</td></tr><tr><td>Esc</td><td>Fenster schließen</td></tr></table>
+  <p class="hint">Kürzel wirken nicht, solange ein Eingabefeld aktiv ist.</p>
+  <h2>Datenquellen</h2>
+  <p class="hint">Kammerflimmern im EKG: reale Abschnitte aus der CU Ventricular Tachyarrhythmia Database (Nolle FM et al., Computers in Cardiology 1986) und der MIT-BIH Malignant Ventricular Ectopy Database (Greenwald SD, 1986), beide über PhysioNet (Goldberger AL et al., Circulation 2000), Lizenz ODC-By 1.0. Physiologie: eigenes Modell, Quellen in der Modelldokumentation.</p>
+  <div class="row" style="margin-top:12px"><button id="helpClose" class="pri">Verstanden</button></div></div></div>
+<p class="foot">Lehr- und Forschungsprototyp. Physiologisches Modell mit vereinfachten Annahmen; keine Medizinprodukt-Software, nicht für klinische Entscheidungen oder Dosierungen.</p>
+<div class="ov" id="pickOv"><div class="card pick">
+  <h2>Fall auswählen</h2>
+  <p class="sub">Die Diagnose wird hier bewusst nicht genannt. Auf Stufe 1–2 erscheint sie nach dem Start, auf Stufe 3–4 erst im Debriefing.</p>
+  <div class="caselist" id="caseList" role="radiogroup" aria-label="Fall"></div>
+  <h2 style="margin-top:14px">Schwierigkeitsstufe</h2>
+  <div class="lvlist" id="lvList" role="radiogroup" aria-label="Stufe"></div>
+  <div class="row" style="margin-top:14px"><button id="pickGo" class="pri">Fall starten</button><button id="pickCancel">Abbrechen</button></div>
+</div></div>
+<div class="ov" id="vgOv"><div class="card"><h2 id="vgTitle">Fallvignette</h2><p class="sub" id="vgSet"></p><div id="vgText"></div><p class="hint">Fiktiver Fall für die Simulation.</p><div class="row" style="margin-top:12px"><button id="vgGo" class="pri">Fall übernehmen</button></div></div></div>
+<div class="ov" id="ov"><div class="card"><h2>Debriefing</h2><div id="dbBody"></div><div class="row noprint" style="margin-top:12px"><button id="dbClose" class="pri">Schließen</button><button id="dbPrint">Drucken / als PDF speichern</button></div></div></div>
+<div class="busy" id="busy">Patient wird vorbereitet …</div>
+<script>
+/*__ENGINE__*/
+</script>
+<script>
+{
+const E = PhysioEngine;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const mmss = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+let refLoop = null, lastExam = null;
+let sim = null, speed = 1, lastTs = 0, lastNum = 0, logCount = 0, artBuf = [], artT = 0;
+Object.defineProperty(window, "__sim", { get: () => sim }); // nur für automatisierte Tests
+
+$('scSel').innerHTML = Object.values(E.SCENARIOS).map((s, i) => `<option value="${s.id}">Fall ${String.fromCharCode(65 + i)}: ${esc(s.caseTitle || s.title)}</option>`).join('');
+$('lvSel').innerHTML = Object.values(E.DIFFICULTY_LEVELS).map((d) => `<option value="${d.id}">${d.id} – ${esc(d.name)}</option>`).join('');
+$('lvSel').value = '2';
+$('o2Sel').innerHTML = Object.entries(E.O2_DEVICES).map(([k, d]) => `<option value="${k}">${esc(d.label)} (FiO2 ≈ ${d.fio2})</option>`).join('');
+
+function start() {
+  $('busy').classList.add('show');
+  setTimeout(() => {
+    sim = new E.Simulation($('scSel').value, +$('lvSel').value, { seed: (Date.now() % 100000) + 1 });
+    logCount = 0; $('log').innerHTML = ''; artBuf = []; artT = 0; ecgBuf = []; shownOutcome = null;
+    const sc = sim.scenario, d = sim.difficulty, p = sim.patient;
+    // Informationsfreigabe nach Stufe: auf Stufe 1–2 Diagnose und Lernziele vorab, auf Stufe 3–4 erst im Debriefing
+    $('scen').innerHTML = d.showGoalsLive
+      ? `<span><b>${esc(sc.title)}</b> · ${esc(sc.summary)}</span><span class="sub">Stufe ${d.id}: ${esc(d.description)}</span><span class="sub">Lernziele: ${sc.goals.map(esc).join(' · ')}</span>`
+      : `<span><b>${esc(sc.caseTitle || 'Unbekannter Fall')}</b> · Diagnose, Lernziele und Zielkriterien werden im Debriefing aufgelöst.</span><span class="sub">Stufe ${d.id}: ${esc(d.description)}</span>`;
+    refLoop = null; lastExam = null; $('examOut').innerHTML = '';
+    const idx = Object.keys(E.SCENARIOS).indexOf(sc.id);
+    $('curCase').textContent = `Fall ${String.fromCharCode(65 + idx)} · Stufe ${d.id}`;
+    $('curCase').title = d.showGoalsLive ? sc.title : sc.caseTitle;
+    showTab(currentTab);
+    markDirty();
+    $('mechHelp').textContent = d.hints
+      ? 'Lesehilfe: Steilheit des P-V-Loops ≈ Compliance; Abstand Ppeak–Pplat (Insp.-Halt) ≈ Widerstand; erreicht der exspiratorische Fluss die Nulllinie nicht, droht intrinsischer PEEP (Exsp.-Halt). Referenz speichern, dann Einstellung ändern und vergleichen.'
+      : 'Referenz speichern, Einstellung ändern, Loops vergleichen.';
+    $('o2Sel').value = sim.o2Device;
+    $('pbwHint').textContent = `${p.sex === 'f' ? 'Patientin' : 'Patient'} ${p.age} J., ${p.heightCm} cm, ${p.weightKg} kg · PBW ${sim.pbw.toFixed(0)} kg → 6 ml/kg = ${Math.round(sim.pbw * 6)} ml, 8 ml/kg = ${Math.round(sim.pbw * 8)} ml`;
+    document.querySelectorAll('[data-perf]').forEach((box) => { box.querySelector('.pRate').value = 0; box._upd && box._upd(); });
+    $('busy').classList.remove('show');
+    showVignette();
+    render(true);
+  }, 30);
+}
+
+let toastTimer = 0;
+function toast(msg, isErr) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.toggle('err', !!isErr);
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), isErr ? 4500 : 3000);
+}
+function act(a) {
+  if (!sim) return;
+  const r = sim.apply(a);
+  // Rückmeldung direkt am Bildschirmrand, damit man nicht in den Verlauf schauen muss
+  if (r && r.message && a.type !== 'examine') toast(r.message, !r.ok);
+  renderLog();
+  renderNumbers();
+  markDirty();
+  return r;
+}
+
+// Höhe des fixierten Monitors als CSS-Variable, damit die Bereichsleiste darunter haften bleibt
+if ('ResizeObserver' in window && $('station')) new ResizeObserver(() => { const st = $('station'); if (st) document.documentElement.style.setProperty('--stH', st.offsetHeight + 'px'); }).observe($('station'));
+// ---- Bereiche (Tabs)
+let currentTab = 'exam';
+function showTab(id) {
+  currentTab = id;
+  const cards = document.querySelector('.cards');
+  cards.dataset.mode = id === 'all' ? 'all' : 'tab';
+  cards.querySelectorAll('[data-tab]').forEach((el) => el.classList.toggle('show', id === 'all' || el.dataset.tab.split(' ').includes(id)));
+  document.querySelectorAll('.tabs [role=tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === id)));
+  if (id === 'vent' || id === 'all') requestAnimationFrame(() => sim && drawLoops());
+}
+document.querySelectorAll('.tabs [role=tab]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+
+// ---- geänderte, noch nicht übernommene Einstellungen markieren
+function markDirty() {
+  if (!sim) return;
+  const st = sim.settings;
+  const ventFields = { vVt: Math.round(st.vt * 1000), vRr: st.rr, vPeep: st.peep, vFio2: st.fio2, vPin: st.pinsp, vTi: st.ti, vPause: st.pause, vPmax: st.pmax ?? 40, vRise: st.rise ?? 0.15, vCyc: st.cycle ?? 25 };
+  const ventActive = ['VC', 'PC', 'PSV', 'OFF'].includes(st.mode) && sim.airway === 'tube';
+  let any = false;
+  for (const [id, val] of Object.entries(ventFields)) {
+    const d = ventActive && Math.abs(+$(id).value - val) > 1e-6;
+    $(id).classList.toggle('dirty', d);
+    any = any || d;
+  }
+  const modeDirty = ventActive && $('vMode').value !== st.mode;
+  $('vMode').classList.toggle('dirty', modeDirty);
+  $('vApply').classList.toggle('attn', any || modeDirty);
+  const nivActive = st.mode === 'NIV';
+  let nd = false;
+  for (const [id, val] of Object.entries({ nPeep: st.peep, nIpap: st.peep + st.pinsp, nFio2: st.fio2, nRise: st.rise ?? 0.15, nCyc: st.cycle ?? 25, nTrig: st.trigger ?? 2, nBr: st.backupRate ?? 12, nTi: st.tiBackup ?? 1 })) {
+    const d = nivActive && Math.abs(+$(id).value - val) > 1e-6;
+    $(id).classList.toggle('dirty', d);
+    nd = nd || d;
+  }
+  const nm = nivActive && $('nMode').value !== st.nivMode;
+  $('nMode').classList.toggle('dirty', nm);
+  $('nivOn').classList.toggle('attn', nd || nm);
+}
+['vVt', 'vRr', 'vPeep', 'vFio2', 'vPin', 'vTi', 'vPause', 'vPmax', 'vRise', 'vCyc', 'vMode', 'nPeep', 'nIpap', 'nFio2', 'nRise', 'nCyc', 'nTrig', 'nBr', 'nTi', 'nMode'].forEach((id) => $(id).addEventListener('input', markDirty));
+
+// ---- Tastenkürzel (nicht in Eingabefeldern)
+document.addEventListener('keydown', (e) => {
+  const tag = (e.target.tagName || '').toLowerCase();
+  if (e.key === 'Escape') { ['ov', 'vgOv', 'helpOv', 'fbOv'].forEach((id) => $(id) && $(id).classList.remove('show')); if (sim) $('pickOv').classList.remove('show'); return; }
+  if (['input', 'select', 'textarea'].includes(tag) || e.ctrlKey || e.metaKey || e.altKey || !sim) return;
+  const tabs = ['exam', 'air', 'rsi', 'vent', 'circ', 'als', 'med'];
+  if (e.key === ' ') { e.preventDefault(); setSpeed(speed === 0 ? lastSpeed || 1 : 0); }
+  else if (/^[1-7]$/.test(e.key)) showTab(tabs[+e.key - 1]);
+  else if (e.key === '0') showTab('all');
+  else if (e.key === 'b' || e.key === 'B') act({ type: 'abg' });
+  else if (e.key === 'd' || e.key === 'D') showDebrief();
+});
+$('helpBtn').addEventListener('click', () => $('helpOv').classList.add('show'));
+// Feedback: GitHub-Issue (Formular .github/ISSUE_TEMPLATE/feedback.yml) oder Text zum Kopieren
+const FEEDBACK_REPO = 'LMuehlen96/EmergencyMasters'; // nach Anlegen des Repositorys ggf. anpassen
+function fbContext() {
+  if (!sim) return `Version ${E.ENGINE_VERSION} · kein Fall gestartet`;
+  const s = sim.snapshot(), m = s.monitor, v = s.ventilator;
+  const acts = sim.log.filter((l) => l.type === 'action').slice(-8).map((l) => `  ${mmss(l.t)} ${l.text}`).join('\n');
+  // Auf Stufe 3–4 keine Diagnose im sichtbaren Kontext (Fallbuchstabe statt Szenario-ID)
+  const caseTxt = sim.difficulty.showGoalsLive ? `${sim.scenario.id} (${sim.scenario.title})` : `${$('curCase').textContent.split(' · ')[0]} (${sim.scenario.caseTitle})`;
+  return [`Version: ${E.ENGINE_VERSION}`, `Fall: ${caseTxt}, Stufe ${sim.difficulty.id}`, `Simulationszeit: ${mmss(sim.t)}`,
+    `Monitor: Rhythmus ${m.ecg?.rhythm ?? '–'}, HF ${m.hr ?? '–'}, SpO2 ${m.spo2 ?? '–'}, ${m.abp ? `ABP ${m.abp.sys}/${m.abp.dia} (${m.abp.map})` : m.nibp ? `NIBP ${m.nibp.sys}/${m.nibp.dia}` : 'RR –'}, AF ${m.rr ?? '–'}, etCO2 ${m.etco2 ?? '–'}`,
+    `Beatmung: ${v ? `${v.mode}${v.nivMode ? ' ' + v.nivMode : ''}, PEEP ${v.peep ?? '–'}, PS ${v.ps ?? '–'}, VTe ${v.vte ?? '–'} ml` : 'keine'}${v ? `, FiO2 ${sim.settings.fio2}` : ''}, O2-Gerät ${sim.o2Device ?? '–'}`,
+    `Stillstand: ${sim.arrest.active ? sim.arrest.rhythm : 'nein'}`, `Browser: ${navigator.userAgent}`, `Letzte Maßnahmen:\n${acts || '  –'}`].join('\n');
+}
+$('fbBtn').addEventListener('click', () => { $('fbCtx').textContent = fbContext(); $('fbMsg').textContent = ''; $('fbOv').classList.add('show'); });
+$('fbClose').addEventListener('click', () => $('fbOv').classList.remove('show'));
+$('fbGit').addEventListener('click', () => {
+  const kind = $('fbKind').value, ctx = fbContext(), text = $('fbText').value.trim();
+  const caseKey = sim ? (sim.difficulty.showGoalsLive ? sim.scenario.id : $('curCase').textContent.split(' · ')[0]) : '';
+  const title = `[${kind}] ${sim ? caseKey + ' St.' + sim.difficulty.id + ' ' + mmss(sim.t) : ''}: ${text.split('\n')[0].slice(0, 60)}`;
+  const q = new URLSearchParams({ template: 'feedback.yml', title, art: kind, schwere: $('fbSev').value, beschreibung: text, kontext: ctx });
+  window.open(`https://github.com/${FEEDBACK_REPO}/issues/new?${q}`, '_blank', 'noopener');
+  $('fbMsg').textContent = 'GitHub-Formular geöffnet – dort noch „Submit new issue“ klicken.';
+});
+$('fbCopy').addEventListener('click', async () => {
+  const txt = `Feedback ${$('fbKind').value} (${$('fbSev').value})\n\n${$('fbText').value.trim()}\n\n--- Fallkontext ---\n${fbContext()}`;
+  try { await navigator.clipboard.writeText(txt); $('fbMsg').textContent = 'In die Zwischenablage kopiert.'; } catch { $('fbCtx').textContent = txt; $('fbMsg').textContent = 'Kopieren nicht erlaubt – Text oben unter „Angehängter Fallkontext“ markieren und kopieren.'; }
+});
+$('helpClose').addEventListener('click', () => $('helpOv').classList.remove('show'));
+
+let lastSpeed = 1;
+function setSpeed(s) {
+  if (s > 0) lastSpeed = s;
+  speed = s;
+  document.querySelectorAll('[data-sp]').forEach((b) => b.classList.toggle('on', +b.dataset.sp === s));
+}
+document.querySelectorAll('[data-sp]').forEach((b) => b.addEventListener('click', () => setSpeed(+b.dataset.sp)));
+// ---- Fallauswahl vor der Vignette (ohne Diagnose)
+function renderPick() {
+  const scs = Object.values(E.SCENARIOS);
+  $('caseList').innerHTML = scs.map((s, i) => `<button role="radio" data-sc="${s.id}" aria-checked="${s.id === $('scSel').value}"><b>Fall ${String.fromCharCode(65 + i)}: ${esc(s.caseTitle || 'Fall')}</b><span>${esc(s.vignette ? s.vignette.setting : '')}</span></button>`).join('');
+  $('lvList').innerHTML = Object.values(E.DIFFICULTY_LEVELS).map((d) => `<button role="radio" data-lv="${d.id}" aria-checked="${String(d.id) === $('lvSel').value}"><b>${d.id} – ${esc(d.name)}</b><span>${esc(d.description)}</span></button>`).join('');
+  $('caseList').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { $('scSel').value = b.dataset.sc; renderPick(); }));
+  $('lvList').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { $('lvSel').value = b.dataset.lv; renderPick(); }));
+}
+function openPick() {
+  if (sim) setSpeed(0);
+  renderPick();
+  $('pickCancel').hidden = !sim;
+  $('pickOv').classList.add('show');
+}
+$('pickGo').addEventListener('click', () => {
+  // laufenden Fall nicht versehentlich verwerfen
+  if (sim && sim.t > 60 && sim.outcome.status === 'running' && $('pickGo').dataset.arm !== '1') {
+    $('pickGo').dataset.arm = '1';
+    $('pickGo').textContent = 'Laufenden Fall verwerfen und starten?';
+    setTimeout(() => { $('pickGo').dataset.arm = ''; $('pickGo').textContent = 'Fall starten'; }, 4000);
+    return;
+  }
+  $('pickGo').dataset.arm = ''; $('pickGo').textContent = 'Fall starten';
+  $('pickOv').classList.remove('show');
+  start();
+});
+$('pickCancel').addEventListener('click', () => { $('pickOv').classList.remove('show'); if (sim) setSpeed(lastSpeed || 1); });
+$('restart').addEventListener('click', openPick);
+$('o2Sel').addEventListener('change', () => act({ type: 'setO2Device', device: $('o2Sel').value }));
+$('nivOn').addEventListener('click', () => act(nivAction()));
+function nivAction() {
+  const epap = +$('nPeep').value, ipap = +$('nIpap').value;
+  return { type: 'setVentilator', mode: 'NIV', nivMode: $('nMode').value, peep: epap, pinsp: $('nMode').value === 'CPAP' ? 0 : Math.max(0, ipap - epap), fio2: +$('nFio2').value, rise: +$('nRise').value, cycle: +$('nCyc').value, trigger: +$('nTrig').value, backupRate: +$('nBr').value, tiBackup: +$('nTi').value };
+}
+const NIV_HELP = {
+  CPAP: 'CPAP: konstanter Druck ohne Druckunterstützung – rekrutiert und hält offen, entlastet aber die Atemarbeit kaum (z. B. Lungenödem).',
+  S: 'S: jeder Hub wird vom Patienten getriggert und flowgesteuert beendet. Atmet der Patient nicht, gibt es keine Hübe.',
+  ST: 'S/T: wie S, zusätzlich zeitgesteuerte Hübe, wenn die Backup-Frequenz unterschritten wird – z. B. bei Hypoventilation oder während der Narkoseeinleitung (Präoxygenierung und Maskenbeatmung bis zur Laryngoskopie).',
+  T: 'T: nur zeitgesteuerte, druckkontrollierte Hübe mit fester Frequenz und Ti; Patientenanstrengungen lösen keine Hübe aus.',
+};
+function updNivForm() {
+  const m = $('nMode').value;
+  document.querySelectorAll('.nBk').forEach((el) => (el.hidden = !(m === 'ST' || m === 'T')));
+  document.querySelectorAll('.nIp').forEach((el) => (el.hidden = m === 'CPAP'));
+  document.querySelectorAll('.nSp').forEach((el) => (el.hidden = m === 'CPAP'));
+  document.querySelectorAll('.nTr').forEach((el) => (el.hidden = m === 'T'));
+  $('nPsInfo').textContent = m === 'CPAP' ? '' : `= Druckunterstützung ${Math.max(0, +$('nIpap').value - +$('nPeep').value)} cmH2O`;
+  $('nModeHelp').textContent = NIV_HELP[m];
+}
+['nMode', 'nIpap', 'nPeep'].forEach((id) => $(id).addEventListener('input', updNivForm));
+updNivForm();
+$('nivOff').addEventListener('click', () => act({ type: 'setVentilator', mode: 'OFF' }));
+$('bvm').addEventListener('click', () => act({ type: 'setVentilator', mode: 'BVM', peep: 5, pinsp: 15, rr: 12, fio2: 1, ti: 1 }));
+document.querySelectorAll('[data-drug]').forEach((b) => b.addEventListener('click', () => {
+  const id = b.dataset.drug; const inp = { propofol: 'dProp', ketamine: 'dKet', rocuronium: 'dRoc' }[id];
+  act({ type: 'drug', id, doseMgPerKg: +$(inp).value });
+}));
+$('intub').addEventListener('click', () => act({ type: 'intubate' }));
+$('vApply').addEventListener('click', () => act({ type: 'setVentilator', mode: $('vMode').value, vtMl: +$('vVt').value, rr: +$('vRr').value, peep: +$('vPeep').value, fio2: +$('vFio2').value, pinsp: +$('vPin').value, ti: +$('vTi').value, pause: +$('vPause').value, pmax: +$('vPmax').value, rise: +$('vRise').value, cycle: +$('vCyc').value }));
+$('iHold').addEventListener('click', () => act({ type: 'inspHold' }));
+$('eHold').addEventListener('click', () => act({ type: 'expHold' }));
+$('suction').addEventListener('click', () => act({ type: 'suction', system: 'closed' }));
+$('suctionOpen').addEventListener('click', () => act({ type: 'suction', system: 'open' }));
+document.querySelectorAll('[data-exam]').forEach((b) => b.addEventListener('click', () => {
+  const r = act({ type: 'examine', region: b.dataset.exam });
+  if (r && r.findings) $('examOut').innerHTML = `<b>${esc(b.textContent)}</b> <span class="sub">(${mmss(sim.t)})</span><ul>${r.findings.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
+}));
+$('prone').addEventListener('click', () => act({ type: 'requestProne' }));
+$('supine').addEventListener('click', () => act({ type: 'supine' }));
+$('sedSet').addEventListener('click', () => act({ type: 'sedation', level: +$('sedSel').value }));
+$('sugam').addEventListener('click', () => act({ type: 'sugammadex' }));
+$('extub').addEventListener('click', () => act({ type: 'extubate' }));
+$('cprGood').addEventListener('click', () => act({ type: 'cpr', quality: 'good' }));
+$('cprPoor').addEventListener('click', () => act({ type: 'cpr', quality: 'poor' }));
+$('cprStop').addEventListener('click', () => act({ type: 'cpr', on: false }));
+$('rhythm').addEventListener('click', () => act({ type: 'rhythmCheck' }));
+$('shock').addEventListener('click', () => act({ type: 'defibrillate', joules: +$('joules').value }));
+$('adr').addEventListener('click', () => act({ type: 'arrestDrug', id: 'adrenaline' }));
+$('amio').addEventListener('click', () => act({ type: 'arrestDrug', id: 'amiodarone' }));
+$('dbPrint').addEventListener('click', () => window.print());
+// ---- Trainer-Fenster: zweites Fenster im selben Browser steuert die Simulation (BroadcastChannel, keine Datenübertragung nach außen)
+const bc = 'BroadcastChannel' in window ? new BroadcastChannel('physio-sim') : null;
+$('trainerBtn').addEventListener('click', () => { window.open(location.href.split('#')[0] + '#trainer', 'physioTrainer', 'width=520,height=760'); });
+if (bc) bc.onmessage = (ev) => {
+  const m = ev.data || {};
+  if (!sim) return;
+  if (m.cmd === 'event') act({ type: 'trainerEvent', kind: m.kind });
+  if (m.cmd === 'speed') setSpeed(m.value);
+  if (m.cmd === 'debrief') showDebrief();
+};
+setInterval(() => {
+  if (!bc || !sim) return;
+  const s = sim.snapshot(), t = s.truth;
+  bc.postMessage({ state: { t: s.t, scenario: sim.scenario.title, level: sim.difficulty.id, speed, arrest: s.arrest, rhythm: sim.arrest.rhythm, hr: s.monitor.hr, spo2: s.monitor.spo2, map: Math.round(sim.circ.map), paco2: Math.round(t.paco2), pao2: Math.round(t.pao2), lactate: +t.lactate.toFixed(1), status: s.completion?.status, errors: sim.errors.map((e) => `${mmss(e.t)} ${e.label}`), lastActions: sim.log.filter((l) => l.type === 'action').slice(-6).map((l) => `${mmss(l.t)} ${l.text}`) } });
+}, 1000);
+// Vigilanz auf Stufe 3–4 nur auf Abruf für 10 s sichtbar (wie eine kurze klinische Prüfung)
+let vigUntil = 0;
+$('vigCheck').addEventListener('click', () => { act({ type: 'vigilanceCheck' }); vigUntil = performance.now() + 10000; renderNumbers(); });
+$('refSave').addEventListener('click', () => { refLoop = currentLoop(); });
+$('refClear').addEventListener('click', () => { refLoop = null; });
+document.querySelectorAll('[data-fluid]').forEach((b) => b.addEventListener('click', () => {
+  const [fluid, vol, dur] = b.dataset.fluid.split(','); act({ type: 'fluid', fluid, volumeMl: +vol, durationMin: +dur });
+}));
+document.querySelectorAll('[data-perf]').forEach((box) => {
+  const id = box.dataset.perf, q = (c) => box.querySelector(c);
+  q('.pUnit').innerHTML = Object.entries(E.RATE_UNITS).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('');
+  const upd = () => {
+    const unit = q('.pUnit').value, conc = +q('.pConc').value || 0.1, kg = sim ? sim.patient.weightKg : 80;
+    q('.pConcL').style.display = unit === 'mlH' ? '' : 'none';
+    const r = E.toUgKgMin(+q('.pRate').value, unit, kg, conc);
+    const eq = E.perfusorEquivalents(Number.isFinite(r) ? r : 0, kg, conc);
+    q('.pEq').textContent = `= ${eq.ugKgMin} µg/kg/min · ${eq.ugMin} µg/min · ${eq.mgH} mg/h · ${eq.mlH} ml/h bei ${conc} mg/ml (${kg} kg)`;
+  };
+  ['input', 'change'].forEach((ev) => box.addEventListener(ev, upd));
+  q('.pSet').addEventListener('click', () => act({ type: 'infusion', id, rate: +q('.pRate').value, unit: q('.pUnit').value, concentrationMgPerMl: +q('.pConc').value }));
+  box._upd = upd;
+  upd();
+});
+document.querySelectorAll('[data-push]').forEach((b) => b.addEventListener('click', () => act({ type: 'bolus', id: b.dataset.push, doseUg: +$('pushUg').value })));
+$('morBtn').addEventListener('click', () => act({ type: 'drug', id: 'morphine', doseMg: +$('dMor').value }));
+$('naloxBtn').addEventListener('click', () => act({ type: 'drug', id: 'naloxone', doseMg: 0.4 }));
+$('nebBtn').addEventListener('click', () => act({ type: 'nebulize', id: $('nebSel').value }));
+document.querySelectorAll('[data-anti]').forEach((b) => b.addEventListener('click', () => act({ type: 'antipyretic', id: b.dataset.anti })));
+$('abg').addEventListener('click', () => act({ type: 'abg' }));
+$('art').addEventListener('click', () => act({ type: 'arterialLine' }));
+$('nibp').addEventListener('click', () => act({ type: 'nibp' }));
+$('nibpInt').addEventListener('change', () => act({ type: 'setNibpInterval', seconds: +$('nibpInt').value }));
+$('decomp').addEventListener('click', () => act({ type: 'decompress' }));
+$('bleed').addEventListener('click', () => act({ type: 'bleedingControl' }));
+$('debriefBtn').addEventListener('click', showDebrief);
+$('dbClose').addEventListener('click', () => $('ov').classList.remove('show'));
+
+function showVignette() {
+  const sc = sim.scenario, vg = sc.vignette;
+  setSpeed(0);
+  $('vgTitle').textContent = `Fallvignette: ${sim.difficulty.showGoalsLive ? sc.title : sc.caseTitle || 'Fall'}`;
+  $('vgSet').textContent = vg ? vg.setting : '';
+  $('vgText').innerHTML = vg ? vg.text.map((t) => `<p>${esc(t)}</p>`).join('') : `<p>${esc(sc.summary)}</p>`;
+  $('vgOv').classList.add('show');
+}
+$('vigBtn').addEventListener('click', () => sim && showVignette());
+$('vgGo').addEventListener('click', () => { $('vgOv').classList.remove('show'); setSpeed(1); });
+
+function trendSvg(d) {
+  const tr = d.trend;
+  if (tr.length < 2) return '<p class="hint">Zu kurzer Verlauf.</p>';
+  const W = 600, H = 170, P = 28, t0 = tr[0].t, t1 = tr[tr.length - 1].t, X = (t) => P + ((t - t0) / Math.max(t1 - t0, 1)) * (W - P - 8);
+  const Ys = (v) => 8 + (1 - (Math.max(50, Math.min(100, v)) - 50) / 50) * (H - P - 8);
+  const Ym = (v) => 8 + (1 - Math.max(0, Math.min(140, v)) / 140) * (H - P - 8);
+  const path = (key, Y) => tr.map((h, i) => `${i ? 'L' : 'M'}${X(h.t).toFixed(1)},${Y(h[key]).toFixed(1)}`).join('');
+  const acts = d.actions.filter((a) => a.t >= t0).map((a) => `<line x1="${X(a.t)}" x2="${X(a.t)}" y1="8" y2="${H - P}" stroke="currentColor" stroke-opacity=".18"><title>${mmss(a.t)} ${esc(a.text)}</title></line>`).join('');
+  const errs = d.errors.map((e) => `<circle cx="${X(e.t)}" cy="${H - P - 4}" r="4" fill="#e0483e"><title>${mmss(e.t)} ${esc(e.label)}</title></circle>`).join('');
+  return `<svg class="trend" viewBox="0 0 ${W} ${H}" role="img" aria-label="Verlauf von SpO2 und mittlerem arteriellem Druck">${acts}
+    <line x1="${P}" x2="${W - 8}" y1="${Ym(65)}" y2="${Ym(65)}" stroke="#ff5a52" stroke-dasharray="4 4" stroke-opacity=".5"/>
+    <path d="${path('spo2', Ys)}" fill="none" stroke="#1fa7c4" stroke-width="2"/><path d="${path('map', Ym)}" fill="none" stroke="#e0483e" stroke-width="2"/>${errs}
+    <text x="${P}" y="${H - 8}" font-size="11" fill="currentColor">${mmss(t0)}</text><text x="${W - 8}" y="${H - 8}" font-size="11" text-anchor="end" fill="currentColor">${mmss(t1)}</text>
+    <text x="${P + 4}" y="20" font-size="11" fill="#1fa7c4">SpO2 (50–100 %)</text><text x="${P + 120}" y="20" font-size="11" fill="#e0483e">MAP (0–140 mmHg, Linie 65)</text></svg>
+    <p class="hint">Graue Linien: Maßnahmen (Maus darüber für Details) · rote Punkte: schwere Fehler.</p>`;
+}
+function showDebrief() {
+  if (!sim) return;
+  setSpeed(0);
+  const d = sim.debrief();
+  const oc = d.outcome, sc = d.score;
+  const ocTxt = oc.status === 'solved' ? `Fall gelöst nach ${mmss(oc.at)}` : oc.status === 'failed' ? `Fall nicht gelöst: ${esc(oc.reason)} (${mmss(oc.at)})` : 'Fall noch nicht abgeschlossen';
+  const scoreHtml = sc ? `<p><span class="score">${sc.total}</span><span class="sub"> / 100 Punkte</span><span class="grade ${oc.status === 'solved' ? 'ok' : 'bad'}">${esc(sc.grade)}</span></p>` +
+    `<table class="sc">${sc.parts.map((p) => `<tr><td>${esc(p.label)}</td><td>${p.points} / ${p.max}</td></tr>`).join('')}</table>` +
+    `<p class="hint">Gewichtung und Schwellen sind didaktische Platzhalter und müssen fachlich festgelegt werden.</p>` : '';
+  $('dbBody').innerHTML =
+    `<p class="sub">Dauer ${esc(d.duration)} · Stufe ${sim.difficulty.id}</p>` +
+    `<p>Diagnose: <b>${esc(d.diagnosis)}</b></p>` +
+    `<p><b class="${oc.status === 'solved' ? 'ok' : 'bad'}">${ocTxt}</b></p>` + scoreHtml +
+    `<h2>Verlauf SpO2 und MAP</h2>${trendSvg(d)}` +
+    `<h2>Zielkriterien (aktueller Stand)</h2><ol style="padding-left:18px">${d.criteria.map((c) => `<li><span class="${c.met ? 'ok' : 'bad'}">${c.met ? '✓' : '✗'}</span> ${esc(c.label)}${c.na ? ' <span class="sub">(nicht anwendbar)</span>' : typeof c.value === 'number' ? ` <span class="sub">(${c.value})</span>` : ''}</li>`).join('')}</ol>` +
+    `<h2>Zentrale Maßnahmen</h2><ol style="padding-left:18px">${d.checklist.filter((c) => c.applicable).map((c) => `<li><span class="${c.done ? 'ok' : 'bad'}">${c.done ? '✓' : '✗'}</span> ${esc(c.label)}${c.done ? ` <span class="sub">(${mmss(c.t)})</span>` : ''}</li>`).join('')}</ol>` +
+    `<h2>Schwere Fehler</h2><ol style="padding-left:18px">${d.errors.map((e) => `<li><span class="bad">✗</span> ${mmss(e.t)} <b>${esc(e.label)}</b>${e.detail ? ` <span class="sub">(${esc(e.detail)})</span>` : ''}${e.why ? `<br><span class="sub">${esc(e.why)}</span>` : ''}</li>`).join('') || '<li><span class="ok">✓</span> keine</li>'}</ol>` +
+    (d.als ? `<h2>Reanimation</h2><ul style="padding-left:18px">
+      <li>Stillstand(e): ${d.als.episodes}${d.als.cause ? ` · Ursache im Modell: <b>${esc(d.als.cause)}</b>` : ''}</li>
+      <li>Zeit bis Herzdruckmassage: <b>${d.als.timeToCpr !== null ? Math.round(d.als.timeToCpr) + ' s' : 'nicht begonnen'}</b> <span class="sub">(Ziel: sofort)</span></li>
+      <li>Kompressionsanteil: <b>${d.als.ccf ?? '–'} %</b> <span class="sub">(Ziel > 80 %)</span></li>
+      <li>Schocks: ${d.als.shocks}${d.als.inappropriateShocks ? ` (davon ${d.als.inappropriateShocks} bei nicht defibrillierbarem Rhythmus)` : ''} · Adrenalin: ${d.als.adrenaline.length ? d.als.adrenaline.map(mmss).join(', ') : 'keins'}${d.als.amiodaroneMg ? ` · Amiodaron ${d.als.amiodaroneMg} mg` : ''}</li>
+      <li>ROSC: ${d.als.rosc.length ? d.als.rosc.map(mmss).join(', ') : 'nein'} · Dauer im Stillstand ${mmss(d.als.arrestSec)}</li></ul>
+      <p class="hint">Ablauf nach ERC-Leitlinien 2025 (Adult ALS): hochwertige Kompressionen mit minimalen Pausen, frühe Defibrillation bei VF/pVT, Adrenalin 1 mg bei nicht defibrillierbarem Rhythmus so früh wie möglich bzw. nach dem 3. Schock, Amiodaron nach dem 3. Schock, reversible Ursachen behandeln.</p>` : '') +
+    (d.escalation.indicated ? `<h2>Eskalation</h2><p><b>${esc(d.escalation.text)}</b></p><p>Kriterien erfüllt ab ${mmss(d.escalation.at)}${d.escalation.minPF ? ` · niedrigster P/F ca. ${d.escalation.minPF} mmHg` : ''} · ${d.escalation.requestedAt !== null ? `<span class="ok">✓ Bauchlage angefordert (${mmss(d.escalation.requestedAt)})</span>` : '<span class="bad">✗ nicht angefordert</span>'}</p><p class="hint">Quelle: PROSEVA, Guérin et al., N Engl J Med 2013. Dort nach 12–24 h Stabilisierung; im Simulator auf 5 min verdichtet.</p>` : '') +
+    (d.teaching.length ? `<h2>Kernaussagen zum Fall</h2><ul style="padding-left:18px">${d.teaching.map((t) => `<li>${esc(t)}</li>`).join('')}</ul><p class="hint">Inhalte vor Einsatz in der Lehre fachlich prüfen.</p>` : '') +
+    `<h2>Verlaufskennzahlen</h2>` +
+    `<ol style="padding-left:18px">${d.items.map((i) => `<li><span class="${i.ok ? 'ok' : 'bad'}">${i.ok ? '✓' : '✗'}</span> ${esc(i.label)}: <b>${esc(i.value)}</b></li>`).join('')}</ol>` +
+    (d.events.length ? `<h2>Ereignisse</h2><ol style="padding-left:18px">${d.events.map((e) => `<li>${mmss(e.t)} ${esc(e.text)}</li>`).join('')}</ol>` : '') +
+    `<h2>Maßnahmen</h2><ol style="padding-left:18px;font-size:13px">${d.actions.map((a) => `<li>${mmss(a.t)} ${esc(a.text)}</li>`).join('') || '<li>keine</li>'}</ol>`;
+  $('ov').classList.add('show');
+}
+
+const labNames = { ph: 'pH', paco2: 'PaCO2', pao2: 'PaO2', hco3: 'HCO3', be: 'BE', lactate: 'Laktat', hb: 'Hb', sao2: 'SaO2', fio2: 'FiO2', pfRatio: 'P/F' };
+function renderLog() {
+  const items = sim.log;
+  if (items.length === logCount) return;
+  const fresh = items.slice(logCount); logCount = items.length;
+  const html = fresh.map((l) => {
+    if (l.data?.hidden) return '';
+    let body = esc(l.text);
+    if (l.type === 'exam') body += `<ul style="margin:2px 0;padding-left:16px">${l.data.findings.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
+    if (l.type === 'lab') body += `<table class="abg">${Object.entries(l.data.lab).map(([k, v]) => `<tr><td>${labNames[k] || esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</table>`;
+    return `<li><time>${mmss(l.t)}</time><span class="t-${l.type}">${body}</span></li>`;
+  }).reverse().join('');
+  $('log').insertAdjacentHTML('afterbegin', html);
+}
+
+let shownOutcome = null;
+function renderGoals(s) {
+  const c = s.completion;
+  if (!c) { $('goalStatus').textContent = 'Für dieses Szenario sind keine Abschlusskriterien definiert.'; return; }
+  const tl = c.timeLimitSec ? ` · Zeitlimit ${mmss(Math.max(0, c.timeLimitSec - s.t))} verbleibend` : ' · ohne Zeitlimit';
+  const st = c.status === 'solved' ? 'Fall gelöst' : c.status === 'failed' ? `Nicht gelöst: ${c.reason}` : `Ziele ${Math.round(c.stableSeconds / 60)} min stabil halten`;
+  $('goalStatus').textContent = st + (c.status === 'running' ? tl : '');
+  $('goalBar').style.width = `${c.status === 'solved' ? 100 : Math.min(100, (100 * c.stableFor) / c.stableSeconds)}%`;
+  if (c.showLive) {
+    $('goalList').innerHTML = c.criteria.map((k) => `<li><span><span class="${k.met ? 'ok' : 'bad'}">${k.met ? '✓' : '✗'}</span> ${esc(k.label)}</span><span class="val">${k.na ? 'n. a.' : typeof k.value === 'number' ? k.value : ''}</span></li>`).join('') +
+      (c.eventsSettled ? '' : '<li><span><span class="bad">✗</span> Weitere Ereignisse ausstehend oder unbehandelt</span></li>');
+    $('goalNote').textContent = c.errorCount ? `${c.errorCount} schwere(r) Fehler erfasst – Details im Debriefing.` : '';
+  } else {
+    $('goalList').innerHTML = '';
+    $('goalNote').textContent = 'Auf dieser Stufe werden die Zielkriterien erst im Debriefing angezeigt. Der Balken zeigt, wie lange alle Ziele bereits stabil erfüllt sind.';
+  }
+  if (c.status !== 'running' && shownOutcome !== c.status + c.at) { shownOutcome = c.status + c.at; showDebrief(); }
+}
+
+function tile(id, bad) { $(id).classList.toggle('alarm', !!bad); }
+
+function renderNumbers() {
+  const s = sim.snapshot(), m = s.monitor, c = sim.circ;
+  $('vHr').textContent = m.hr === null ? '---' : m.hr;
+  $('vSp').textContent = m.spo2 === null ? '?' : m.spo2;
+  if (m.abp) { $('bpLbl').textContent = 'ABP mmHg (invasiv)'; $('vBp').textContent = `${m.abp.sys}/${m.abp.dia}`; $('vMap').textContent = `(${m.abp.map})`; }
+  else if (m.nibp) { $('bpLbl').textContent = `NIBP mmHg · vor ${mmss(s.t - m.nibp.t)}`; $('vBp').textContent = `${m.nibp.sys}/${m.nibp.dia}`; $('vMap').textContent = `(${m.nibp.map})`; }
+  else { $('bpLbl').textContent = 'NIBP mmHg'; $('vBp').textContent = '–'; $('vMap').textContent = ''; }
+  $('vCo2').textContent = m.etco2 === null ? '–' : m.etco2;
+  $('co2Lbl').textContent = m.etco2 === null ? 'etCO2 · keine Kapnographie' : 'etCO2 mmHg';
+  $('mRr').textContent = m.rr;
+  // Kompakte Vitalleiste für kleine Bildschirme (bleibt beim Scrollen sichtbar)
+  $('mini').innerHTML = `<span style="color:var(--hr)">HF <b>${$('vHr').textContent}</b></span><span style="color:var(--spo2)">SpO2 <b>${$('vSp').textContent}</b></span><span style="color:var(--bp)">RR <b>${$('vBp').textContent}</b></span><span style="color:var(--co2)">etCO2 <b>${$('vCo2').textContent}</b></span><span>AF <b>${m.rr}</b></span><span>${mmss(s.t)}${speed === 0 ? ' ❚❚' : ''}</span>`;
+  $('vTmp').textContent = `${m.temperature.toFixed(1)}°`;
+  renderGoals(s);
+  const vg = m.vigilance;
+  const live = sim.difficulty.showGoalsLive, showVig = live || performance.now() < vigUntil;
+  $('vigCheck').hidden = live;
+  if (showVig) {
+    $('vGcs').textContent = vg.note ? '–' : `GCS ${vg.gcs}`;
+    $('vVig').textContent = ` ${vg.label}${vg.note ? ` · ${vg.note}` : ''}${live ? '' : ` · noch ${Math.ceil((vigUntil - performance.now()) / 1000)} s`}`;
+    tile('tVig', !vg.note && vg.gcs <= 8);
+  } else { $('vGcs').textContent = '?'; $('vVig').textContent = ' nur auf Abruf'; tile('tVig', false); }
+  $('vTime').textContent = ` · ${mmss(s.t)}`;
+  const map = m.abp ? m.abp.map : m.nibp ? m.nibp.map : 90;
+  tile('tHr', s.arrest || m.hr === null || m.hr > 140 || m.hr < 45);
+  // Reanimationsanzeige
+  const al = s.als;
+  $('alsCard').classList.toggle('arrest', s.arrest && sim.difficulty.hints);
+  // Reanimationszeiten erst, wenn das Team handelt (sonst würde die Anzeige den Stillstand verraten)
+  $('alsInfo').innerHTML = al.cpr || al.shocks || al.adrenaline
+    ? [`CPR <b>${al.compressing ? (al.quality === 'good' ? 'läuft' : 'läuft (schlecht)') : al.cpr ? 'Pause' : 'aus'}</b>`, s.arrest ? `Reanimationsdauer <b>${mmss(al.arrestFor)}</b>` : '', al.ccf !== null ? `Kompressionsanteil <b>${Math.round(al.ccf * 100)} %</b>` : '', `Schocks <b>${al.shocks}</b>`, `Adrenalin <b>${al.adrenaline}×</b>${al.lastAdrenalineAgo !== null ? ` (vor ${mmss(al.lastAdrenalineAgo)})` : ''}`, al.amiodaroneMg ? `Amiodaron <b>${al.amiodaroneMg} mg</b>` : ''].filter(Boolean).map((x) => `<div>${x}</div>`).join('')
+    : '';
+  tile('tSp', m.spo2 !== null && m.spo2 < 88);
+  tile('tBp', s.arrest || map < 60);
+  const v = s.ventilator, st = s.settings;
+  const modeTxt = { OFF: s.airway === 'tube' ? 'T-Stück (spontan)' : 'keine Beatmung', VC: 'VC-CMV', PC: 'PC-CMV', BVM: 'Beutel-Maske', NIV: 'NIV', PSV: 'PSV/CPAP' }[st.mode];
+  const common = v ? `<span>VTe<b>${v.vte}</b> ml</span><span>VT/PBW<b>${v.vtPerKg}</b> ml/kg</span><span>AF<b>${v.rrMeasured}</b> /min</span><span>MV<b>${v.mv}</b> l/min</span><span>Ppeak<b>${v.ppeak}</b></span><span>Pmean<b>${v.pmean}</b></span>` : '';
+  $('vent').innerHTML = `<span>Modus<b>${modeTxt}</b></span><span>FiO2<b>${s.fio2.toFixed(2)}</b></span>` + (v
+    ? v.mode === 'NIV' || v.mode === 'PSV' || v.mode === 'OFF'
+      ? v.mode === 'NIV'
+        ? common + `<span>NIV<b>${{ CPAP: 'CPAP', S: 'S', ST: 'S/T', T: 'T' }[v.nivMode] ?? ''}</b></span>` + (v.nivMode === 'CPAP' ? `<span>CPAP<b>${v.peep}</b></span>` : `<span>IPAP/EPAP<b>${v.peep + v.ps}/${v.peep}</b> cmH2O</span>`) + `<span>Leckage<b>${v.leak}</b> %</span>`
+        : common + `<span>PEEP<b>${v.mode === 'OFF' ? 0 : v.peep}</b></span><span>PS<b>${v.ps ?? 0}</b> cmH2O</span>` + (v.rsbi !== null ? `<span>RSBI<b>${v.rsbi}</b> /min/l</span>` : '')
+      : common + `<span>Pplat<b>${v.pplat ?? '–'}</b></span><span>PEEP<b>${v.peep}</b> cmH2O</span>`
+    : '') + (s.alarms.length ? s.alarms.map((x) => `<span class="valarm">⚠ ${esc(x)}</span>`).join('') : '');
+  const drugs = [];
+  if (s.prone.on || s.prone.turning) drugs.push(s.prone.turning ? 'Lagerung läuft' : 'Bauchlage');
+  if (s.als.compressing) drugs.push('Herzdruckmassage');
+  for (const pf of s.perfusors) drugs.push(`${pf.label} ${pf.ugKgMin} µg/kg/min · ${pf.mlH} ml/h (${pf.concentration} mg/ml)`);
+  for (const inf of s.infusions) drugs.push(`${inf.type === 'prbc' ? 'EK' : 'Kristalloid'}: noch ${inf.remainingMl} ml · ${mmss(inf.remainingSec)} min`);
+  if (sim.paralyzed) drugs.push('relaxiert');
+  if (sim.hypnosis > 0.4) drugs.push('narkotisiert/sediert');
+  const at = s.activeTherapies;
+  if (at.norepinephrineBolus > 0.005) drugs.push('Noradrenalin-Bolus wirkt');
+  if (at.epinephrineBolus > 0.005) drugs.push('Adrenalin-Bolus wirkt');
+  if (at.opioid > 0.1) drugs.push('Opioidwirkung');
+  if (at.naloxone > 0.1) drugs.push('Naloxon wirkt');
+  if (at.bronchodilation > 0.1) drugs.push('Bronchodilatation');
+  if (at.antipyretic > 0.1) drugs.push('Antipyretikum wirkt');
+  $('state').innerHTML = [
+    `<span class="pill">Atemweg: ${s.airway === 'tube' ? 'intubiert' : 'nicht gesichert'}</span>`,
+    s.intubating ? '<span class="pill red">Intubation läuft – Apnoe</span>' : '',
+    s.arrest && sim.difficulty.hints ? '<span class="pill red">Kreislaufstillstand</span>' : '',
+    s.labsPending ? `<span class="pill">BGA in Bearbeitung</span>` : '',
+    ...drugs.map((d) => `<span class="pill">${esc(d)}</span>`),
+  ].join('');
+  ['vVt', 'vRr', 'vPeep', 'vFio2', 'vPin', 'vTi', 'vPause', 'vPmax', 'vRise', 'vCyc', 'vApply', 'suction', 'suctionOpen'].forEach((id) => { $(id).disabled = s.airway !== 'tube'; });
+  const ctrlVent = s.airway === 'tube' && (st.mode === 'VC' || st.mode === 'PC');
+  ['iHold', 'eHold'].forEach((id) => { $(id).disabled = !ctrlVent || !!s.holdActive; });
+  renderMechVals(s);
+  $('bVent').hidden = !s.alarms.length;
+  $('bAls').hidden = !(s.arrest && sim.difficulty.hints);
+  if (document.querySelector('.trainer').open) {
+    const t = s.truth, f = (x, d = 1) => (x === null || x === undefined ? '–' : (+x).toFixed(d));
+    $('truth').innerHTML = [
+      ['PaO2', f(t.pao2, 0)], ['PaCO2', f(t.paco2, 0)], ['pH', f(t.ph, 2)], ['Laktat', f(t.lactate)], ['Shunt', f(t.shunt * 100, 0) + ' %'],
+      ['Rekrutiert', f(t.recruitFrac * 100, 0) + ' %'], ['Compliance', f(t.compliance * 1000, 0) + ' ml/cmH2O'], ['Pplat (wahr)', f(t.palvMax)],
+      ['Driving P', f(t.drivingPressure)], ['Auto-PEEP', f(t.autoPeep)], ['V̇A', f(t.va) + ' l/min'], ['HZV', f(t.co) + ' l/min'],
+      ['MAP', f(t.map, 0)], ['ZVD', f(t.rap)], ['SVR', f(t.svr)], ['PPV', f(t.ppv, 0) + ' %'], ['DO2', f(t.do2, 0)], ['SvO2', f(t.svo2 * 100, 0) + ' %'],
+      ['Hb', f(t.hb)], ['Erschöpfung', f((1 - t.fatigue) * 100, 0) + ' %'], ['Spannungs-PTX', t.tensionPneumothorax ? 'ja' : 'nein'],
+      ['Vigilanz-Störung', Object.entries(t.vigilanceComponents).filter(([, x]) => x > 0.02).map(([k, x]) => `${k} ${(x * 100).toFixed(0)} %`).join(', ') || 'keine'],
+      ['Temperatur', f(t.temperature) + ' °C'], ['V̇O2-Bedarf', f(t.vo2Demand, 0) + ' ml/min'], ['V̇CO2', f(t.vco2, 0) + ' ml/min'],
+      ['davon Fieber', f(t.metabolicBreakdown.fever, 0)], ['davon Stress', f(t.metabolicBreakdown.stress, 0)], ['davon β-Mimetika', f(t.metabolicBreakdown.betaMimetic, 0)],
+      ['davon Atemarbeit', f(t.metabolicBreakdown.workOfBreathing, 0)], ['Rexp', f(t.rExp) + ' cmH2O/l/s'],
+    ].map(([k, v]) => `<div>${k}: <b>${v}</b></div>`).join('');
+  }
+  renderLog();
+}
+
+function fit(cv) {
+  const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  return { ctx: cv.getContext('2d'), w, h, dpr };
+}
+function drawWave(id, data, lo, hi, color, zero, noLabels) {
+  const { ctx, w, h, dpr } = fit($(id));
+  ctx.clearRect(0, 0, w, h);
+  const n = 600, y = (v) => h - 4 * dpr - ((v - lo) / (hi - lo)) * (h - 18 * dpr);
+  if (zero) { ctx.strokeStyle = '#1b2731'; ctx.lineWidth = dpr; ctx.beginPath(); ctx.moveTo(0, y(0)); ctx.lineTo(w, y(0)); ctx.stroke(); }
+  ctx.strokeStyle = color; ctx.lineWidth = 1.8 * dpr; ctx.beginPath();
+  const off = n - data.length;
+  // Lücken (keine Messung) unterbrechen die Linie
+  let pen = false;
+  data.forEach((v, i) => {
+    if (v === null || v === undefined) { pen = false; return; }
+    const x = ((i + off) / (n - 1)) * w; const yy = y(Math.max(lo, Math.min(hi, v)));
+    pen ? ctx.lineTo(x, yy) : ctx.moveTo(x, yy); pen = true;
+  });
+  ctx.stroke();
+  if (!data.length || data[data.length - 1] === null) {
+    ctx.fillStyle = '#5d6a73'; ctx.font = `${12 * dpr}px IBM Plex Sans, sans-serif`; ctx.textAlign = 'center';
+    if (id !== 'cEcg') ctx.fillText('keine Messung – kein Beatmungsgerät angeschlossen', w / 2, h / 2 + 4 * dpr);
+  }
+  ctx.fillStyle = '#6f7f8a'; ctx.font = `${11 * dpr}px IBM Plex Sans, sans-serif`; ctx.textAlign = 'right';
+  if (!noLabels) { ctx.fillText(String(hi), w - 4 * dpr, 12 * dpr); ctx.fillText(String(lo), w - 4 * dpr, h - 4 * dpr); }
+}
+// ---- Loops: letzter vollständiger Atemzug aus dem Kurvenpuffer
+function currentLoop() {
+  const s = sim.snapshot(), v = s.ventilator, w = sim.waves;
+  const dur = v && v.breathDur ? v.breathDur : (sim.resp.last ? sim.resp.last.dur : 5);
+  const n = Math.min(w.paw.length, Math.max(10, Math.round(dur / s.waveDt)));
+  const sl = (a) => a.slice(a.length - n);
+  const ok = (a) => a.every((x) => x !== null);
+  const paw = sl(w.paw), flow = sl(w.flow), vol = sl(w.vol);
+  if (!ok(paw) || !ok(vol)) return { paw: [], flow: [], vol: [], none: true };
+  return { paw, flow, vol };
+}
+function plotLoop(id, xs, ys, xr, yr, color, ref, axisX, axisY) {
+  const { ctx, w, h, dpr } = fit($(id));
+  ctx.clearRect(0, 0, w, h);
+  const pad = 26 * dpr, X = (v) => pad + ((v - xr[0]) / (xr[1] - xr[0])) * (w - pad - 6 * dpr), Y = (v) => h - pad - ((v - yr[0]) / (yr[1] - yr[0])) * (h - pad - 6 * dpr);
+  ctx.strokeStyle = '#1b2731'; ctx.lineWidth = dpr; ctx.beginPath();
+  ctx.moveTo(X(xr[0]), Y(0)); ctx.lineTo(X(xr[1]), Y(0)); ctx.moveTo(X(Math.max(0, xr[0])), Y(yr[0])); ctx.lineTo(X(Math.max(0, xr[0])), Y(yr[1])); ctx.stroke();
+  const line = (a, b, col, wd) => { ctx.strokeStyle = col; ctx.lineWidth = wd * dpr; ctx.beginPath(); a.forEach((x, i) => { const px = X(Math.max(xr[0], Math.min(xr[1], x))), py = Y(Math.max(yr[0], Math.min(yr[1], b[i]))); i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }); ctx.stroke(); };
+  if (ref) line(ref[0], ref[1], '#56636d', 1.5);
+  line(xs, ys, color, 2);
+  ctx.fillStyle = '#6f7f8a'; ctx.font = `${10 * dpr}px IBM Plex Sans, sans-serif`;
+  ctx.textAlign = 'left'; ctx.fillText(axisY, 4 * dpr, 12 * dpr);
+  ctx.textAlign = 'right'; ctx.fillText(axisX, w - 4 * dpr, h - 6 * dpr);
+  ctx.fillText(String(xr[1]), w - 4 * dpr, h - 16 * dpr); ctx.textAlign = 'left'; ctx.fillText(String(yr[1]), pad + 2 * dpr, 12 * dpr);
+}
+function drawLoops() {
+  const L = currentLoop();
+  if (L.none) {
+    for (const id of ['cPV', 'cFV']) { const { ctx, w, h, dpr } = fit($(id)); ctx.clearRect(0, 0, w, h); ctx.fillStyle = '#8f9aa3'; ctx.font = `${11 * dpr}px IBM Plex Sans, sans-serif`; ctx.textAlign = 'center'; ctx.fillText('Loops nur mit Beatmungsgerät/NIV', w / 2, h / 2); }
+    return;
+  }
+  const pMax = nice(Math.max(...L.paw, ...(refLoop ? refLoop.paw : [0])) + 3, [20, 30, 40, 50, 60, 80]);
+  const vMax = nice(Math.max(...L.vol, ...(refLoop ? refLoop.vol : [0])) * 1.1, [300, 400, 600, 800, 1000, 1200, 1600]);
+  const fMax = nice(Math.max(...L.flow.map(Math.abs), ...(refLoop ? refLoop.flow.map(Math.abs) : [0])) * 1.1, [30, 60, 90, 120, 180]);
+  plotLoop('cPV', L.paw, L.vol, [-5, pMax], [0, vMax], '#f3d03a', refLoop && [refLoop.paw, refLoop.vol], 'cmH2O', 'ml');
+  if (Math.max(...L.paw) - Math.min(...L.paw) < 1) {
+    const { ctx, w, h, dpr } = fit($('cPV'));
+    ctx.fillStyle = '#8f9aa3'; ctx.font = `${11 * dpr}px IBM Plex Sans, sans-serif`; ctx.textAlign = 'center';
+    ctx.fillText('ohne Beatmungsdruck kein P-V-Loop', w / 2, h / 2); ctx.fillText('(nur unter NIV oder Beatmung)', w / 2, h / 2 + 14 * dpr);
+  }
+  plotLoop('cFV', L.vol, L.flow, [0, vMax], [-fMax, fMax], '#7ee08a', refLoop && [refLoop.vol, refLoop.flow], 'ml', 'l/min');
+}
+function renderMechVals(s) {
+  const v = s.ventilator, mc = s.mechanics, f = (x, d = 0) => (x === null || x === undefined || !Number.isFinite(x) ? '–' : (+x).toFixed(d));
+  const cells = [];
+  if (v) {
+    cells.push(['Ppeak', f(v.ppeak, 1), 'cmH2O'], ['Pmean', f(v.pmean, 1), 'cmH2O']);
+    if (v.cdyn !== null) cells.push(['Cdyn', f(v.cdyn), 'ml/cmH2O']);
+  }
+  if (mc && sim.t - mc.t < 600) {
+    if (mc.pplat !== undefined) cells.push(['Pplat', f(mc.pplat, 1), 'cmH2O'], ['Cstat', f(mc.cstat), 'ml/cmH2O'], ['Raw', f(mc.raw, 1), 'cmH2O/l/s'], ['τ = R·C', f(mc.tau, 2), 's']);
+    if (mc.autoPeep !== undefined) cells.push(['PEEPtotal', f(mc.peeTotal, 1), 'cmH2O'], ['PEEPi', f(mc.autoPeep, 1), 'cmH2O']);
+  }
+  if (s.holdActive) cells.push(['Manöver', s.holdActive.startsWith('insp') ? 'Insp.-Halt' : 'Exsp.-Halt', s.holdActive.endsWith('pending') ? 'angefordert' : 'läuft']);
+  $('mechVals').innerHTML = cells.length ? cells.map(([k, val, u]) => `<div>${k}<b>${val}</b><span class="hint">${u}</span></div>`).join('') : '<div class="hint">Messwerte unter Beatmung; Cstat, Raw und τ über Insp.-Halt, intrinsischer PEEP über Exsp.-Halt.</div>';
+}
+function artSample(phase, sys, dia) {
+  if (phase < 0.12) return dia + (sys - dia) * Math.sin((phase / 0.12) * Math.PI / 2);
+  const notch = phase > 0.32 && phase < 0.4 ? 0.06 * Math.sin(((phase - 0.32) / 0.08) * Math.PI) : 0;
+  return dia + (sys - dia) * (Math.exp(-(phase - 0.12) * 3.2) * 0.95 + notch);
+}
+let beatPhase = 0;
+let cprPhase = 0, ecgBuf = [], ecgPhase = 0;
+function updateArt() {
+  const c = sim.circ, step = 0.02;
+  const e = sim._ecg();
+  while (artT + step <= sim.t) {
+    artT += step;
+    // Arterie/Pleth: unter Kompressionen Druckspitzen im Takt der CPR (ca. 110/min)
+    if (sim.arrest.active) {
+      if (e.cpr) { cprPhase = (cprPhase + step * 110 / 60) % 1; artBuf.push(c.dia + (c.sys - c.dia) * Math.max(0, Math.sin(cprPhase * Math.PI * 2)) ** 1.5); }
+      else artBuf.push(c.map);
+    } else if (c.hr < 1) artBuf.push(c.map);
+    else { beatPhase = (beatPhase + (step * c.hr) / 60) % 1; artBuf.push(artSample(beatPhase, c.sys, c.dia)); }
+    if (artBuf.length > 600) artBuf.shift();
+    ecgBuf.push(ecgSample(e, artT));
+    if (ecgBuf.length > 600) ecgBuf.shift();
+  }
+}
+// Synthetisches EKG (Ableitung II, schematisch) – Rhythmus aus dem Modell, Kompressionsartefakt unter CPR
+function ecgBeat(ph, wide) {
+  const g = (x, m, w, a) => a * Math.exp(-((x - m) ** 2) / (2 * w * w));
+  return g(ph, 0.16, 0.025, 0.15) + g(ph, 0.27, wide ? 0.03 : 0.008, -0.12) + g(ph, 0.3, wide ? 0.045 : 0.012, wide ? 0.8 : 1.1) + g(ph, 0.33, wide ? 0.03 : 0.01, -0.25) + g(ph, 0.55, 0.05, 0.28);
+}
+// Kammerflimmern aus realen EKG-Abschnitten (E.VF_LIBRARY, Quellen siehe Info): aneinandergereiht mit Überblendung,
+// grob/fein nach der Modellamplitude gemischt und auf deren Spitze-Spitze-Wert skaliert
+function vfSample(pp, t) {
+  const L = E.VF_LIBRARY, n = 200, fade = 12;
+  const i = Math.floor(t * L.fs), k = Math.floor(i / (n - fade)), j = i - k * (n - fade);
+  const pick = (arr, kk) => arr[(kk * 7 + 3) % arr.length];
+  const at = (arr, kk, jj) => pick(arr, kk)[jj] / 60;
+  const mix = (kk, jj) => { const w = Math.min(1, Math.max(0, (pp - 0.5) / 1.3)); return w * at(L.coarse, kk, jj) + (1 - w) * at(L.fine, kk, jj); };
+  let v = mix(k, j);
+  if (j < fade && k > 0) { const f = j / fade; v = (1 - f) * mix(k - 1, j + n - fade) + f * v; }
+  return v * pp;
+}
+function ecgSample(e, t) {
+  let v = 0;
+  const step = 0.02;
+  if (e.rhythm === 'SR' || e.rhythm === 'ST' || e.rhythm === 'PEA') {
+    ecgPhase = (ecgPhase + (step * Math.max(e.baseRate, 1)) / 60) % 1;
+    v = e.rhythm === 'PEA' && e.baseRate < 40 ? ecgBeat(ecgPhase, true) * 0.7 : ecgBeat(ecgPhase, e.rhythm === 'PEA');
+  } else if (e.rhythm === 'VF') {
+    v = vfSample(e.vfPP ?? 1, t);
+  } else if (e.rhythm === 'pVT') {
+    v = 0.9 * Math.sin(2 * Math.PI * 3.2 * t);
+  } else v = 0.02 * Math.sin(2 * Math.PI * 0.3 * t);
+  if (e.cpr) v += 1.1 * Math.sin(2 * Math.PI * (110 / 60) * t) + 0.3 * Math.sin(2 * Math.PI * (220 / 60) * t);
+  return v + (Math.random() - 0.5) * 0.03;
+}
+const nice = (v, steps) => steps.find((x) => x >= v) ?? steps[steps.length - 1];
+let scaleT = 0, sc = { paw: 30, flow: 60, vol: 800 };
+function render(force) {
+  const w = sim.waves;
+  // Achsen alle 2 s an die Daten anpassen (wie „Autoscale“ am Respirator)
+  if (sim.t - scaleT > 2 || force) {
+    scaleT = sim.t;
+    const mx = (a) => a.reduce((m, v) => (v === null ? m : Math.max(m, Math.abs(v))), 0);
+    sc = { paw: nice(mx(w.paw) + 3, [20, 30, 40, 50, 60, 80]), flow: nice(mx(w.flow) * 1.1, [30, 60, 90, 120, 180]), vol: nice(mx(w.vol) * 1.1, [400, 600, 800, 1000, 1200, 1600, 2000]) };
+  }
+  drawWave('cPaw', w.paw, -5, sc.paw, '#f3d03a', true);
+  drawWave('cFlow', w.flow, -sc.flow, sc.flow, '#7ee08a', true);
+  drawWave('cVol', w.vol, 0, sc.vol, '#6ab7ff', false);
+  if ($('mechBox').open) drawLoops();
+  updateArt();
+  drawWave('cEcg', ecgBuf, -1.5, 1.8, '#3be37a', false, true);
+  if (sim.artLine.placed) { $('lblArt').textContent = 'ABP mmHg'; drawWave('cArt', artBuf, 0, 160, '#ff5a52', false); }
+  else {
+    $('lblArt').textContent = 'Pleth';
+    const amp = Math.max(0.05, Math.min(1, sim.circ.co / 5));
+    drawWave('cArt', artBuf.map((v) => (v - sim.circ.dia) * amp), -5, 70, '#3ad6f0', false);
+  }
+  if (force) renderNumbers();
+}
+function loop(ts) {
+  if (sim) {
+    const dt = Math.min((ts - lastTs) / 1000, 0.1);
+    if (speed > 0 && dt > 0) sim.advance(dt * speed);
+    render(false);
+    if (ts - lastNum > 300) { renderNumbers(); lastNum = ts; }
+  }
+  lastTs = ts;
+  requestAnimationFrame(loop);
+}
+function renderTrainer() {
+  document.title = 'Trainer – Beatmung & Kreislauf';
+  document.body.innerHTML = `<div class="top"><div class="grow"><h1>Trainer-Fenster</h1><div class="sub">Steuert die Simulation im anderen Fenster (gleicher Browser). Lernende sehen ausgelöste Ereignisse nur über Monitor und Befund.</div></div></div>
+  <main style="grid-template-columns:1fr"><div class="cards">
+  <section class="card"><h2>Zustand</h2><div id="trState" class="sub">Warte auf Simulation … (Simulator in einem anderen Tab/Fenster geöffnet lassen)</div></section>
+  <section class="card"><h2>Ereignisse auslösen</h2>
+    <div class="row"><button data-ev="vf" class="danger">Kammerflimmern</button><button data-ev="ptx">Spannungspneumothorax</button><button data-ev="secretion">Tubusverlegung (Sekret)</button></div>
+    <div class="row"><button data-ev="bronchospasm">Bronchospasmus</button><button data-ev="vasoplegia">Vasoplegie</button><button data-ev="bleed">Neue Blutung</button><button data-ev="extubation">Akzidentelle Extubation</button></div></section>
+  <section class="card"><h2>Ablauf</h2><div class="row"><button data-sp="0">Pause</button><button data-sp="1">1×</button><button data-sp="4">4×</button><button data-sp="8">8×</button><button id="trDeb">Debriefing zeigen</button></div></section>
+  <section class="card"><h2>Letzte Maßnahmen</h2><div id="trAct" class="sub"></div><h2 style="margin-top:10px">Schwere Fehler</h2><div id="trErr" class="sub"></div></section>
+  </div></main>`;
+  if (!bc) { $('trState').textContent = 'BroadcastChannel wird von diesem Browser nicht unterstützt.'; return; }
+  document.querySelectorAll('[data-ev]').forEach((b) => b.addEventListener('click', () => bc.postMessage({ cmd: 'event', kind: b.dataset.ev })));
+  document.querySelectorAll('[data-sp]').forEach((b) => b.addEventListener('click', () => bc.postMessage({ cmd: 'speed', value: +b.dataset.sp })));
+  $('trDeb').addEventListener('click', () => bc.postMessage({ cmd: 'debrief' }));
+  bc.onmessage = (ev) => {
+    const st = ev.data && ev.data.state;
+    if (!st) return;
+    $('trState').innerHTML = `<b>${esc(st.scenario)}</b> · Stufe ${st.level} · ${mmss(st.t)} · Tempo ${st.speed}×<br>` +
+      `HF ${st.hr ?? '---'} · SpO2 ${st.spo2 ?? '?'} · MAP ${st.map} · PaO2 ${st.pao2} · PaCO2 ${st.paco2} · Laktat ${st.lactate}` +
+      (st.arrest ? `<br><b class="bad">Kreislaufstillstand: ${esc(st.rhythm)}</b>` : '') + `<br>Status: ${esc(st.status ?? '–')}`;
+    $('trAct').innerHTML = st.lastActions.map(esc).join('<br>') || '–';
+    $('trErr').innerHTML = st.errors.map(esc).join('<br>') || 'keine';
+  };
+}
+if (location.hash === '#trainer') renderTrainer();
+else { openPick(); requestAnimationFrame(loop); }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,39 @@
+name: Feedback aus dem Simulator
+description: Rückmeldung zu einem Fall (am besten über den Knopf „Feedback“ im Simulator, dann ist der Fallkontext schon ausgefüllt)
+title: "[Feedback] "
+labels: ["feedback"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Danke fürs Testen! **Bitte keine Patientendaten und keine Namen Dritter eintragen.**
+        Medizinische Einwände bitte möglichst mit Quelle (Leitlinie, Studie, Lehrbuch).
+  - type: dropdown
+    id: art
+    attributes:
+      label: Art
+      options: ["Medizinisch unplausibel", "Fehler / Absturz", "Bedienung / Verständlichkeit", "Wunsch / Idee"]
+    validations: { required: true }
+  - type: dropdown
+    id: schwere
+    attributes:
+      label: Schweregrad
+      options: ["gering", "mittel", "hoch (falsche Lernbotschaft)"]
+    validations: { required: true }
+  - type: textarea
+    id: beschreibung
+    attributes:
+      label: Was ist passiert, was hättest du erwartet?
+      description: Ggf. mit Quelle für den erwarteten Verlauf.
+    validations: { required: true }
+  - type: textarea
+    id: kontext
+    attributes:
+      label: Fallkontext (automatisch)
+      description: Version, Fall, Stufe, Zeitpunkt, Monitor, letzte Maßnahmen
+      render: text
+  - type: dropdown
+    id: rolle
+    attributes:
+      label: Deine Rolle (optional)
+      options: ["Notfallmedizin", "Anästhesie/Intensivmedizin", "Innere Medizin", "Pflege/Rettungsdienst", "Studium", "andere"]

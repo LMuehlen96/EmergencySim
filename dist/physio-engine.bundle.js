@@ -1,0 +1,3044 @@
+const PhysioEngine = (() => {
+// Physiologische Grundgleichungen – reine Funktionen ohne Zustand.
+// Jede Gleichung ist in docs/MODELL.md mit Quelle bzw. als Annahme gekennzeichnet.
+
+const CMH2O_TO_MMHG = 0.7356;
+const P_ATM = 760; // mmHg, Meereshöhe
+const P_H2O = 47; // mmHg, Wasserdampfdruck bei 37 °C
+
+const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+const lerp = (a, b, t) => a + (b - a) * t;
+
+/** Predicted body weight nach ARDSNet (kg). */
+function predictedBodyWeight(sex, heightCm) {
+  const base = sex === 'f' ? 45.5 : 50;
+  return base + 0.91 * (heightCm - 152.4);
+}
+
+/** O2-Sättigung aus PO2 (mmHg), Severinghaus 1979 (Standardbedingungen). */
+function satFromPO2(po2) {
+  const p = Math.max(po2, 0.1);
+  return 1 / (23400 / (p * p * p + 150 * p) + 1);
+}
+
+/** O2-Gehalt (ml O2/dl Blut). */
+function o2Content(po2, hb) {
+  return 1.34 * hb * satFromPO2(po2) + 0.003 * po2;
+}
+
+/** Inverse von o2Content per Bisektion (monoton steigend). */
+function po2FromContent(content, hb) {
+  let lo = 0.1;
+  let hi = 700;
+  if (content <= o2Content(lo, hb)) return lo;
+  if (content >= o2Content(hi, hb)) return hi;
+  for (let i = 0; i < 50; i++) {
+    const mid = (lo + hi) / 2;
+    if (o2Content(mid, hb) < content) lo = mid;
+    else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
+
+/** Inspiratorischer O2-Partialdruck. */
+function pio2(fio2) {
+  return fio2 * (P_ATM - P_H2O);
+}
+
+/**
+ * Arterielle Oxygenierung aus alveolärem PO2, Shunt und Low-V/Q-Anteil.
+ * Mischungsmodell mit drei Kompartimenten: normal belüftet, Low-V/Q, Shunt (V/Q = 0).
+ * VO2 in ml/min, CO in l/min, Hb in g/dl.
+ */
+function solveOxygenation({ pao2Alv, shunt, lowVQ, lowVQFactor, hb, co, vo2 }) {
+  const coSafe = Math.max(co, 0.3);
+  const avDiff = vo2 / (10 * coSafe); // ml/dl
+  const ccNormal = o2Content(pao2Alv, hb);
+  let cv = ccNormal - avDiff - 1;
+  let ca = ccNormal;
+  for (let i = 0; i < 40; i++) {
+    const pvo2 = po2FromContent(Math.max(cv, 0.5), hb);
+    const pLow = pvo2 + (pao2Alv - pvo2) * lowVQFactor;
+    const ccLow = o2Content(Math.max(pLow, pvo2), hb);
+    const fNormal = Math.max(0, 1 - shunt - lowVQ);
+    const caNew = fNormal * ccNormal + lowVQ * ccLow + shunt * cv;
+    ca = 0.5 * ca + 0.5 * caNew;
+    cv = ca - avDiff;
+  }
+  const pao2 = po2FromContent(Math.max(ca, 0.5), hb);
+  const pvo2 = po2FromContent(Math.max(cv, 0.5), hb);
+  return {
+    pao2,
+    sao2: satFromPO2(pao2),
+    cao2: ca,
+    cvo2: Math.max(cv, 0),
+    pvo2,
+    svo2: satFromPO2(pvo2),
+  };
+}
+
+/** Henderson-Hasselbalch (pH aus HCO3- in mmol/l und PaCO2 in mmHg). */
+function phFrom(hco3, paco2) {
+  return 6.1 + Math.log10(Math.max(hco3, 1) / (0.0307 * Math.max(paco2, 5)));
+}
+
+/** Basenüberschuss, vereinfachte Van-Slyke-Gleichung. */
+function baseExcess(hco3, ph) {
+  return 0.93 * (hco3 - 24.4 + 14.8 * (ph - 7.4));
+}
+
+/**
+ * Herz-Kreislauf-Gleichgewicht nach Guyton: Schnittpunkt von venösem Rückstrom
+ * und Herzfunktionskurve. Liefert RAP (mmHg) und Herzzeitvolumen (l/min).
+ */
+function solveCirculation({ msfp, rvr, hr, svMax, contractility, pit, pHalf }) {
+  const heartCO = (rap) => {
+    const ptm = Math.max(rap - pit, 0);
+    const hrPenalty = hr > 120 ? clamp(1 - (hr - 120) / 150, 0.4, 1) : 1;
+    return (hr * svMax * contractility * hrPenalty * ptm) / (ptm + pHalf);
+  };
+  // Venenkollaps: unterhalb RAP 0 steigt der Rückstrom nicht weiter (Plateau der Rückstromkurve nach Guyton)
+  const venousReturn = (rap) => (msfp - Math.max(rap, 0)) / rvr;
+  let lo = Math.min(pit, msfp) - 20;
+  let hi = msfp;
+  if (venousReturn(hi) - heartCO(hi) > 0) hi = msfp + 1;
+  for (let i = 0; i < 60; i++) {
+    const mid = (lo + hi) / 2;
+    if (venousReturn(mid) - heartCO(mid) > 0) lo = mid;
+    else hi = mid;
+  }
+  const rap = (lo + hi) / 2;
+  const co = Math.max(heartCO(rap), 0);
+  return { rap, co, sv: hr > 0 ? co / hr : 0 };
+}
+
+/** Emax-Dosis-Wirkungs-Funktion. */
+function emax(dose, ec50) {
+  return dose <= 0 ? 0 : dose / (dose + ec50);
+}
+
+/** Deterministischer Zufallsgenerator (mulberry32) für reproduzierbare Läufe. */
+function makeRng(seed) {
+  let a = seed >>> 0;
+  return function rng() {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function gaussian(rng) {
+  const u = Math.max(rng(), 1e-9);
+  const v = rng();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+
+// Schwierigkeitsstufen. Gleiches Szenario, aber:
+//  severity      0..1  – interpoliert die Krankheitsparameter des Szenarios (leicht → schwer)
+//  progression   Faktor – Tempo der spontanen Verschlechterung
+//  reserve       Faktor – Kompensationsfähigkeit (Barorezeptor, Atemreserve)
+//  labDelaySec   Laufzeit der BGA (Point of Care)
+//  monitorNoise  Rauschen der Monitorwerte
+//  artifacts     SpO2-Signalverlust bei schlechter Perfusion
+//  hints         Hinweise im Verlauf ein/aus
+//  intubation    Dauer eines Intubationsversuchs (Apnoezeit) und Fehlschlagwahrscheinlichkeit
+//  minEventLevel Szenario-Ereignisse mit level <= dieser Stufe werden aktiv (siehe scenarios.js)
+
+const DIFFICULTY_LEVELS = {
+  1: {
+    id: 1,
+    timeLimit: false, // Zeitlimit des Szenarios aktiv (nur höhere Stufen)
+    errorTolerance: 1.5, // Faktor auf die Zeitfenster der Fehlererkennung
+    showGoalsLive: true, // Zielstatus live anzeigen oder erst im Debriefing
+    name: 'Einsteiger',
+    description: 'Mildes Krankheitsbild, langsamer Verlauf, viel Reserve, Hinweise aktiv.',
+    severity: 0,
+    progression: 0.5,
+    reserve: 1.0,
+    labDelaySec: 90,
+    monitorNoise: 0.3,
+    artifacts: false,
+    hints: true,
+    intubation: { durationSec: 30, failProbability: 0 },
+  },
+  2: {
+    id: 2,
+    timeLimit: false, // Zeitlimit des Szenarios aktiv (nur höhere Stufen)
+    errorTolerance: 1.0, // Faktor auf die Zeitfenster der Fehlererkennung
+    showGoalsLive: true, // Zielstatus live anzeigen oder erst im Debriefing
+    name: 'Fortgeschritten',
+    description: 'Mittelschwer, realistisches Tempo, Hinweise aktiv, erste Komplikationen.',
+    severity: 0.35,
+    progression: 1.0,
+    reserve: 0.85,
+    labDelaySec: 120,
+    monitorNoise: 0.6,
+    artifacts: false,
+    hints: true,
+    intubation: { durationSec: 40, failProbability: 0.1 },
+  },
+  3: {
+    id: 3,
+    timeLimit: true, // Zeitlimit des Szenarios aktiv (nur höhere Stufen)
+    errorTolerance: 0.75, // Faktor auf die Zeitfenster der Fehlererkennung
+    showGoalsLive: false, // Zielstatus live anzeigen oder erst im Debriefing
+    name: 'Erfahren',
+    description: 'Schwer, schnellerer Verlauf, geringere Reserve, keine Hinweise, Messartefakte.',
+    severity: 0.7,
+    progression: 1.4,
+    reserve: 0.65,
+    labDelaySec: 180,
+    monitorNoise: 1.0,
+    artifacts: true,
+    hints: false,
+    intubation: { durationSec: 50, failProbability: 0.2 },
+  },
+  4: {
+    id: 4,
+    timeLimit: true, // Zeitlimit des Szenarios aktiv (nur höhere Stufen)
+    errorTolerance: 0.5, // Faktor auf die Zeitfenster der Fehlererkennung
+    showGoalsLive: false, // Zielstatus live anzeigen oder erst im Debriefing
+    name: 'Experte',
+    description: 'Maximale Schwere, schneller Verlauf, kaum Reserve, zusätzliche Komplikationen, schwieriger Atemweg.',
+    severity: 1.0,
+    progression: 2.0,
+    reserve: 0.45,
+    labDelaySec: 240,
+    monitorNoise: 1.3,
+    artifacts: true,
+    hints: false,
+    intubation: { durationSec: 60, failProbability: 0.35 },
+  },
+};
+
+function getDifficulty(level) {
+  const d = DIFFICULTY_LEVELS[level];
+  if (!d) throw new Error(`Unbekannte Schwierigkeitsstufe: ${level}`);
+  return d;
+}
+
+// Szenarien. Parameter als [leicht, schwer] werden je nach Schwierigkeitsstufe interpoliert.
+// Einheiten: Compliance l/cmH2O, Resistance cmH2O/(l/s), Volumina l, VO2/VCO2 ml/min,
+// Hb g/dl, HCO3 mmol/l, Laktat mmol/l, Laktatbildung mmol/l/min, Kapillarleck l/h, Blutung l/min.
+// Alle Zahlen sind Lehr-Kalibrierungen (siehe docs/MODELL.md) und keine klinischen Referenzen.
+
+const BASE_PARAMS = {
+  complianceOpen: 0.08,
+  recruitable: 0,
+  pClose50: 5,
+  openingOffset: 15,
+  rInsp: 3,
+  rExp: 3,
+  frc: 2.5,
+  shuntFixed: 0.03,
+  shuntRecruitable: 0,
+  lowVQ: 0.05,
+  lowVQFactor: 0.7,
+  vdAlvFrac: 0.05,
+  o2VdSensitivity: 0,
+  vco2: 200,
+  vo2: 250,
+  hb: 14,
+  hco3Base: 24,
+  lactate0: 1.0,
+  lactateProduction: 0,
+  svrFactor: 1,
+  contractility: 1,
+  stressedVolume: 1.0,
+  capillaryLeak: 0,
+  bleeding: 0,
+  veMax: 40,
+  hrExtra: 0,
+  temperature: 37.0,
+  paco2Initial: 40,
+  co2Setpoint: 40,
+  rrBase: 12,
+  fluidLungSensitivity: 0,
+  rReversible: 0,
+  crackles: false, // Auskultationsbefund feinblasige Rasselgeräusche (Pneumonie/ARDS)
+  pimax: 90, // maximaler Inspirationsdruck in cmH2O (Kalibrierung; gesunde Erwachsene ca. 80–120)
+  ptxSide: 'rechts', // Seite eines (Spannungs-)Pneumothorax für den Untersuchungsbefund
+  pCrit: 0, // kritischer Verschlussdruck der kleinen Atemwege (exspiratorische Flusslimitierung, „Wasserfall“)
+  hrStress: 0,
+  stressMet: 0,
+  encephalopathy: 0,
+};
+
+const SCENARIOS = {
+  sepsis_ards: {
+    id: 'sepsis_ards',
+    title: 'Pneumogene Sepsis mit ARDS',
+    caseTitle: 'Fieber, Atemnot und Hypotonie', // neutrale Bezeichnung ohne Diagnose (Stufe 3–4)
+    teaching: [ // Kernaussagen fürs Debriefing – fachlich zu prüfen
+      'Septischer Schock: frühe Volumengabe und Vasopressor (Noradrenalin) mit MAP-Ziel ≥ 65 mmHg.',
+      'Nicht jedes ARDS muss intubiert werden: Bei leichter bis mittlerer Oxygenierungsstörung kann NIV genügen. Versagenszeichen sind u. a. VTe > 9,5 ml/kg PBW bei P/F ≤ 200, hohe Atemfrequenz, zunehmende Erschöpfung oder Vigilanzminderung – dann nicht verzögert intubieren.',
+      'Narkoseeinleitung beim hypotensiven, hypoxämischen Patienten ist eine Hochrisikophase: Präoxygenierung (z. B. NIV), Kreislauf vorher stabilisieren, kreislaufschonende Induktion, Vasopressor bereit.',
+      'Lungenprotektive Beatmung: VT 6 ml/kg PBW, Pplat ≤ 30 cmH2O, Driving Pressure möglichst ≤ 15 cmH2O.',
+      'PEEP wirkt zweischneidig: Rekrutierung verbessert die Oxygenierung, senkt aber venösen Rückstrom und HZV – besonders bei Hypovolämie.',
+      'Bei schwerem ARDS (P/F < 150) wäre Bauchlage indiziert – in diesem Prototyp noch nicht modelliert.',
+    ],
+    summary:
+      '62-jähriger Patient mit Pneumonie, zunehmender Atemnot, Hypotonie und Hypoxämie trotz O2-Gabe. ' +
+      'Stabilisierung, Narkoseeinleitung/Intubation und lungenprotektive Beatmung.',
+    patient: { sex: 'm', heightCm: 178, weightKg: 85, age: 62 },
+    vignette: {
+      setting: 'Zentrale Notaufnahme, Übergabe durch den Rettungsdienst',
+      text: [
+        '62-jähriger Mann, seit vier Tagen Husten mit gelblichem Auswurf und Fieber bis 39 °C, seit heute Morgen zunehmende Luftnot. Die Ehefrau berichtet, er sei „seit Mittag irgendwie neben der Spur“.',
+        'Vorerkrankungen: arterielle Hypertonie, Diabetes mellitus Typ 2. Hausmedikation: Ramipril, Metformin. Keine Allergien bekannt.',
+        'Befund bei Übergabe: Patient wach, aber verlangsamt; Tachypnoe mit Einsatz der Atemhilfsmuskulatur, warme Haut, rechtsbasal feinblasige Rasselgeräusche. Der Rettungsdienst hat O2 über Nasenbrille begonnen und einen peripheren Zugang gelegt. Aktuelle Vitalparameter: siehe Monitor.',
+      ],
+    },
+    initial: { o2Device: 'nasal4' },
+    params: {
+      crackles: true,
+      complianceOpen: [0.045, 0.03],
+      recruitable: [0.45, 0.3],
+      pClose50: [8, 12],
+      shuntFixed: [0.08, 0.12],
+      shuntRecruitable: [0.2, 0.26],
+      lowVQ: [0.15, 0.2],
+      lowVQFactor: [0.5, 0.4],
+      vdAlvFrac: [0.15, 0.25],
+      rInsp: [4, 6],
+      rExp: [5, 8],
+      frc: [1.6, 1.2],
+      vco2: [240, 280],
+      vo2: [300, 340],
+      hb: [12.5, 11],
+      hco3Base: [22, 20],
+      lactate0: [2.5, 4.5],
+      lactateProduction: [0.02, 0.06],
+      svrFactor: [0.55, 0.5],
+      contractility: [0.95, 0.8],
+      stressedVolume: [0.85, 0.7],
+      capillaryLeak: [0.1, 0.25],
+      veMax: [24, 16],
+      fluidLungSensitivity: [0.01, 0.025],
+      rReversible: 0.1,
+      hrStress: 8,
+      stressMet: [0.05, 0.08],
+      encephalopathy: [0.08, 0.18],
+      hrExtra: [15, 25],
+      temperature: [38.6, 39.4],
+      paco2Initial: [33, 31],
+    },
+    progression: {
+      // Änderung pro Minute bei Progressionsfaktor 1, jeweils mit Grenze
+      shuntRecruitable: { perMin: 0.002, limit: 0.42 },
+      svrFactor: { perMin: -0.004, limit: 0.35 },
+    },
+    events: [
+      {
+        id: 'tube_obstruction',
+        minLevel: 4,
+        trigger: { type: 'afterIntubation', minutes: 6 },
+        title: 'Sekretverlegung des Tubus',
+        effect: { rAdd: 14 },
+        resolvedBy: 'suction',
+      },
+    ],
+    targets: { spo2Min: 88, mapMin: 65, vtPerKgMax: 8, pplatMax: 30, drivingPressureMax: 15 },
+    completion: {
+      stableSeconds: 300,
+      timeLimitSec: 5400, // 90 min, nur Stufe 3–4
+      criteria: [
+        { id: 'airway', label: 'Atmung gesichert: intubiert ODER stabil unter NIV (AF ≤ 30, VTe ≤ 9,5 ml/kg PBW bei P/F ≤ 200, keine zunehmende Erschöpfung, GCS ≥ 13)', metric: 'airwayOrNivStable', equals: true },
+        { id: 'spo2', label: 'SpO2 ≥ 88 %', metric: 'spo2', min: 88 },
+        { id: 'map', label: 'MAP ≥ 65 mmHg', metric: 'map', min: 65 },
+        { id: 'vt', label: 'VT ≤ 8 ml/kg PBW', metric: 'vtPerKg', max: 8 },
+        { id: 'pplat', label: 'Pplat ≤ 30 cmH2O', metric: 'pplat', max: 30 },
+        { id: 'dp', label: 'Driving Pressure ≤ 15 cmH2O', metric: 'drivingPressure', max: 15 },
+        { id: 'lactate', label: 'Laktat nicht mehr steigend (≥ 10 % Clearance, Plateau) oder < 2 mmol/l', metric: 'lactateImproving', equals: true },
+      ],
+      checklist: [
+        { id: 'abg', label: 'BGA abgenommen', action: 'abg' },
+        { id: 'fluid', label: 'Volumengabe', action: 'fluid' },
+        { id: 'vaso', label: 'Vasopressor (Perfusor oder Push-dose)', action: ['infusion', 'bolus'] },
+        { id: 'art', label: 'Arterielle Druckmessung', action: 'arterialLine' },
+        { id: 'resp', label: 'Atemunterstützung (NIV oder Intubation)', action: ['setVentilator', 'intubate'], anyMode: ['NIV', 'VC', 'PC', 'BVM'] },
+        { id: 'preox', label: 'Präoxygenierung vor Intubation (nur wenn intubiert)', action: 'setVentilator', mode: 'NIV', onlyIfIntubated: true },
+        { id: 'prone', label: 'Indikation zur Bauchlage erkannt (nur bei schwerem ARDS)', action: 'requestProne', onlyIfIndication: 'prone' },
+      ],
+      criticalErrors: ['intubationWithoutPreox', 'paralysisWithoutHypnosis', 'apneaUnventilated', 'severeHypoxemia', 'sustainedHypotension', 'injuriousVentilation', 'delayedIntubation'],
+    },
+    goals: [
+      'Hypoxämie und Schock erkennen und priorisieren',
+      'Kreislauf vor/nach Narkoseeinleitung stabilisieren',
+      'Lungenprotektive Beatmung: VT 6 ml/kg PBW, Pplat ≤ 30, Driving Pressure ≤ 15 cmH2O',
+      'PEEP-Wirkung auf Oxygenierung und Kreislauf verstehen',
+    ],
+  },
+
+  copd_hypercapnia: {
+    id: 'copd_hypercapnia',
+    title: 'COPD-Exazerbation mit hyperkapnischem Versagen',
+    caseTitle: 'Zunehmende Atemnot und Somnolenz', // neutrale Bezeichnung ohne Diagnose (Stufe 3–4)
+    teaching: [ // Kernaussagen fürs Debriefing – fachlich zu prüfen
+      'Zielsättigung 88–92 % bei Hyperkapnie-Risiko; unnötig hohe FiO2 kann die Hyperkapnie verstärken.',
+      'NIV ist Erstlinientherapie der akuten hyperkapnischen Exazerbation mit respiratorischer Azidose.',
+      'Intrinsischer PEEP bei Flusslimitierung: EPAP unterhalb des Verschlussdrucks senkt die Triggerarbeit, ohne die Überblähung zu verstärken; darüber nimmt die Überblähung zu.',
+      'Unter invasiver Beatmung: lange Exspirationszeit (niedrige AF, kurze Ti), Auto-PEEP per Exspirationshalt messen; dynamische Überblähung kann eine Hypotonie verursachen.',
+      'Flow-Kurve: erreicht der exspiratorische Fluss vor dem nächsten Atemzug nicht die Nulllinie, ist die Exspiration unvollständig.',
+    ],
+    summary:
+      '71-jähriger Patient mit bekannter COPD, zunehmender Dyspnoe und Somnolenz. ' +
+      'Kontrollierte O2-Gabe, Erschöpfung erkennen, Beatmung ohne dynamische Überblähung.',
+    patient: { sex: 'm', heightCm: 172, weightKg: 68, age: 71 },
+    vignette: {
+      setting: 'Zentrale Notaufnahme, Voranmeldung als „Atemnot, COPD“',
+      text: [
+        '71-jähriger Mann mit bekannter COPD (ehemaliger Raucher, ca. 50 Packungsjahre), seit drei Tagen zunehmende Atemnot und mehr, verfärbter Auswurf. Seit heute laut Tochter auffallend schläfrig.',
+        'Hausmedikation: inhalatives Tiotropium/Olodaterol, bei Bedarf Salbutamol. Keine Langzeit-Sauerstofftherapie. Letzter Krankenhausaufenthalt wegen Exazerbation vor einem Jahr.',
+        'Befund bei Übergabe: Lippenbremse, verlängertes Exspirium mit Giemen, Fassthorax. Der Rettungsdienst hat wegen niedriger Sättigung Sauerstoff über eine Gesichtsmaske mit 10 l/min gegeben. Aktuelle Vitalparameter: siehe Monitor.',
+      ],
+    },
+    initial: { o2Device: 'mask10' },
+    params: {
+      complianceOpen: [0.07, 0.06],
+      rInsp: [12, 18],
+      rExp: [20, 30],
+      pCrit: [5, 7], // Kalibrierung: dynamische Atemwegskompression bei COPD
+      pimax: [60, 50], // Kalibrierung: reduzierte Atemmuskelkraft bei Überblähung
+      frc: [3.5, 4.0],
+      shuntFixed: [0.05, 0.08],
+      lowVQ: [0.3, 0.4],
+      lowVQFactor: [0.45, 0.35],
+      vdAlvFrac: [0.3, 0.34],
+      o2VdSensitivity: [0.15, 0.25],
+      vco2: [220, 230],
+      vo2: [270, 280],
+      hb: [15, 15.5],
+      hco3Base: [30, 33],
+      lactate0: [1.2, 1.6],
+      contractility: [0.95, 0.85],
+      stressedVolume: [1.0, 0.9],
+      veMax: [10, 8.5],
+      co2Setpoint: [50, 55],
+      rrBase: 18,
+      rReversible: [0.4, 0.25],
+      hrStress: 12,
+      stressMet: [0.06, 0.08],
+      hrExtra: [15, 20],
+      paco2Initial: [62, 72],
+    },
+    progression: {
+      veMax: { perMin: -0.05, limit: 6 },
+    },
+    events: [
+      {
+        id: 'barotrauma_ptx',
+        minLevel: 3,
+        trigger: { type: 'condition', check: 'hyperinflation', seconds: 60 },
+        title: 'Spannungspneumothorax (Barotrauma)',
+        effect: { tensionPneumothorax: true },
+        resolvedBy: 'decompress',
+      },
+    ],
+    targets: { spo2Min: 88, spo2Max: 92, mapMin: 65, vtPerKgMax: 8, pplatMax: 30, autoPeepMax: 5 },
+    completion: {
+      stableSeconds: 300,
+      timeLimitSec: 5400, // 90 min, nur Stufe 3–4
+      criteria: [
+        { id: 'spo2', label: 'SpO2 88–92 % (höher nur ohne zusätzlichen O2)', metric: 'spo2CopdTarget', equals: true },
+        { id: 'ph', label: 'pH ≥ 7,25', metric: 'ph', min: 7.25 },
+        { id: 'paco2', label: 'PaCO2 fallend', metric: 'paco2Improving', equals: true },
+        { id: 'gcs', label: 'GCS ≥ 13 oder Atemweg gesichert', metric: 'gcsOrIntubated', equals: true },
+        { id: 'wob', label: 'Atemarbeit tragfähig (keine zunehmende Erschöpfung) oder kontrolliert beatmet', metric: 'breathingSustainable', equals: true },
+        { id: 'autopeep', label: 'Auto-PEEP ≤ 5 cmH2O', metric: 'autoPeep', max: 5 },
+      ],
+      checklist: [
+        { id: 'abg', label: 'BGA abgenommen', action: 'abg' },
+        { id: 'o2', label: 'O2-Gabe titriert (Nasenbrille/Raumluft oder FiO2-Einstellung)', action: 'setO2Device' },
+        { id: 'neb', label: 'Inhalative Bronchodilatation', action: 'nebulize' },
+        { id: 'niv', label: 'NIV begonnen', action: 'setVentilator', mode: 'NIV' },
+      ],
+      criticalErrors: ['hyperoxiaCopd', 'overinflationHypotension', 'intubationWithoutPreox', 'paralysisWithoutHypnosis', 'apneaUnventilated', 'severeHypoxemia', 'injuriousVentilation'],
+    },
+    goals: [
+      'Ziel-SpO2 88–92 % bei Hyperkapnie-Risiko',
+      'Erschöpfung und drohendes Atemversagen erkennen',
+      'Beatmung mit langer Exspiration, Auto-PEEP vermeiden',
+    ],
+  },
+
+  polytrauma_shock: {
+    id: 'polytrauma_shock',
+    title: 'Polytrauma mit hämorrhagischem Schock',
+    caseTitle: 'Schockraum nach Verkehrsunfall', // neutrale Bezeichnung ohne Diagnose (Stufe 3–4)
+    teaching: [ // Kernaussagen fürs Debriefing – fachlich zu prüfen
+      '<C>ABCDE: kritische Blutung zuerst kontrollieren.',
+      'Der Spannungspneumothorax ist eine klinische Diagnose (Atemgeräusch, Kreislauf) – sofort entlasten, nicht auf Bildgebung warten.',
+      'Hämorrhagischer Schock ohne Schädel-Hirn-Trauma: permissive Hypotension mit systolisch 80–90 mmHg (MAP 50–60) bis zur Blutungskontrolle, zurückhaltender Volumenersatz, früh Blutprodukte (Europäische Leitlinie 2023). Bei schwerem SHT (GCS ≤ 8) dagegen MAP ≥ 80 mmHg.',
+      'Kompensierter Schock: Der Blutdruck bleibt lange normal – steigende Herzfrequenz und schmaler Pulsdruck sind die frühen Zeichen; der Abfall kommt spät und steil.',
+      'Narkose und Überdruckbeatmung können einen hypovolämen Kreislauf dekompensieren.',
+    ],
+    summary:
+      '34-jähriger Motorradfahrer, Thoraxtrauma und Beckenverletzung, Tachykardie und Hypotonie. ' +
+      'Blutungskontrolle, Volumen-/Blutprodukte, Erkennen eines Spannungspneumothorax.',
+    patient: { sex: 'm', heightCm: 180, weightKg: 80, age: 34 },
+    vignette: {
+      setting: 'Schockraum, Voranmeldung über die Leitstelle',
+      text: [
+        '34-jähriger Motorradfahrer, Kollision mit einem Pkw bei etwa 70 km/h, mehrere Meter weggeschleudert. Helm getragen, am Unfallort ansprechbar.',
+        'Der Patient klagt über starke Schmerzen im Becken und in der linken Brustkorbseite. Keine Vorerkrankungen, keine Dauermedikation bekannt.',
+        'Befund bei Übergabe: blass, kaltschweißig, Prellmarke an der linken Thoraxwand, Becken druckschmerzhaft. Zwei periphere Zugänge, Sauerstoff über Reservoirmaske, Beckenschlinge noch nicht angelegt. Aktuelle Vitalparameter: siehe Monitor.',
+      ],
+    },
+    initial: { o2Device: 'nrb15' },
+    params: {
+      ptxSide: 'links',
+      complianceOpen: [0.06, 0.045],
+      recruitable: [0.2, 0.25],
+      pClose50: [6, 9],
+      shuntFixed: [0.06, 0.12],
+      shuntRecruitable: [0.08, 0.15],
+      lowVQ: [0.1, 0.12],
+      frc: [2.2, 1.8],
+      vco2: [230, 250],
+      vo2: [280, 300],
+      hb: [11, 8.5],
+      hco3Base: [21, 18],
+      lactate0: [3, 6],
+      svrFactor: [1.1, 1.0],
+      stressedVolume: [0.65, 0.55],
+      bleeding: [0.03, 0.06],
+      hrStress: 15,
+      stressMet: [0.08, 0.12],
+      veMax: [35, 30],
+      hrExtra: [20, 25],
+      paco2Initial: [35, 33],
+    },
+    progression: {},
+    events: [
+      {
+        id: 'tension_ptx',
+        minLevel: 2,
+        trigger: { type: 'time', seconds: { 2: 300, 3: 210, 4: 180 } },
+        title: 'Spannungspneumothorax',
+        effect: { tensionPneumothorax: true },
+        resolvedBy: 'decompress',
+      },
+      {
+        id: 'coagulopathy',
+        minLevel: 4,
+        trigger: { type: 'time', seconds: { 4: 0 } },
+        title: 'Traumainduzierte Koagulopathie',
+        effect: { residualBleedingAfterControl: 0.3 },
+        silent: true,
+      },
+    ],
+    targets: { spo2Min: 92, mapMin: 55 },
+    completion: {
+      stableSeconds: 300,
+      timeLimitSec: 5400, // 90 min, nur Stufe 3–4
+      criteria: [
+        { id: 'bleeding', label: 'Blutung kontrolliert', metric: 'bleedingControlled', equals: true },
+        { id: 'ptx', label: 'Kein unbehandelter Spannungspneumothorax', metric: 'noActivePtx', equals: true },
+        // Permissive Hypotension ohne SHT: Ziel-SBP 80–90 mmHg bis zur Blutungskontrolle (Europäische Leitlinie 2023, R13, 1B)
+        { id: 'sbp', label: 'Systolisch ≥ 80 mmHg', metric: 'sbp', min: 80 },
+        { id: 'spo2', label: 'SpO2 ≥ 94 %', metric: 'spo2', min: 94 },
+        { id: 'hb', label: 'Hb ≥ 7 g/dl', metric: 'hb', min: 7 },
+      ],
+      checklist: [
+        { id: 'bleed', label: 'Blutungskontrolle eingeleitet', action: 'bleedingControl' },
+        { id: 'prbc', label: 'Erythrozytenkonzentrate', action: 'fluid', fluid: 'prbc' },
+        { id: 'decomp', label: 'Thoraxentlastung', action: 'decompress', onlyIfEvent: 'tension_ptx' },
+        { id: 'abg', label: 'BGA abgenommen', action: 'abg' },
+        { id: 'art', label: 'Arterielle Druckmessung', action: 'arterialLine' },
+      ],
+      criticalErrors: ['missedTensionPtx', 'lateBleedingControl', 'crystalloidExcess', 'severeHypoxemia', 'sustainedHypotension', 'paralysisWithoutHypnosis', 'apneaUnventilated'],
+    },
+    goals: [
+      'Blutungskontrolle priorisieren',
+      'Volumen- und Transfusionsstrategie, Dilution vermeiden',
+      'Spannungspneumothorax erkennen und entlasten',
+    ],
+  },
+  vf_acs: {
+    id: 'vf_acs',
+    title: 'Kammerflimmern bei akutem Koronarsyndrom (innerklinischer Stillstand)',
+    caseTitle: 'Brustschmerz in der Notaufnahme', // neutrale Bezeichnung ohne Diagnose (Stufe 3–4)
+    teaching: [ // Kernaussagen fürs Debriefing – fachlich zu prüfen
+      'Stillstand sofort erkennen (keine Reaktion, keine normale Atmung, Monitor) und ohne Verzögerung Herzdruckmassage beginnen.',
+      'Bei Kammerflimmern ist die frühe Defibrillation entscheidend; Pausen vor und nach dem Schock kurz halten.',
+      'Hochwertige Kompressionen (100–120/min, 5–6 cm, vollständige Entlastung) mit Kompressionsanteil > 80 %; etCO2 als Qualitätsmonitor und ROSC-Hinweis.',
+      'Bei defibrillierbarem Rhythmus Adrenalin 1 mg und Amiodaron 300 mg nach dem 3. Schock (ERC 2025).',
+      'Nach ROSC: SpO2 94–98 %, Normokapnie, MAP ≥ 65 mmHg, 12-Kanal-EKG und Koronarangiographie erwägen.',
+    ],
+    summary:
+      '58-jähriger Patient mit akutem Brustschmerz in der Notaufnahme, plötzlicher Kreislaufstillstand. ' +
+      'Erweiterte Reanimation nach ERC, Postreanimationsbehandlung.',
+    patient: { sex: 'm', heightCm: 176, weightKg: 88, age: 58 },
+    vignette: {
+      setting: 'Notaufnahme, Behandlungsraum 3',
+      text: [
+        '58-jähriger Mann, seit 40 Minuten drückender retrosternaler Schmerz mit Ausstrahlung in den linken Arm, kaltschweißig. Raucher, arterielle Hypertonie.',
+        'Er wurde gerade an den Monitor angeschlossen, ein peripherer Zugang liegt. Das 12-Kanal-EKG ist angefordert. Aktuelle Vitalparameter: siehe Monitor.',
+      ],
+    },
+    initial: { o2Device: 'room' },
+    params: {
+      contractility: [0.85, 0.75],
+      lactate0: [1.8, 2.5],
+      hrExtra: [12, 18],
+      hrStress: 12,
+      stressMet: [0.08, 0.1],
+    },
+    progression: {},
+    events: [
+      {
+        id: 'vf',
+        minLevel: 1,
+        trigger: { type: 'time', seconds: { 1: 60, 2: 45, 3: 40, 4: 30 } },
+        title: 'Kammerflimmern',
+        effect: { arrest: 'VF' },
+        resolvedBy: 'rosc',
+      },
+    ],
+    targets: { spo2Min: 94, mapMin: 65 },
+    completion: {
+      stableSeconds: 300,
+      timeLimitSec: 5400,
+      criteria: [
+        { id: 'rosc', label: 'Spontankreislauf (ROSC)', metric: 'noArrest', equals: true },
+        { id: 'spo2', label: 'SpO2 94–98 %', metric: 'spo2Rounded', min: 94, max: 98 },
+        { id: 'map', label: 'MAP ≥ 65 mmHg', metric: 'map', min: 65 },
+        { id: 'paco2', label: 'PaCO2 35–45 mmHg (Normokapnie)', metric: 'paco2', min: 35, max: 45 },
+      ],
+      checklist: [
+        { id: 'cpr', label: 'Herzdruckmassage begonnen', action: 'cpr' },
+        { id: 'shock', label: 'Defibrillation', action: 'defibrillate' },
+        { id: 'adr', label: 'Adrenalin', action: 'arrestDrug' },
+        { id: 'airway', label: 'Atemweg/Beatmung (Beutel oder Tubus)', action: ['setVentilator', 'intubate'] },
+        { id: 'abg', label: 'BGA nach ROSC', action: 'abg' },
+      ],
+      criticalErrors: ['severeHypoxemia', 'sustainedHypotension', 'paralysisWithoutHypnosis', 'apneaUnventilated', 'injuriousVentilation'],
+    },
+    goals: [
+      'Kreislaufstillstand sofort erkennen und Herzdruckmassage beginnen',
+      'Frühe Defibrillation, Medikamente nach ERC-Algorithmus',
+      'Postreanimationsbehandlung: Oxygenierung, Normokapnie, Kreislauf',
+    ],
+  },
+};
+
+/** Löst die Szenarioparameter für eine Schwere 0..1 auf. */
+function resolveParams(scenario, severity) {
+  const p = { ...BASE_PARAMS };
+  for (const [key, value] of Object.entries(scenario.params)) {
+    p[key] = Array.isArray(value) ? value[0] + (value[1] - value[0]) * severity : value;
+  }
+  return p;
+}
+
+function listScenarios() {
+  return Object.values(SCENARIOS).map(({ id, title, summary, goals }) => ({ id, title, summary, goals }));
+}
+
+// Bibliothek realer Kammerflimmer-Abschnitte (je 4 s, 50 Hz), normiert auf Spitze-Spitze = 60 Einheiten.
+// Herkunft (Namensnennung erforderlich, beide Lizenz ODC-By 1.0, PhysioNet):
+//  - CU Ventricular Tachyarrhythmia Database (Nolle et al. 1986)
+//  - MIT-BIH Malignant Ventricular Ectopy Database (Greenwald 1986)
+// grob: Spitze-Spitze 1,6–3,1 mV; fein: 0,3–0,8 mV. Aufbereitung: Bandpass 1–20 Hz, 250 → 50 Hz
+// (Skripte im Projektordner Physiologie-Auswertung).
+const VF_LIBRARY = {"fs":50,"coarse":[[1,2,1,1,-1,6,17,10,-2,-13,-23,-25,-14,-14,-13,-6,-5,9,26,25,13,2,-6,-16,-19,-16,-8,5,19,24,17,-2,-11,-10,-10,-11,-6,16,23,21,25,14,4,-6,-21,-21,-18,-32,-31,0,28,34,24,11,-1,-11,-14,-17,-23,-23,2,16,17,9,1,3,-3,-11,1,18,23,19,10,1,-15,-30,-34,-29,-20,-9,9,29,40,37,22,3,-10,-24,-30,-28,-13,8,17,15,15,16,4,3,-4,-17,-11,1,-5,-4,4,-2,-8,-3,3,9,14,17,14,4,-7,-15,-17,-18,-19,-5,3,-1,11,22,16,10,-1,-14,-21,-15,-4,10,17,10,12,24,10,-1,6,-4,-24,-34,-27,-13,-5,4,10,14,19,20,15,9,-5,-18,-19,-17,-5,12,11,9,11,-4,-14,-12,-13,-19,-19,-13,-1,19,30,23,1,-18,-27,-18,-7,-1,8,13,23,28,18,4,-1,-4,0,2,8,30,36,19,2,-6,-14,-22,-23,-25,-25,-14],[-3,-17,-13,-9,-10,-10,-10,-6,1,10,12,2,-14,-16,-4,0,0,4,8,10,18,20,6,-13,-22,-17,-5,-2,-3,1,6,14,21,16,0,-17,-24,-21,-10,0,4,8,14,23,32,23,-2,-20,-26,-29,-25,-9,-3,-1,9,23,32,30,14,-7,-24,-32,-33,-18,-1,5,13,25,32,32,23,5,-19,-33,-32,-17,-5,-5,0,11,16,17,13,-2,-17,-23,-25,-14,4,11,15,24,28,26,19,7,-12,-30,-36,-32,-15,-1,1,10,22,26,18,11,4,-14,-29,-29,-20,-3,10,15,18,23,20,10,0,-14,-23,-25,-18,-1,9,15,15,9,8,5,-2,-15,-22,-21,-15,4,20,23,22,17,12,8,1,-14,-27,-29,-26,-12,6,15,18,12,9,8,7,0,-15,-22,-20,-5,14,19,17,10,6,4,-2,-9,-20,-23,-19,-14,-1,19,20,9,5,9,10,3,-6,-11,-10,-7,-2,7,16,14,6,4,5,2,-4,-9,-8,-4,-1,-1],[-1,-1,-2,-2,-2,-2,-1,1,6,15,10,-16,-25,-17,-8,0,3,4,4,6,9,12,16,24,23,-3,-29,-32,-20,-8,-3,1,5,10,15,23,36,22,-13,-27,-33,-32,-19,-8,-4,7,17,25,30,17,-4,-14,-14,-13,-10,-9,-8,1,17,22,12,-3,-10,-11,-12,-8,0,3,4,11,23,25,7,-8,-11,-13,-13,-13,-10,-7,-3,3,12,10,5,11,5,-8,-10,-7,-6,-6,-2,5,10,6,-4,-3,-1,-6,-8,-5,-3,0,4,10,18,21,17,12,-2,-16,-16,-12,-9,-8,-10,-7,3,9,11,17,18,-3,-16,-14,-11,-10,-8,-7,-2,7,9,12,24,17,-7,-18,-15,-12,-10,-7,-5,-2,2,10,23,27,17,-3,-17,-15,-13,-10,-5,-1,2,8,19,29,28,9,-10,-12,-7,-3,-2,-1,3,7,15,28,27,1,-22,-24,-20,-15,-8,-3,0,2,8,19,24,-4,-36,-41,-37,-36,-30,-22,-16,-7,7,25,38,24,0,1],[0,-2,-2,-3,-4,-6,-3,12,24,21,1,-19,-23,-21,-15,-8,-1,8,11,15,22,15,-6,-16,-15,-16,-18,-14,-7,2,9,12,15,22,27,11,-11,-17,-13,-10,-8,-4,4,8,8,7,6,10,16,12,-10,-23,-24,-22,-8,6,12,13,15,21,22,7,-10,-23,-25,-20,-14,-5,1,2,6,9,9,18,28,13,-13,-24,-23,-17,-9,-1,5,9,8,6,5,5,6,11,21,22,-4,-26,-23,-16,-8,-1,2,2,0,-1,-1,-1,4,14,25,25,12,-5,-19,-23,-20,-14,-11,-9,-4,4,12,20,25,28,28,4,-29,-33,-25,-19,-13,-8,-3,6,21,32,32,11,-24,-34,-25,-15,-6,2,4,4,7,9,12,17,19,20,15,3,-6,-11,-10,-4,0,1,-2,-2,-1,-3,-11,-19,-22,-19,-8,-4,-3,17,39,42,34,26,17,10,5,-2,-18,-31,-34,-34,-33,-29,-25,-18,-3,11,16,12,8,9,13,13,10,9,8,-8,-26,-19],[-2,-2,-8,-22,-37,-47,-48,-45,-31,-9,11,21,16,11,13,14,7,-2,-10,-20,-24,-24,-16,1,19,32,30,20,19,21,16,8,-2,-18,-25,-25,-21,-4,16,29,25,11,8,10,2,-8,-15,-23,-28,-27,-25,-11,11,27,32,20,10,12,8,-3,-10,-17,-26,-26,-20,-12,5,22,30,22,10,9,8,1,-5,-9,-18,-28,-30,-24,-5,17,30,28,18,16,17,11,1,-6,-13,-21,-26,-27,-17,0,13,16,12,11,16,17,9,-3,-9,-14,-24,-27,-20,-4,11,14,5,-4,-1,4,4,2,0,0,-3,-8,-7,5,20,27,20,9,8,7,2,-1,-3,5,1,-26,-1,-3,-17,3,-1,-12,-8,2,0,-6,-15,-14,-5,-19,-21,-9,8,21,22,15,10,12,9,3,-2,-7,-11,-17,-15,-6,10,24,28,21,15,15,12,4,3,-9,-31,-15,-25,-28,-1,7,8,8,6,10,12,6,0,-8,-11,-14,-21,-22,-13,1,11,12,4,2],[1,4,5,11,16,9,-2,3,13,15,12,8,5,6,11,11,-2,-21,-32,-32,-21,-9,4,19,26,29,30,13,-8,-19,-29,-35,-32,-16,7,25,36,37,20,-1,-12,-22,-30,-32,-20,2,18,30,36,21,0,-12,-18,-26,-29,-19,-3,12,27,34,24,5,-9,-13,-18,-22,-18,-6,8,22,29,17,1,-6,-11,-16,-19,-13,-4,2,14,28,27,10,-4,-8,-16,-23,-16,-4,5,12,15,13,4,-4,-8,-13,-17,-15,-3,13,24,22,11,0,-7,-12,-18,-22,-21,-5,16,30,33,24,4,-10,-15,-20,-26,-24,-10,9,23,30,26,9,-4,-10,-17,-21,-23,-18,-1,17,28,27,12,-3,-9,-9,-14,-19,-17,-5,11,19,19,15,7,-1,-2,-5,-14,-20,-14,2,14,8,3,5,2,-2,-4,-9,-10,-4,4,3,-2,1,3,-2,-1,1,-3,0,11,15,4,-9,-6,3,7,3,-4,-6,-1,11,21,13,-10,-14,-4,1,-3,-12,-17,-10]],"fine":[[0,2,-3,-6,-5,-2,4,0,-4,-4,-2,-5,-6,2,13,20,14,3,-1,0,-1,0,7,7,-4,-14,-22,-21,-13,-6,0,14,29,24,6,-4,-6,-5,-3,2,5,6,-5,-19,-19,-12,-1,14,26,28,16,-9,-31,-42,-38,-21,0,21,39,41,25,7,-5,-10,-7,-4,5,11,4,-14,-24,-19,-6,6,15,23,15,-5,-21,-26,-16,-3,8,18,19,6,-11,-24,-20,-3,13,24,35,35,9,-23,-35,-32,-22,-9,11,30,41,25,-11,-28,-25,-17,-5,3,10,23,30,25,0,-21,-22,-19,-15,-8,-2,4,19,23,4,-6,-9,-13,-16,-18,-11,4,16,17,9,2,-4,-6,-1,6,11,9,9,10,0,-19,-30,-25,-7,12,19,19,17,10,-5,-16,-15,-10,-6,0,11,19,17,6,-1,0,0,-4,-8,-5,0,2,-4,-12,-7,4,6,3,5,5,0,-5,-11,-11,3,18,18,3,-10,-12,-15,-19,-17,-11,3,13,12,4,-2,1],[3,14,22,26,25,22,17,14,14,16,11,-8,-28,-34,-25,-12,-6,0,8,13,16,14,10,9,14,18,16,4,-15,-27,-30,-29,-28,-24,-16,-10,4,16,21,27,28,32,41,25,0,-10,-10,-14,-21,-28,-33,-31,-23,-13,-4,7,28,38,28,9,-3,-7,-7,-7,-9,-8,-3,9,17,19,17,7,-4,-6,-5,-7,-9,-11,-20,-23,-10,3,5,-1,0,11,23,31,29,9,-14,-24,-23,-15,-9,-6,2,8,14,17,13,10,0,-8,-5,-4,-8,-10,-9,-6,0,6,7,5,2,-4,-10,-3,3,-5,-12,-12,-4,12,26,33,32,16,-8,-19,-19,-19,-22,-20,-6,12,11,-1,1,9,8,4,-1,-10,-15,-8,-1,4,8,13,19,18,10,5,-2,-14,-17,-16,-18,-18,-14,-8,-3,-4,1,8,13,15,13,15,20,26,17,0,-1,5,7,6,3,-6,-10,-12,-22,-29,-25,-13,2,9,5,-11,-16,-8,-1,14,19,10,2,4,7,5],[0,4,-1,-9,-13,-19,-14,-3,1,4,4,-6,-13,-8,0,11,7,2,0,-8,-8,5,24,35,20,-4,-13,-21,-23,-13,5,22,16,1,-12,-12,-6,-1,7,10,3,-4,-4,-13,-17,-5,13,17,5,2,-5,-12,-7,2,14,18,11,-1,-9,-11,-14,-2,16,16,7,-4,-9,-10,-17,-19,-11,2,14,21,18,5,-6,-5,-5,-7,-1,5,6,3,-4,-6,-3,5,3,-4,-5,-3,-4,-3,0,-6,-7,-4,-2,9,24,26,13,-6,-24,-27,-12,8,26,31,18,-3,-24,-27,-19,-9,10,31,25,0,-23,-35,-22,0,23,42,30,4,-13,-24,-27,-17,2,9,2,-2,-2,2,4,1,0,0,4,10,11,3,-1,3,-5,-10,-3,3,-1,-12,-11,5,10,10,11,17,11,-2,-19,-33,-26,-16,0,11,14,18,5,-15,-16,-1,22,33,24,1,-25,-32,-18,6,21,32,30,5,-24,-33,-19,0,15,22,11,-12,-30,-29,-2,22,17,6],[-7,-24,-35,-42,-43,-39,-30,-18,-3,8,7,-3,-5,4,16,23,22,15,7,6,7,4,-2,-7,-10,-10,-11,-10,-10,-6,1,4,6,10,9,5,3,4,6,13,14,7,1,-4,-9,-13,-14,-16,-15,-7,-5,-6,0,10,17,19,15,7,2,0,-2,-11,-19,-18,-12,-5,3,12,17,18,18,16,8,0,-6,-11,-14,-13,-11,-10,-6,5,13,13,12,12,6,-8,-21,-28,-24,-12,-5,-1,9,21,23,14,0,-17,-24,-17,-5,3,13,29,31,24,15,0,-16,-22,-18,-11,-8,-8,-9,-7,-1,7,14,21,29,31,16,-4,-21,-36,-38,-25,-9,4,15,18,12,0,-13,-13,-3,6,8,8,7,-2,-11,-10,-1,5,10,12,9,2,-9,-15,-9,9,19,18,17,12,5,-6,-18,-26,-24,-14,-3,5,6,5,5,-2,-7,0,9,10,12,13,7,4,0,1,0,-5,-9,-9,-5,3,4,-8,-20,-22,-19,-14,-8,1,14,25,27,18],[1,1,-6,4,22,31,35,35,33,26,10,-5,-15,-20,-22,-20,-17,-13,-3,14,23,20,9,-1,-7,-11,-12,-10,-5,-7,-7,-4,-1,2,1,-2,-5,-3,2,8,12,8,0,-4,-8,-12,-13,-7,0,4,9,15,18,12,3,-1,-6,-16,-17,-8,2,8,13,16,14,9,0,-9,-13,-20,-22,-14,-4,3,9,13,13,11,7,-2,-7,-6,0,8,4,-1,-6,-10,-9,-3,-3,-9,-10,-5,4,14,25,32,30,13,-4,-11,-11,-9,-13,-23,-25,-19,-6,12,27,28,10,-5,-11,-13,-9,-5,-9,-16,-16,-3,16,23,16,10,6,5,6,1,-6,-8,-11,-11,-7,4,17,29,29,15,-10,-28,-28,-22,-18,-19,-18,-11,1,16,28,34,39,35,12,-14,-22,-17,-16,-16,-18,-17,-10,5,20,26,26,24,8,-17,-32,-32,-29,-24,-23,-19,-5,13,31,41,37,20,-1,-13,-9,-5,1,6,0,-2,5,19,24,12,-2,-10,-13,-12,-7,-5],[6,16,18,18,9,-4,-12,-16,-19,-21,-18,-15,-9,0,5,10,13,9,2,-3,-7,-6,-5,-5,-4,-4,-2,1,5,13,16,13,6,-3,-7,-2,-1,-3,-3,-2,-2,2,10,14,12,4,-5,-15,-22,-23,-23,-22,-17,-9,4,19,30,38,45,40,31,17,-1,-13,-20,-25,-28,-27,-22,-14,-4,4,10,12,10,1,-14,-21,-21,-19,-12,0,7,11,15,22,25,23,14,3,-5,-10,-14,-17,-16,-11,-5,5,14,22,26,23,14,3,-5,-15,-20,-21,-22,-20,-17,-9,3,16,24,30,31,24,10,-4,-15,-19,-20,-20,-19,-14,-7,-3,1,5,8,7,2,-2,-5,-8,-13,-17,-11,2,15,23,24,22,23,23,23,22,21,10,-10,-24,-31,-32,-31,-28,-21,-15,-12,-10,-5,9,24,32,38,37,25,7,-7,-14,-21,-24,-21,-21,-20,-18,-13,-8,-5,0,0,-1,1,1,5,11,17,24,30,31,29,26,21,10,-3,-14,-22,-29,-27,-19]],"sources":["CUDB cu31 t=494s pp=2.52mV DF=3.75Hz","CUDB cu22 t=342s pp=2.28mV DF=4.0Hz","CUDB cu24 t=357s pp=2.25mV DF=4.0Hz","CUDB cu25 t=421s pp=1.58mV DF=3.5Hz","CUDB cu18 t=347s pp=3.11mV DF=3.5Hz","CUDB cu05 t=359s pp=2.97mV DF=4.5Hz","CUDB cu01 t=358s pp=0.79mV DF=5.0Hz","CUDB cu25 t=449s pp=0.79mV DF=3.75Hz","VFDB 426 t=654s pp=0.44mV DF=5.75Hz","VFDB 426 t=986s pp=0.61mV DF=4.0Hz","VFDB 430 t=483s pp=0.33mV DF=3.5Hz","VFDB 430 t=1041s pp=0.52mV DF=3.5Hz"]};
+
+// Physiologie-Engine für Beatmung und Kreislauf (Lehrmodell).
+// Nicht für klinische Entscheidungen. Modell und Parameterquellen: docs/MODELL.md
+
+
+
+
+const DT = 0.005; // s, Atemmechanik
+const SLOW_EVERY = 10; // Gasaustausch/Kreislauf alle 0,05 s
+const WAVE_EVERY = 4; // Kurven alle 0,02 s
+const WAVE_SECONDS = 12;
+
+// Näherungswerte der FiO2 je O2-Applikationsform (Lehrkalibrierung, real stark variabel)
+const O2_DEVICES = {
+  room: { label: 'Raumluft', fio2: 0.21 },
+  nasal2: { label: 'Nasenbrille 2 l/min', fio2: 0.28 },
+  nasal4: { label: 'Nasenbrille 4 l/min', fio2: 0.36 },
+  mask10: { label: 'Gesichtsmaske 10 l/min', fio2: 0.5 },
+  nrb15: { label: 'Reservoirmaske 15 l/min', fio2: 0.8 },
+};
+
+// Perfusoren: Laufraten in µg/kg/min, µg/min, mg/h oder ml/h (mit Konzentration in mg/ml).
+// Die Voreinstellung 0,1 mg/ml (5 mg auf 50 ml) ist nur ein änderbarer Ausgangswert.
+const PERFUSORS = {
+  norepinephrine: { label: 'Noradrenalin', defaultConcentration: 0.1 },
+  epinephrine: { label: 'Adrenalin', defaultConcentration: 0.1 },
+};
+
+const RATE_UNITS = {
+  ugKgMin: 'µg/kg/min',
+  ugMin: 'µg/min',
+  mgH: 'mg/h',
+  mlH: 'ml/h',
+};
+
+/** Rechnet eine Laufrate in µg/kg/min um. */
+function toUgKgMin(value, unit, weightKg, concentrationMgPerMl) {
+  if (!Number.isFinite(value)) return NaN;
+  switch (unit) {
+    case 'ugKgMin': return value;
+    case 'ugMin': return value / weightKg;
+    case 'mgH': return (value * 1000) / 60 / weightKg;
+    case 'mlH': return (value * concentrationMgPerMl * 1000) / 60 / weightKg;
+    default: return NaN;
+  }
+}
+
+/** Gleiche Laufrate in allen Einheiten (gerundet für die Anzeige). */
+function perfusorEquivalents(ugKgMin, weightKg, concentrationMgPerMl) {
+  const ugMin = ugKgMin * weightKg;
+  const r = (x, d) => Math.round(x * 10 ** d) / 10 ** d;
+  return {
+    ugKgMin: r(ugKgMin, 3),
+    ugMin: r(ugMin, 1),
+    mgH: r((ugMin * 60) / 1000, 2),
+    mlH: r((ugMin * 60) / 1000 / concentrationMgPerMl, 1),
+  };
+}
+
+// Schwere Fehler, die die Bewertung beeinflussen (Zeitfenster werden mit errorTolerance der Stufe skaliert)
+const RHYTHMS = { PEA: 'pulslose elektrische Aktivität', VF: 'Kammerflimmern', pVT: 'pulslose ventrikuläre Tachykardie', ASY: 'Asystolie' };
+const ARREST_CAUSES = {
+  hypoxia: 'Hypoxie', hypovolemia: 'Hypovolämie', tension: 'Spannungspneumothorax', hyperinflation: 'dynamische Überblähung', acidosis: 'schwere Azidose', vasoplegia: 'distributiver Schock (Vasoplegie)', cardiac: 'primär kardial',
+};
+
+const ALS_ERRORS = ['cardiacArrest', 'cprDelayed', 'lowCprFraction', 'inappropriateShock', 'cprWithPulse', 'prematureExtubation'];
+
+const CRITICAL_ERRORS = {
+  delayedIntubation: { label: 'Verzögerte Intubation bei NIV-Versagen', why: 'Anhaltende Versagenszeichen unter NIV (hohe AF, großes VTe, Erschöpfung, Hypoxämie) sprechen für eine zeitnahe Intubation; verzögerte Intubation ist mit schlechterem Outcome assoziiert.' },
+  prematureExtubation: { label: 'Extubation ohne erfüllte Kriterien', why: 'Vor der Extubation: wach und kooperativ, Spontanatmungsversuch bestanden (z. B. RSBI < 105), ausreichende Oxygenierung bei niedrigem PEEP/FiO2, Kreislauf stabil, Sekret beherrschbar.' },
+  cprWithPulse: { label: 'Herzdruckmassage bei erhaltenem Kreislauf', why: 'Vor Beginn der Kompressionen Kreislaufstillstand sichern (Bewusstsein, Atmung, Puls, Monitor).' },
+  cardiacArrest: { label: 'Kreislaufstillstand', why: 'Viele Stillstände im Krankenhaus kündigen sich an. Ursache benennen: Was hätte früher erkannt oder behandelt werden können?' },
+  cprDelayed: { label: 'Herzdruckmassage verzögert', why: 'Jede Minute ohne Kompressionen verschlechtert die Prognose; Beginn innerhalb weniger Sekunden nach Erkennen.' },
+  lowCprFraction: { label: 'Zu viele Unterbrechungen der Herzdruckmassage', why: 'Ziel ist ein Kompressionsanteil von über 80 %; Pausen nur kurz für Rhythmusanalyse und Schock.' },
+  inappropriateShock: { label: 'Schock bei nicht defibrillierbarem Rhythmus', why: 'PEA und Asystolie werden nicht defibrilliert; Herzdruckmassage, Adrenalin, reversible Ursachen.' },
+  intubationWithoutPreox: { label: 'Intubation ohne ausreichende Präoxygenierung', why: 'Ohne Präoxygenierung ist der O2-Speicher der Lunge klein – die sichere Apnoezeit während der Intubation ist kurz.' },
+  paralysisWithoutHypnosis: { label: 'Relaxierung ohne ausreichende Narkose', why: 'Wachheit unter Relaxierung ist ein schweres, vermeidbares Ereignis: Hypnotikum vor oder zusammen mit dem Relaxans.' },
+  apneaUnventilated: { label: 'Relaxierter Patient desaturiert ohne Beatmung', why: 'Relaxierte Patienten atmen nicht – bei Desaturation sofort Maskenbeatmung bzw. Oxygenierung sichern.' },
+  severeHypoxemia: { label: 'Anhaltende schwere Hypoxämie', why: 'Eine anhaltende SaO2 unter 80 % gefährdet Herz und Gehirn; Oxygenierung hat Vorrang.' },
+  sustainedHypotension: { label: 'Anhaltende schwere Hypotonie', why: 'Ein MAP unter 50 mmHg über Minuten bedeutet Organminderperfusion – Ursache behandeln, Volumen/Vasopressor.' },
+  injuriousVentilation: { label: 'Lungenschädigende Beatmung', why: 'Hohe Tidalvolumina oder Plateaudrücke verursachen beatmungsassoziierte Lungenschäden.' },
+  hyperoxiaCopd: { label: 'Anhaltende Hyperoxie bei Hyperkapnie-Risiko', why: 'Bei Hyperkapnie-Risiko kann unnötig hohe FiO2 den CO2-Anstieg verstärken; Ziel 88–92 %.' },
+  overinflationHypotension: { label: 'Dynamische Überblähung mit Hypotonie', why: 'Intrinsischer PEEP erhöht den intrathorakalen Druck und senkt den venösen Rückstrom – Exspirationszeit verlängern.' },
+  missedTensionPtx: { label: 'Spannungspneumothorax nicht rechtzeitig entlastet', why: 'Ein unbehandelter Spannungspneumothorax führt zum obstruktiven Schock.' },
+  lateBleedingControl: { label: 'Blutungskontrolle zu spät', why: 'Ohne Blutungskontrolle ist jede Volumengabe nur Überbrückung.' },
+  crystalloidExcess: { label: 'Mehr als 2 l Kristalloid', why: 'Große Kristalloidmengen verdünnen Gerinnungsfaktoren und Hb und verstärken die Koagulopathie.' },
+};
+
+// Physiologische Konstanten des Modells (Herleitung in docs/MODELL.md)
+const K = {
+  hrBase: 72,
+  svrBase: 17.5, // mmHg·min/l
+  rvr: 1.2, // mmHg·min/l
+  cSys: 0.12, // l/mmHg, Kapazität des venösen Systems
+  svMax: 0.135, // l
+  pHalf: 4, // mmHg
+  cArt: 1.6, // ml/mmHg
+  mapSet: 90,
+  gainHR: 1.2,
+  gainSVR: 0.9,
+  gainVenous: 1.2, // l pro Einheit relativer MAP-Abweichung
+  gainFill: 0.8, // Anteil des Füllungssignals am Reflexantrieb (Kalibrierung an LBNP-Mustern)
+  kCO2: 60, // ml CO2/mmHg effektiver Speicher
+  vdAnatPerKg: 0.0022, // l/kg PBW
+  vdTube: 0.05,
+  vdMask: 0.1,
+  rTube: 4,
+  do2CritPerM2: 330, // ml/min/m²
+  lactateClearancePerMin: 0.035,
+  pmusMax: 45, // maximal nachführbarer Atemmuskeldruck in cmH2O (Kalibrierung; MIP gesunder Erwachsener deutlich höher)
+  chemoCO2: 2.0, // l/min pro mmHg
+  ve0: 6,
+};
+
+function bsa(heightCm, weightKg) {
+  return Math.sqrt((heightCm * weightKg) / 3600); // Mosteller
+}
+
+/** Version der Engine (für Feedback und Debriefing). */
+const ENGINE_VERSION = '0.6.6';
+
+class Simulation {
+  constructor(scenarioOrId, level = 1, { seed = 1, warmupSec = 900 } = {}) {
+    this.scenario = typeof scenarioOrId === 'string' ? SCENARIOS[scenarioOrId] : scenarioOrId;
+    if (!this.scenario) throw new Error(`Unbekanntes Szenario: ${scenarioOrId}`);
+    this.difficulty = getDifficulty(level);
+    this.p = resolveParams(this.scenario, this.difficulty.severity);
+    this.patient = { ...this.scenario.patient };
+    this.pbw = predictedBodyWeight(this.patient.sex, this.patient.heightCm);
+    this.bsa = bsa(this.patient.heightCm, this.patient.weightKg);
+    this.rng = makeRng(seed);
+
+    this.t = 0;
+    this.stepCount = 0;
+    this.airway = 'none';
+    this.o2Device = this.scenario.initial?.o2Device ?? 'room';
+    this.settings = { mode: 'OFF', vt: 0.5, rr: 14, peep: 5, fio2: 1.0, ti: 1.0, pause: 0, pinsp: 15, pmax: 40, cycle: 25, rise: 0.15, nivMode: 'S', trigger: 2, backupRate: 12, tiBackup: 1.0 };
+
+    this.resp = {
+      V: 0,
+      flow: 0,
+      paw: 0,
+      phase: 'exp',
+      phaseT: 0,
+      cycleT: 0,
+      breathDur: 5,
+      recruitFrac: 0,
+      rAdd: 0,
+      cur: this._newBreath(),
+      last: null,
+      spont: { rr: 12, vt: 0.5 },
+      pmusAmp: 6,
+      pmus: 0,
+      timeSinceBreath: 0,
+      pmeanAcc: 0,
+      pmeanN: 0,
+      pmean: 0,
+    };
+    this.gas = { va: 4.5, paco2: this.p.paco2Initial, pao2Alv: 100, pao2: 90, sao2: 0.97, cao2: 18, cvo2: 13, svo2: 0.75, vo2: this.p.vo2 };
+    this.circ = {
+      hr: K.hrBase,
+      co: 5,
+      map: 90,
+      mapLag: 90,
+      rap: 2,
+      sys: 120,
+      dia: 75,
+      svr: K.svrBase,
+      pitLag: -3,
+      vsBase: this.p.stressedVolume,
+      bloodVolume: 0.07 * this.patient.weightKg,
+      ppvMin: Infinity,
+      ppvMax: -Infinity,
+      ppv: 0,
+    };
+    this.met = { lactate: this.p.lactate0, hco3: this.p.hco3Base, ph: 7.4, fatigue: 1, temp: this.p.temperature, vo2Demand: this.p.vo2, vco2: this.p.vco2, breakdown: {} };
+    this.drugs = {
+      propofol: { cp: 0, ce: 0 },
+      ketamine: { cp: 0, ce: 0 },
+      morphine: { cp: 0, ce: 0 },
+      naloxone: { cp: 0 },
+      broncho: { cp: 0, ce: 0, beta: 0 },
+      antipyretic: { cp: 0, ce: 0 },
+      metamizole: { cp: 0 },
+      rocuronium: { cp: 0, ce: 0 },
+      norepinephrine: { rate: 0, ce: 0, bolus: 0 },
+      epinephrine: { rate: 0, ce: 0, bolus: 0 },
+      fluids: [],
+      crystalloidTotal: 0,
+    };
+    this.ptx = { active: false, since: 0, decompressing: -1 };
+    this.bleedingControlAt = -1;
+    this.residualBleeding = 0;
+    this.intubation = { inProgress: false, endsAt: 0, attempts: 0, intubatedAt: -1 };
+    this.artLine = { placed: false, readyAt: -1 };
+    this.nibp = { intervalSec: 180, lastAt: -Infinity, value: null };
+    this.monitor = { spo2Lag: 0.97 };
+    this.neuro = { impair: this.p.encephalopathy ?? 0, components: {} };
+    this.arrest = { active: false, since: -1, lowSec: 0, rhythm: null, cause: null, events: 0 };
+    // Reanimation (ALS): Zustand und Qualitätskennzahlen
+    this.als = {
+      cpr: false, quality: 'good', pauseUntil: 0, cprSec: 0, arrestSec: 0, noFlowSec: 0, vfNoFlowSec: 0,
+      firstCprAt: null, firstShockAt: null, shocks: 0, adrenaline: [], amiodaroneMg: 0, amiodaroneAt: null,
+      rosc: [], episodes: 0, inappropriateShocks: 0, stun: 1,
+    };
+    this.labs = { pending: [], results: [] };
+    this.firedEvents = new Set();
+    this.eventCond = {};
+    this.hintCooldown = {};
+    this.log = [];
+    this.metrics = {
+      spo2Below: 0,
+      spo2Above: 0,
+      mapBelow: 0,
+      vtHigh: 0,
+      pplatHigh: 0,
+      dpHigh: 0,
+      autoPeepHigh: 0,
+      secondsElapsed: 0,
+    };
+    this.waves = { paw: [], flow: [], vol: [] };
+    this.mechanics = null;
+    this.outcome = { status: 'running', at: null, reason: null };
+    this.completionState = { stableSince: null, criteria: [], eventsSettled: true };
+    this.errors = [];
+    this.sedationLevel = 0.5;
+    this.prone = { on: false, turningUntil: 0, since: null, effect: 0, responder: null, turns: 0 };
+    this.escalation = { proneSec: 0, proneIndicatedAt: null, proneRequestedAt: null, minPF: null };
+    this.errorTimers = {};
+    this.history = [];
+    this.warmingUp = true;
+
+    this.resp.recruitFrac = this._sustainableFraction(0);
+    this._advanceInternal(warmupSec);
+    this.warmingUp = false;
+    this.t = 0;
+    this.metrics.secondsElapsed = 0;
+    this.log = [];
+    this._log('info', `Szenario gestartet: ${this.difficulty.showGoalsLive ? this.scenario.title : this.scenario.caseTitle ?? 'Fall'} (Stufe ${this.difficulty.id} – ${this.difficulty.name})`);
+  }
+
+  // ------------------------------------------------------------------ Hilfsfunktionen
+  _newBreath() {
+    return { vtIn: 0, vtOut: 0, ppeak: -Infinity, palvMax: -Infinity, pplatMeasured: null, startT: 0, support: { on: false, done: false, t0: 0, peak: 0, n: 0, tOff: 0, trigT: -1 } };
+  }
+
+  _log(type, text, data) {
+    if (this.warmingUp) return;
+    this.log.push({ t: this.t, type, text, ...(data ? { data } : {}) });
+  }
+
+  get fio2() {
+    if (this.settings.mode !== 'OFF' || this.airway === 'tube') return this.settings.fio2;
+    return O2_DEVICES[this.o2Device]?.fio2 ?? 0.21;
+  }
+
+  /** Positivdruckbeatmung mit kontrollierten Atemzügen (VC, PC, Beutel-Masken-Beatmung). */
+  get ventilated() {
+    return ['VC', 'PC', 'BVM'].includes(this.settings.mode);
+  }
+
+  get niv() {
+    return this.settings.mode === 'NIV';
+  }
+
+  /** Druckunterstützte Spontanatmung über Tubus (CPAP/ASB bzw. PSV). */
+  get psv() {
+    return this.settings.mode === 'PSV' && this.airway === 'tube';
+  }
+
+  /** Spontanatmung mit Druckunterstützung – NIV oder PSV. */
+  get supported() {
+    return this.niv || this.psv;
+  }
+
+  get paralyzed() {
+    return this.drugs.rocuronium.ce > 0.4;
+  }
+
+  get hypnosis() {
+    return this.drugs.propofol.ce + this.drugs.ketamine.ce;
+  }
+
+  /** Spannungspneumothorax beginnt: je höher die Stufe (Schwere), desto rascher und ausgeprägter (Kalibrierung). */
+  _startPtx() {
+    const sev = this.difficulty.severity ?? 0;
+    const lvl = sev < 0.2 ? 1 : sev < 0.5 ? 2 : sev < 0.85 ? 3 : 4;
+    this.ptx.active = true;
+    this.ptx.since = this.t;
+    // Dauer bis zum Vollbild (s) und max. intrathorakaler Druckanstieg (mmHg). Ergebnis ohne Entlastung bei
+    // behandelter Blutung: Kreislaufstillstand nach ca. 8 (Stufe 2), 6 (Stufe 3), 4–5 min (Stufe 4) – Kalibrierung.
+    this.ptx.dur = { 1: 480, 2: 480, 3: 360, 4: 360 }[lvl];
+    this.ptx.pitMax = { 1: 22, 2: 22, 3: 18, 4: 18 }[lvl];
+  }
+
+  /** Fortschritt des Spannungspneumothorax 0–1; Dauer bis zum Vollbild und maximaler intrathorakaler Druckanstieg je Stufe (Kalibrierung). */
+  _ptxProg() {
+    return this.ptx.active ? Math.min(1, (this.t - this.ptx.since) / (this.ptx.dur ?? 300)) : 0;
+  }
+
+  _compliance() {
+    const ptxFactor = this.ptx.active ? 1 - Math.min(0.4, this._ptxProg() * 0.4) : 1;
+    return this.p.complianceOpen * (1 - this.p.recruitable * (1 - this.resp.recruitFrac)) * ptxFactor;
+  }
+
+  /** Anteil des reversiblen Atemwegswiderstands, der durch Inhalation aufgehoben ist (0..1). */
+  get bronchodilation() {
+    return clamp(this.drugs.broncho.ce, 0, 1);
+  }
+
+  /** Wirksamer Opioideffekt nach Abzug des Antagonisten (0..1,5). */
+  get opioid() {
+    return clamp(this.drugs.morphine.ce - this.drugs.naloxone.cp, 0, 1.5);
+  }
+
+  _rInsp() {
+    const rev = 1 - (this.p.rReversible ?? 0) * this.bronchodilation;
+    return this.p.rInsp * rev + (this.airway === 'tube' ? K.rTube : 0) + this.resp.rAdd;
+  }
+
+  _rExp() {
+    const rev = 1 - (this.p.rReversible ?? 0) * this.bronchodilation;
+    return this.p.rExp * rev + (this.airway === 'tube' ? K.rTube : 0) + this.resp.rAdd;
+  }
+
+  /** Exspiratorischer Fluss mit Flusslimitierung: Gegendruck ist max(Paw, Pcrit) („Wasserfall“). */
+  _expFlow(paw) {
+    const pel = this._pel(this.resp.V);
+    const pc = this.p.pCrit ?? 0;
+    if (pc > 0) {
+      // Flusslimitierung entwickelt sich in den ersten ca. 0,12 s der Exspiration: anfangs entleeren sich die zentralen
+      // Atemwege über einen kleineren Widerstand (kurze Spitze), danach kollabieren die kleinen Atemwege („Knick“ der Flusskurve).
+      const k = Math.min(1, (this.resp.expT ?? 0) / 0.12);
+      const rTube = this.airway === 'tube' ? K.rTube : 0;
+      const rEff = rTube + (this._rExp() - rTube) * (0.35 + 0.65 * k);
+      const back = paw + (Math.max(paw, pc) - paw) * k;
+      if (pel > back) return (back - pel) / rEff;
+      return pel < paw ? (paw - pel) / this._rInsp() : 0;
+    }
+    const back = Math.max(paw, pc);
+    if (pel > back) return (back - pel) / this._rExp();
+    // Inspiratorisch gerichteter Druckgradient (z. B. PEEP-Erhöhung): freier Einstrom
+    return pel < paw ? (paw - pel) / this._rInsp() : 0;
+  }
+
+  _pel(V) {
+    const C = this._compliance();
+    const vod = C * 26; // Überdehnung ab ca. 26 cmH2O elastischem Druck
+    const extra = V > vod ? 300 * (V - vod) * (V - vod) : 0;
+    return V / C + extra;
+  }
+
+  _sustainableFraction(pee) {
+    if (this.p.recruitable <= 0) return 1;
+    return 1 / (1 + Math.exp(-(pee - this.p.pClose50) / 3));
+  }
+
+  _openingFraction(palvMax) {
+    if (this.p.recruitable <= 0) return 1;
+    return 1 / (1 + Math.exp(-(palvMax - (this.p.pClose50 + this.p.openingOffset)) / 3));
+  }
+
+  _vdAnat() {
+    // Tubus überbrückt die oberen Atemwege (ca. 40 % des anatomischen Totraums)
+    return K.vdAnatPerKg * this.pbw * (this.airway === 'tube' ? 0.6 : 1);
+  }
+
+  _vdApparatus() {
+    if (this.airway === 'tube') return K.vdTube;
+    if (this.settings.mode === 'BVM') return K.vdMask;
+    return 0;
+  }
+
+  _vdAlvFrac() {
+    let f = this.p.vdAlvFrac;
+    f += this.p.o2VdSensitivity * Math.max(0, this.fio2 - 0.28);
+    const palv = this.resp.last?.palvMax ?? 0;
+    if (this.ventilated && palv > 30) f += 0.1 * Math.min(1, (palv - 30) / 10);
+    if (this.circ.co < 3) f += 0.2 * (3 - this.circ.co) / 3;
+    return clamp(f, 0, 0.8);
+  }
+
+  // ------------------------------------------------------------------ öffentliche API
+  advance(seconds) {
+    this._advanceInternal(seconds);
+    return this.snapshot();
+  }
+
+  _advanceInternal(seconds) {
+    const n = Math.round(seconds / DT);
+    for (let i = 0; i < n; i++) this._step();
+  }
+
+  _step() {
+    this._stepMechanics(DT);
+    this.resp.expT = this.resp.flow < 0 ? (this.resp.expT ?? 0) + DT : 0;
+    this._measureStep(DT);
+    this.stepCount++;
+    if (this.stepCount % SLOW_EVERY === 0) this._stepSlow(DT * SLOW_EVERY);
+    if (!this.warmingUp && this.stepCount % WAVE_EVERY === 0) this._recordWave();
+    this.t += DT;
+  }
+
+  // ------------------------------------------------------------------ Atemmechanik
+  _stepMechanics(dt) {
+    const r = this.resp;
+    const s = this.settings;
+    r.phaseT += dt;
+    r.cycleT += dt;
+    r.timeSinceBreath += dt;
+
+    if (this.intubation.inProgress || (this.arrest.active && !this.ventilated)) {
+      this._passive(dt, 0);
+      return;
+    }
+
+    if (this.ventilated) {
+      const tCycle = 60 / s.rr;
+      // Okklusionsmanöver: Ventile geschlossen, kein Fluss, Paw gleicht sich dem Alveolardruck an
+      if (r.hold) {
+        const h = r.hold;
+        h.left -= dt;
+        r.flow = 0;
+        // Druckausgleich (Pendelluft/Spannungsrelaxation vereinfacht) mit τ ≈ 0,15 s
+        r.paw += (this._pel(r.V) - r.paw) * Math.min(1, dt / 0.15);
+        if (h.left <= 0) {
+          if (h.kind === 'insp') {
+            const pplat = r.paw;
+            const vt = r.V - (r.cur.vStart ?? 0);
+            const pee = r.last?.peeTotal ?? s.peep;
+            const cstat = (vt * 1000) / Math.max(pplat - pee, 0.5);
+            const raw = s.mode === 'VC' && r.cur.flowInsp > 0 ? (r.cur.ppeak - pplat) / r.cur.flowInsp : null;
+            this.mechanics = { t: this.t, kind: 'insp', ppeak: r.cur.ppeak, pplat, peeTotal: pee, cstat, raw, tau: raw !== null ? (raw * cstat) / 1000 : null };
+            r.cur.pplatMeasured = pplat;
+            this._log('measure', `Inspirationshalt: Ppeak ${r.cur.ppeak.toFixed(1)}, Pplat ${pplat.toFixed(1)} cmH2O · Cstat ${cstat.toFixed(0)} ml/cmH2O` + (raw !== null ? ` · Raw ${raw.toFixed(1)} cmH2O/l/s · τ ${((raw * cstat) / 1000).toFixed(2)} s` : ' · Raw nur unter VC (konstanter Fluss) bestimmbar'));
+            r.cycleT = Math.min(s.ti, tCycle * 0.8); // Exspiration beginnt nach dem Halt
+          } else {
+            const pee = r.paw;
+            this.mechanics = { ...(this.mechanics ?? {}), t: this.t, kind: 'exp', peeTotal: pee, autoPeep: Math.max(0, pee - s.peep) };
+            this._log('measure', `Exspirationshalt: PEEPtotal ${pee.toFixed(1)} cmH2O · intrinsischer PEEP ${Math.max(0, pee - s.peep).toFixed(1)} cmH2O`);
+            r.cycleT = tCycle; // nächster Atemzug startet sofort
+          }
+          r.hold = null;
+        }
+        r.pmeanAcc += r.paw;
+        r.pmeanN++;
+        return;
+      }
+      if (r.disconnectUntil > this.t) {
+        this._passive(dt, 0);
+        return;
+      }
+      if (r.cycleT >= tCycle) {
+        if (r.holdRequest === 'exp') { r.holdRequest = null; r.hold = { kind: 'exp', left: 3 }; r.paw = s.peep; return; }
+        this._startBreath(tCycle);
+      }
+      const ti = Math.min(s.ti, tCycle * 0.8);
+      if (r.holdRequest === 'insp' && r.cycleT >= ti && r.cycleT - dt < ti) { r.holdRequest = null; r.hold = { kind: 'insp', left: 2 }; return; }
+      const inInsp = r.cycleT < ti;
+      const leak = s.mode === 'BVM' ? 0.75 : 1;
+      if (inInsp) {
+        r.phase = 'insp';
+        if (s.mode === 'VC') {
+          const tf = Math.max(ti - s.pause, 0.2);
+          if (r.cycleT < tf) {
+            r.flow = s.vt / tf;
+            r.cur.flowInsp = r.flow;
+            r.V += r.flow * dt;
+            r.paw = this._pel(r.V) + this._rInsp() * r.flow;
+            // Druckbegrenzung: Bei Erreichen von Pmax bricht der Respirator die Inspiration ab (Volumen wird nicht appliziert)
+            if (r.paw >= (s.pmax ?? 40)) {
+              r.cur.pmaxHit = true;
+              r.cycleT = ti;
+              r.paw = s.pmax ?? 40;
+            }
+          } else {
+            r.flow = 0;
+            r.paw = this._pel(r.V);
+            r.cur.pplatMeasured = r.paw;
+          }
+        } else {
+          const rise = Math.min(1, r.cycleT / 0.1);
+          r.paw = s.peep + s.pinsp * rise;
+          r.flow = ((r.paw - this._pel(r.V)) / this._rInsp()) * leak;
+          r.V += r.flow * dt;
+        }
+        r.cur.vtIn += Math.max(r.flow, 0) * dt;
+      } else {
+        r.phase = 'exp';
+        r.paw = s.peep;
+        r.flow = this._expFlow(s.peep);
+        r.V += r.flow * dt;
+        r.cur.vtOut += Math.max(-r.flow, 0) * dt;
+      }
+      r.cur.ppeak = Math.max(r.cur.ppeak, r.paw);
+      r.cur.palvMax = Math.max(r.cur.palvMax, this._pel(r.V));
+      r.pmeanAcc += r.paw;
+      r.pmeanN++;
+      return;
+    }
+
+    // Spontanatmung (ggf. mit NIV: EPAP = PEEP, Druckunterstützung = pinsp) oder Apnoe
+    const epap = this.supported ? s.peep : 0;
+    const apnoeic = this.paralyzed || this._spontaneousDrive() <= 0.05;
+    const nivTimed = this.niv && (s.nivMode === 'ST' || s.nivMode === 'T') && s.pinsp >= 0;
+    if (apnoeic && nivTimed) {
+      // NIV S/T bzw. T beim apnoischen Patienten: zeitgesteuerte, druckkontrollierte Maskenhübe mit Backup-Frequenz
+      this._nivTimedApnoea(dt, epap, s);
+      return;
+    }
+    if (apnoeic) {
+      // Apnoe unter PSV: Respirator schaltet nach 20 s auf Backup-Beatmung (PC) um
+      if (this.psv && r.timeSinceBreath > 20) {
+        this.settings = { ...s, mode: 'PC', rr: 12, pinsp: Math.max(12, s.pinsp + 5), ti: 1 };
+        r.cycleT = 999;
+        this._log('event', 'Apnoe-Alarm: Respirator wechselt in die Backup-Beatmung (PC, AF 12)');
+      }
+      this._passive(dt, epap);
+      return;
+    }
+    // Bewegungsgleichung mit Atemmuskeldruck: Paw + Pmus = Pel(V) + R·V'
+    // Pmus steigt über die neurale Inspirationszeit an und relaxiert danach rasch; die Amplitude wird
+    // Atemzug für Atemzug so nachgeführt, dass das vom Atemantrieb geforderte VT erreicht wird.
+    // Exspiration passiv über Rexp → bei hohem Widerstand unvollständige Entleerung (intrinsischer PEEP).
+    const sp = r.spont;
+    const tCycle = 60 / sp.rr;
+    if (r.cycleT >= tCycle) this._startBreath(tCycle);
+    const ti = 0.4 * (60 / sp.rr);
+    const tt = r.cycleT;
+    // Postinspiratorische Aktivität (Bremsung der frühen Exspiration): bei ruhiger Atmung länger, bei hohem Antrieb kurz.
+    // Kalibriert an Canterbury-CPAP-Daten (exspiratorischer Spitzenfluss Ruheatmung Median ca. 21–22 l/min).
+    const tauPost = clamp(0.15 * tCycle, 0.3, 0.75);
+    const pmus = tt < ti ? r.pmusAmp * Math.sin((Math.PI / 2) * (tt / ti)) : r.pmusAmp * Math.exp(-(tt - ti) / tauPost);
+    // NIV: Flow-Trigger (≈ 2 l/min), Druckanstieg 150 ms, Flow-Cycling bei 25 % des Spitzenflusses
+    let paw = epap;
+    // Impedanz von Gerät, Schlauch und Maske: ohne laufende Druckunterstützung fällt Paw bei Einatmung unter EPAP
+    // und steigt bei Ausatmung darüber (CPAP-Daten Canterbury: Druckschwankung an der Maske ca. 3 cmH2O bei Ruheatmung).
+    // Rdev 3 cmH2O/(l/s) für NIV, 1 über Tubus (Respirator regelt schneller) – Kalibrierung. Fluss tiefpassgefiltert (τ 30 ms).
+    r.qDev = (r.qDev ?? 0) + (r.flow - (r.qDev ?? 0)) * Math.min(1, dt / 0.03);
+    const rDev = this.niv ? 3 : 1;
+    if (this.supported && !r.cur.support.on) paw = epap - rDev * r.qDev;
+    const nivMode = this.niv ? s.nivMode ?? 'S' : 'S';
+    const psEff = this.niv && nivMode === 'CPAP' ? 0 : s.pinsp;
+    if (this.supported && psEff > 0) {
+      const sup = r.cur.support;
+      const cyc = (s.cycle ?? 25) / 100; // Exspirationstrigger in % des Spitzenflusses
+      const trigFlow = (s.trigger ?? 2) / 60; // Flow-Trigger in l/s
+      // Backup (S/T, T): zeitgesteuerter Hub, wenn seit dem letzten Hub das Backup-Intervall verstrichen ist
+      const timedDue = this.niv && (nivMode === 'ST' || nivMode === 'T') && this.t - (r.nivLastTrig ?? -999) >= 60 / Math.max(s.backupRate, 4);
+      if (timedDue && !sup.on) {
+        sup.on = true; sup.timed = true; sup.t0 = tt; sup.peak = 0; sup.n = (sup.n ?? 0) + 1; sup.trigT = this.t; r.nivLastTrig = this.t;
+      }
+      // Trigger bei inspiratorischem Fluss > ca. 2 l/min. Nach dem Cycling kann eine noch aktive Patientenanstrengung
+      // einen zweiten Hub auslösen (Doppeltrigger), frühestens nach einer Refraktärzeit von 0,15 s.
+      // Doppeltrigger nur bei noch kräftiger Anstrengung (Pmus > 3 cmH2O) mit verbleibender neuraler Inspirationszeit > 0,3 s,
+      // frühestens 0,3 s nach dem Cycling (Kalibrierung)
+      const canTrigger = !sup.on && (!sup.done ? tt < ti : sup.n < 2 && tt - sup.tOff > 0.3 && pmus > 3 && ti - tt > 0.3);
+      const patientTriggerAllowed = !(this.niv && nivMode === 'T');
+      // Autotriggerung: sehr empfindlicher Trigger plus Maskenleckage löst Hübe ohne Patientenanstrengung aus (Kalibrierung)
+      const autoTrig = this.niv && (s.trigger ?? 2) < 1 && !sup.on && r.phase === 'exp' && tt - (sup.tOff ?? 0) > 0.6 && this.rng() < 0.4 * this._nivLeak() * dt * 10;
+      if (autoTrig) { r.autoTrig = (r.autoTrig ?? 0) + 1; r.lastAutoT = this.t; sup.on = true; sup.t0 = tt; sup.peak = 0; sup.n = (sup.n ?? 0) + 1; sup.trigT = this.t; r.nivLastTrig = this.t; }
+      if (patientTriggerAllowed && canTrigger && r.flow > trigFlow) {
+        if (sup.done) {
+          r.asyncDouble = (r.asyncDouble ?? 0) + 1;
+          r.lastAsyncT = this.t;
+          if (this.difficulty.hints && !(r.asyncHintT > this.t - 300)) {
+            r.asyncHintT = this.t;
+            this._log('hint', 'Doppeltrigger: Die Druckunterstützung endet vor der Patientenanstrengung (vorzeitiges Cycling). Exspirationstrigger senken, Rampe verlängern – und hohen Atemantrieb als Warnzeichen werten.');
+          }
+        }
+        sup.on = true; sup.timed = false; sup.t0 = tt; sup.peak = 0; sup.n = (sup.n ?? 0) + 1; sup.trigT = this.t; r.nivLastTrig = this.t;
+      }
+      if (sup.on) {
+        const ts = tt - sup.t0;
+        // patientengetriggert: Flow-Cycling; zeitgesteuert (Backup): Ende nach Backup-Ti
+        const end = sup.timed ? ts >= (s.tiBackup ?? 1) : (ts > 0.25 && r.flow < cyc * sup.peak) || ts > 2.0;
+        if (end) { sup.on = false; sup.done = true; sup.tOff = tt; }
+        else paw = epap + psEff * Math.min(1, ts / (s.rise ?? 0.15));
+      }
+      if (sup.on) sup.peak = Math.max(sup.peak, r.flow);
+    }
+    this._gastricCheck(s, epap);
+    const drivingP = paw + pmus - this._pel(r.V);
+    // Exspiration mit Flusslimitierung; Pmus-Restaktivität bremst den Ausstrom (postinspiratorische Aktivität)
+    r.flow = drivingP >= 0 ? drivingP / this._rInsp() : Math.min(0, this._expFlow(paw + pmus));
+    r.V += r.flow * dt;
+    r.paw = paw;
+    r.pmus = pmus;
+    r.phase = tt < ti ? 'insp' : 'exp';
+    if (r.flow > 0) r.cur.vtIn += r.flow * dt;
+    else r.cur.vtOut += -r.flow * dt;
+    r.cur.palvMax = Math.max(r.cur.palvMax, this._pel(r.V));
+    r.cur.ppeak = Math.max(r.cur.ppeak, r.paw);
+    r.pmeanAcc += r.paw;
+    r.pmeanN++;
+  }
+
+  _nivTimedApnoea(dt, epap, s) {
+    const r = this.resp;
+    const interval = 60 / Math.max(s.backupRate, 4);
+    if (r.cycleT >= interval) this._startBreath(interval);
+    const tt = r.cycleT;
+    const ti = Math.min(s.tiBackup, interval * 0.6);
+    r.pmus = 0;
+    if (tt < ti) {
+      r.phase = 'insp';
+      r.paw = epap + s.pinsp * Math.min(1, tt / (s.rise ?? 0.15));
+      // druckkontrollierter Maskenhub: das Gerät kompensiert die Leckage, die Lunge erhält (Paw − Palv)/R;
+      // die Leckage wirkt auf die gemessene Exspiration (_waveSource) und pauschal in der VA-Bilanz (×0,95)
+      r.flow = Math.max(0, (r.paw - this._pel(r.V)) / this._rInsp());
+      if (tt < dt * 1.5) { r.cur.support.trigT = this.t; r.cur.support.timed = true; }
+    } else {
+      r.phase = 'exp';
+      r.paw = epap;
+      r.flow = this._expFlow(epap);
+    }
+    r.V += r.flow * dt;
+    if (r.flow > 0) r.cur.vtIn += r.flow * dt;
+    else r.cur.vtOut += -r.flow * dt;
+    r.cur.palvMax = Math.max(r.cur.palvMax, this._pel(r.V));
+    r.cur.ppeak = Math.max(r.cur.ppeak, r.paw);
+    r.pmeanAcc += r.paw;
+    r.pmeanN++;
+    this._gastricCheck(s, epap);
+  }
+
+  _gastricCheck(s, epap) {
+    // Mageninsufflation droht bei Maskendrücken oberhalb von ca. 20 cmH2O (didaktischer Hinweis)
+    if (this.niv && epap + s.pinsp > 20 && this.difficulty.hints && !(this.resp.gastricHintT > this.t - 600)) {
+      this.resp.gastricHintT = this.t;
+      this._log('hint', `Maskendruck ${epap + s.pinsp} cmH2O: Risiko der Mageninsufflation und Aspiration – Spitzendruck möglichst ≤ 20 cmH2O halten.`);
+    }
+  }
+
+  _passive(dt, paw) {
+    const r = this.resp;
+    r.phase = 'apnoe';
+    r.paw = paw;
+    r.pmus = 0;
+    r.flow = this._expFlow(paw);
+    r.V += r.flow * dt;
+  }
+
+  _startBreath(tCycle) {
+    const r = this.resp;
+    const peeTotal = this._pel(r.V);
+    const breath = {
+      ...r.cur,
+      dur: r.cycleT,
+      peeTotal,
+      // intrinsischer PEEP = endexspiratorischer Alveolardruck über dem angelegten PEEP/EPAP (auch spontan)
+      autoPeep: Math.max(0, peeTotal - (this.ventilated || this.supported ? this.settings.peep : 0)),
+      pmean: r.pmeanN ? r.pmeanAcc / r.pmeanN : 0,
+      mode: this.settings.mode,
+    };
+    r.last = breath;
+    r.pmean = breath.pmean;
+    r.pmeanAcc = 0;
+    r.pmeanN = 0;
+
+    // alveoläre Ventilation des abgelaufenen Atemzugs
+    const vt = Math.max(breath.vtOut, 0);
+    const vd = this._vdAnat() + this._vdApparatus() + this._vdAlvFrac() * vt;
+    const leak = this.settings.mode === 'BVM' ? 0.75 : this.niv ? 0.95 : 1;
+    const vaInst = (Math.max(0, vt - vd) * 60 * leak) / Math.max(breath.dur, 0.5);
+    r.vaBreath = vaInst;
+    this.gas.va += (vaInst - this.gas.va) * 0.35;
+    r.timeSinceBreath = 0;
+
+    // Rekrutierung (Hysterese: Eröffnung über Inspirationsdruck, Offenhalten über PEEP)
+    const sustain = this._sustainableFraction(peeTotal);
+    const opened = this._openingFraction(breath.palvMax);
+    const target = Math.min(Math.max(r.recruitFrac, opened), sustain);
+    const tau = target > r.recruitFrac ? 20 : 10;
+    r.recruitFrac += (target - r.recruitFrac) * Math.min(1, breath.dur / tau);
+
+    // PPV-Fenster abschließen
+    if (this.ventilated && Number.isFinite(this.circ.ppvMax)) {
+      const mean = (this.circ.ppvMax + this.circ.ppvMin) / 2;
+      this.circ.ppv = mean > 0 ? ((this.circ.ppvMax - this.circ.ppvMin) / mean) * 100 : 0;
+    } else {
+      this.circ.ppv = 0;
+    }
+    this.circ.ppvMax = -Infinity;
+    this.circ.ppvMin = Infinity;
+
+    // neuer Spontanatemzug: Pmus-Amplitude an das Soll-VT des letzten Atemzugs anpassen
+    if (!this.ventilated && !this.paralyzed && breath.vtIn > 0.02 && r.spont?.vt > 0) {
+      const ratio = clamp(r.spont.vt / breath.vtIn, 0.75, 1.35);
+      r.pmusAmp = clamp(r.pmusAmp * Math.pow(ratio, 0.8), 0.5, K.pmusMax);
+    }
+    if (!this.ventilated) this._planSpontaneousBreath();
+
+    r.cycleT = 0;
+    r.cur = this._newBreath();
+    r.cur.startT = this.t;
+    r.cur.vStart = r.V;
+  }
+
+  _spontaneousDrive() {
+    if (this.arrest.active) return 0;
+    const sedation = clamp(this.drugs.propofol.ce, 0, 1) + 0.3 * clamp(this.drugs.ketamine.ce, 0, 1) + 0.35 * Math.min(this.opioid, 1.5);
+    const co2Narcosis = 0.3 * (this.neuro?.components?.co2 ?? 0);
+    return clamp(1 - sedation - co2Narcosis, 0, 1);
+  }
+
+  _planSpontaneousBreath() {
+    const g = this.gas;
+    const m = this.met;
+    const setpoint = this.p.co2Setpoint ?? 40;
+    const ve0 = K.ve0 * (this.p.vco2 / 200);
+    let demand = ve0 + K.chemoCO2 * (1 - 0.5 * Math.min(this.opioid, 1)) * Math.max(0, g.paco2 - setpoint);
+    if (g.pao2 < 60) demand += 0.3 * (60 - g.pao2);
+    if (m.ph < 7.35) demand += 20 * (7.35 - m.ph);
+    demand *= this._spontaneousDrive();
+    const C = this._compliance();
+    const ps = this.supported && !(this.niv && this.settings.nivMode === 'CPAP') ? this.settings.pinsp : 0;
+    const rRelief = 1 / Math.sqrt(1 - (this.p.rReversible ?? 0) * this.bronchodilation); // Bronchodilatation senkt die Atemlast
+    const support = (1 + ps / 15) * rRelief; // Entlastung durch Druckunterstützung und Bronchodilatation (Kalibrierung)
+    const capacity = this.p.veMax * m.fatigue * support;
+    // Opioide dämpfen zusätzlich direkt die Atemfrequenz/Ventilation (Kalibrierung)
+    const ve = clamp(Math.min(demand, capacity) * (1 - 0.3 * Math.min(this.opioid, 1)), 0, 60);
+    const rrBase = this.p.rrBase ?? 12;
+    // Druckunterstützung verschiebt das Atemmuster zu größerem VT und niedrigerer Frequenz (Kalibrierung)
+    const rr = clamp((rrBase * Math.sqrt(Math.max(ve, 0.5) / 6) * Math.pow(0.06 / C, 0.3)) / Math.sqrt(1 + ps / 15), 6, 45);
+    const vt = ve / rr;
+    this.resp.spont = { rr, vt, ve, demand, capacity, support };
+  }
+
+  // ------------------------------------------------------------------ langsame Systeme
+  _stepSlow(dt) {
+    const dtMin = dt / 60;
+    this._updateDrugs(dtMin);
+    this._updateFluidsAndVolume(dtMin);
+    this._updateMetabolicDemand(dtMin);
+    this._updateGasExchange(dtMin);
+    this._updateCirculation(dt);
+    this._updateMetabolism(dtMin);
+    this._updateVigilance(dt);
+    this._checkIntubation();
+    if (!this.warmingUp) {
+      this._progression(dtMin);
+      this._updateMonitoring(dt);
+      this._checkEvents(dt);
+      this._checkArrest(dt);
+      this._updateMetrics(dt);
+      this._processLabs();
+      this._updateCompletion(dt);
+      if (this.stepCount % (SLOW_EVERY * 100) === 0) this._hints();
+    }
+    {
+      const pr = this.prone;
+      const target = pr.on && this.t >= pr.turningUntil ? (pr.responder ? 1 : 0.3) : 0;
+      pr.effect += (target - pr.effect) * (1 - Math.exp(-dt / (target > pr.effect ? 1200 : 300)));
+    }
+    if (this.als.stun < 1) this.als.stun = Math.min(1, this.als.stun + (dt / 900) * 0.45);
+    // Apnoe: alveoläre Ventilation fällt ab
+    if (this.resp.timeSinceBreath > 8) this.gas.va *= Math.exp(-dt / 3);
+  }
+
+  _updateDrugs(dtMin) {
+    const d = this.drugs;
+    const pk = (x, tauP, tauE) => {
+      x.cp *= Math.exp(-dtMin / tauP);
+      x.ce += (x.cp - x.ce) * (1 - Math.exp(-dtMin / tauE));
+    };
+    pk(d.propofol, 4, 1);
+    pk(d.ketamine, 8, 1);
+    pk(d.rocuronium, 30, 0.6);
+    pk(d.morphine, 150, 6);
+    d.naloxone.cp *= Math.exp(-dtMin / 45);
+    pk(d.broncho, 180, 5);
+    d.broncho.beta *= Math.exp(-dtMin / 120);
+    pk(d.antipyretic, 240, 15);
+    d.metamizole.cp *= Math.exp(-dtMin / 30);
+    // laufende Analgosedierung über Perfusor (Zielwert über Aktion 'sedation' steuerbar; Standard nach Intubation 0,5)
+    if (this.airway === 'tube' && d.propofol.cp < this.sedationLevel) d.propofol.cp = this.sedationLevel;
+    for (const id of ['norepinephrine', 'epinephrine']) {
+      const x = d[id];
+      // Bolus (Push-dose) als infusionsäquivalente Konzentration, Abbau τ 2,5 min (Kalibrierung)
+      x.bolus *= Math.exp(-dtMin / 2.5);
+      x.ce += (x.rate + x.bolus - x.ce) * (1 - Math.exp(-dtMin / 1));
+    }
+  }
+
+  _updateFluidsAndVolume(dtMin) {
+    const c = this.circ;
+    const d = this.drugs;
+    for (const f of d.fluids) {
+      if (f.remaining <= 0) continue;
+      const v = Math.min(f.remaining, f.rate * dtMin);
+      f.remaining -= v;
+      if (f.type === 'prbc') {
+        this.p.hb = (this.p.hb * c.bloodVolume + 20 * v * 0.9) / (c.bloodVolume + v * 0.9);
+        c.bloodVolume += v * 0.9;
+        c.vsBase += v * 0.9;
+      } else {
+        const retain = this.p.capillaryLeak > 0 ? 0.3 : 0.5;
+        this.p.hb = (this.p.hb * c.bloodVolume) / (c.bloodVolume + v * retain);
+        c.bloodVolume += v * retain;
+        c.vsBase += v * retain;
+        d.crystalloidTotal += v;
+        if (this.p.fluidLungSensitivity) this.p.shuntFixed += this.p.fluidLungSensitivity * v;
+      }
+    }
+    d.fluids = d.fluids.filter((f) => f.remaining > 0);
+
+    let bleed = this.p.bleeding;
+    if (this.bleedingControlAt >= 0 && this.t >= this.bleedingControlAt) bleed = this.p.bleeding * this.residualBleeding;
+    const leak = this.p.capillaryLeak / 60;
+    // In der Vorlaufphase (Zeit seit dem Ereignis) zählt der Blutverlust nur fürs Gesamtvolumen; der Ausgangszustand
+    // des Kreislaufs wird über das gestresste Volumen der Stufe festgelegt (sonst hinge er von der Vorlaufdauer ab).
+    if (!this.warmingUp) c.vsBase -= (bleed + leak) * dtMin;
+    c.bloodVolume -= (bleed + leak) * dtMin;
+  }
+
+  /** Sauerstoffbedarf und CO2-Produktion: Grundumsatz × (Fieber, Stress, β-Mimetika) + Atemarbeit. */
+  _updateMetabolicDemand(dtMin) {
+    const m = this.met;
+    const d = this.drugs;
+    const anti = clamp(d.antipyretic.ce, 0, 1);
+    const fever = Math.max(0, this.p.temperature - 37);
+    const target = 37 + fever * (1 - 0.8 * anti) + Math.min(0, this.p.temperature - 37);
+    m.temp += (target - m.temp) * (1 - Math.exp(-dtMin / 25));
+
+    const feverFactor = 0.1 * (m.temp - 37);
+    const relief = clamp(0.7 * this.opioid + 0.5 * clamp(this.hypnosis, 0, 1), 0, 0.9);
+    const stressFactor = (this.p.stressMet ?? 0) * (1 - relief);
+    const betaFactor = 0.06 * clamp(d.broncho.beta, 0, 1.5) + 0.1 * emax(d.epinephrine.ce, 0.08);
+
+    let wob = 0;
+    const sp = this.resp.spont;
+    if (!this.ventilated && !this.paralyzed && this.resp.phase !== 'apnoe' && sp.ve > 0) {
+      const load = Math.sqrt((this._rInsp() + this._rExp()) / 6) * Math.sqrt(0.08 / this._compliance());
+      wob = (0.25 * Math.pow(sp.ve, 1.5) * load) / (sp.support ?? 1);
+    }
+    const basal = this.p.vo2;
+    const factor = 1 + feverFactor + stressFactor + betaFactor;
+    m.vo2Demand = basal * factor + wob;
+    m.vco2 = this.p.vco2 * factor + 0.8 * wob;
+    m.breakdown = {
+      basal,
+      fever: basal * feverFactor,
+      stress: basal * stressFactor,
+      betaMimetic: basal * betaFactor,
+      workOfBreathing: wob,
+    };
+  }
+
+  get capnography() {
+    return this.airway === 'tube' || this.settings.mode === 'NIV' || this.settings.mode === 'BVM';
+  }
+
+  _updateGasExchange(dtMin) {
+    const g = this.gas;
+    const eelv = this.p.frc + Math.max(this.resp.V, 0) * (this.ventilated ? 1 : 0.2);
+    const PIO2 = pio2(this.fio2);
+    const vco2 = this.met.vco2;
+    // Im Kreislaufstillstand begrenzt die Lungendurchblutung den CO2-Abtransport (Kalibrierung)
+    const flowLimit = this.arrest.active ? clamp(this.circ.co / 4, 0, 1) : 1;
+    g.paco2 += ((vco2 - (g.va * flowLimit * g.paco2) / 0.863) / K.kCO2) * dtMin;
+    // Schnelle Komponente: Bei abrupt fehlender Ventilation gleicht sich der alveoläre/arterielle PCO2 innerhalb ca. 1 min
+    // dem gemischt-venösen Wert an (ca. +6–8 mmHg), danach bestimmt der Ganzkörperspeicher den Anstieg (Kalibrierung).
+    {
+      const vaNeed = (0.863 * vco2) / 1000 / Math.max(g.paco2, 10) * 1000;
+      const deficit = clamp(1 - g.va / Math.max(vaNeed, 0.5), 0, 1);
+      const prev = g.co2Fast ?? 0;
+      g.co2Fast = prev + (7 * deficit - prev) * (1 - Math.exp(-dtMin / 0.5));
+      g.paco2 += g.co2Fast - prev;
+    }
+    g.paco2 = clamp(g.paco2, 10, 200);
+    g.pao2Alv += ((g.va * (PIO2 - g.pao2Alv) - 0.863 * g.vo2) / eelv) * dtMin;
+    // Obergrenze ist der maximal mögliche inspiratorische PO2 – nicht der aktuelle: in der Apnoe bleibt der
+    // alveoläre O2-Speicher erhalten, auch wenn die O2-Zufuhr wegfällt (kein Ventilationsaustausch).
+    g.pao2Alv = clamp(g.pao2Alv, 15, Math.max(PIO2, pio2(1)));
+
+    const ptxShunt = this.ptx.active ? 0.12 * this._ptxProg() : 0;
+    // Bauchlage: homogenere Ventilations-/Perfusionsverteilung, weniger Shunt (Wirkung baut sich über ca. 20 min auf, Kalibrierung)
+    const pe = this.prone.effect;
+    const shunt = clamp(this.p.shuntFixed * (1 - 0.35 * pe) + this.p.shuntRecruitable * (1 - this.resp.recruitFrac) * (1 - 0.45 * pe) + ptxShunt, 0, 0.8);
+    const ox = solveOxygenation({
+      pao2Alv: g.pao2Alv,
+      shunt,
+      lowVQ: this.p.lowVQ,
+      lowVQFactor: this.p.lowVQFactor,
+      hb: this.p.hb,
+      co: this.circ.co,
+      vo2: g.vo2,
+    });
+    Object.assign(g, ox, { shunt });
+
+    // Sauerstoffangebot und -verbrauch (lieferabhängig unterhalb DO2crit)
+    const do2 = this.circ.co * ox.cao2 * 10;
+    const do2Crit = K.do2CritPerM2 * this.bsa;
+    const vo2Demand = this.met.vo2Demand;
+    g.do2 = do2;
+    g.do2Crit = do2Crit;
+    g.vo2 = do2 < do2Crit ? vo2Demand * clamp(do2 / do2Crit, 0.2, 1) : vo2Demand;
+  }
+
+  _updateCirculation(dt) {
+    const c = this.circ;
+    const d = this.drugs;
+    const res = this.difficulty.reserve;
+    const tauLag = (tau) => 1 - Math.exp(-dt / tau);
+
+    c.mapLag += (c.map - c.mapLag) * tauLag(5);
+    // Reflexantrieb: arterieller Barorezeptor (MAP) plus Füllungssignal (kardiopulmonale Rezeptoren, über den mittleren
+    // Füllungsdruck): schon vor dem MAP-Abfall Tachykardie und Vasokonstriktion. LBNP-Daten (Murphy et al. 2024):
+    // HF steigt bei stabilem MAP, MAP fällt erst kurz vor der Dekompensation. Referenz 8 mmHg, Sättigung 0,2 – Kalibrierung.
+    c.msfpLag = (c.msfpLag ?? c.msfp ?? 8) + ((c.msfp ?? 8) - (c.msfpLag ?? c.msfp ?? 8)) * tauLag(5);
+    const eFill = clamp((8 - c.msfpLag) / 8, 0, 1);
+    // Füllungssignal wirkt nur, solange der MAP nicht über dem Sollwert liegt (keine reflektorische Hypertonie)
+    const fillGate = clamp((K.mapSet + 5 - c.mapLag) / 10, 0, 1);
+    const e = clamp((K.mapSet - c.mapLag) / K.mapSet + K.gainFill * Math.tanh(eFill / 0.2) * fillGate, -0.3, 0.8);
+
+    const ne = emax(d.norepinephrine.ce, 0.2);
+    const epi = d.epinephrine.ce;
+    const prop = clamp(d.propofol.ce, 0, 1.5);
+    const ket = clamp(d.ketamine.ce, 0, 1.5);
+
+    // intrathorakaler Druck
+    const C = this._compliance();
+    let pitInst;
+    if (this.ventilated && !this.arrest.active) {
+      const tr = clamp(0.5 * Math.sqrt(C / 0.06), 0.25, 0.6);
+      pitInst = -2 + tr * this.resp.paw * CMH2O_TO_MMHG;
+    } else if (this.supported) {
+      const tr = clamp(0.5 * Math.sqrt(C / 0.06), 0.25, 0.6);
+      pitInst = -3 + tr * this.settings.peep * CMH2O_TO_MMHG;
+    } else if (this.resp.phase === 'apnoe') {
+      pitInst = -1;
+    } else {
+      pitInst = -3;
+    }
+    if (this.ptx.active) pitInst += this.ptx.pitMax * this._ptxProg();
+    c.pitLag += (pitInst - c.pitLag) * tauLag(0.8);
+
+    // Säure-Base- und Hypoxie-Effekte auf das Herz
+    const sao2 = this.gas.sao2;
+    let myo = 1;
+    if (this.met.ph < 7.2) myo *= clamp(1 - (7.2 - this.met.ph) * 2, 0.4, 1);
+    if (sao2 < 0.6) myo *= clamp((sao2 - 0.3) / 0.3, 0.1, 1);
+    const pressorResponse = this.met.ph < 7.2 ? clamp(1 - (7.2 - this.met.ph) * 2, 0.4, 1) : 1;
+
+    const stressRelief = clamp(0.7 * this.opioid + 0.5 * clamp(this.hypnosis, 0, 1), 0, 0.9);
+    let hr = (K.hrBase + this.p.hrExtra - (this.p.hrStress ?? 0) * stressRelief + 10 * Math.max(0, this.met.temp - 37)) * (1 + K.gainHR * e * res);
+    hr += 8 * clamp(this.drugs.broncho.beta, 0, 1.5);
+    if (sao2 < 0.85) hr += (0.85 - sao2) * 150;
+    hr += 15 * ket + 35 * emax(epi, 0.08) * pressorResponse;
+    if (sao2 < 0.6) hr *= clamp((sao2 - 0.3) / 0.3, 0.3, 1);
+    c.hr += (clamp(hr, 25, 175) - c.hr) * tauLag(4);
+
+    const svr =
+      K.svrBase *
+      this.p.svrFactor *
+      (1 + K.gainSVR * e * res) *
+      (1 + 1.5 * ne * pressorResponse) *
+      (1 + 0.5 * emax(epi, 0.15) * pressorResponse) *
+      (1 - 0.25 * prop) *
+      (1 - 0.08 * Math.min(this.opioid, 1)) *
+      (1 - 0.12 * clamp(this.drugs.metamizole.cp, 0, 1)) *
+      (1 + 0.1 * ket);
+    c.svr += (Math.max(svr, 3) - c.svr) * tauLag(6);
+
+    const contractility =
+      this.als.stun *
+      this.p.contractility *
+      myo *
+      (1 + 0.15 * ne) *
+      (1 + 0.6 * emax(epi, 0.08) * pressorResponse) *
+      (1 - 0.15 * prop) *
+      (1 - 0.05 * ket);
+
+    const venousShift = clamp(K.gainVenous * e * res, -0.2, 0.8);
+    const vs = c.vsBase + venousShift + 0.2 * ne - 0.25 * Math.min(prop, 1) - 0.1 * Math.min(this.opioid, 1);
+    const msfp = Math.max(vs / K.cSys, 0.5);
+
+    if (this.arrest.active) {
+      // Thoraxkompressionen: ca. 25 % des normalen HZV bei guter, ca. 12 % bei schlechter Qualität (Kalibrierung);
+      // geringer bei Hypovolämie (wenig Füllung) und bei Spannungspneumothorax (obstruktiv).
+      const als = this.als;
+      const compressing = als.cpr && this.t >= als.pauseUntil;
+      const fill = clamp(msfp / 7, 0.25, 1.1);
+      const obstr = this.ptx.active ? 0.4 : 1;
+      const coCpr = compressing ? (als.quality === 'good' ? 1.3 : 0.6) * fill * obstr : 0;
+      c.co += (coCpr - c.co) * tauLag(compressing ? 0.5 : 2);
+      // Adrenalin erhöht den Gefäßwiderstand und damit den Perfusionsdruck unter CPR (α-Effekt)
+      const svrCpr = 12 * (1 + 1.5 * emax(epi, 0.5) + 0.8 * ne);
+      const mapTarget = compressing ? c.co * svrCpr + msfp * 0.3 : msfp * 0.9;
+      c.map += (mapTarget - c.map) * tauLag(compressing ? 0.8 : 3);
+      c.hr = 0;
+      c.sys = compressing ? c.map + 30 : c.map;
+      c.dia = compressing ? Math.max(c.map - 10, msfp * 0.7) : c.map;
+      c.msfp = msfp;
+      return;
+    }
+
+    const sol = solveCirculation({ msfp, rvr: K.rvr, hr: c.hr, svMax: K.svMax, contractility, pit: c.pitLag, pHalf: K.pHalf });
+    c.co += (sol.co - c.co) * tauLag(1.5);
+    c.rap = sol.rap;
+    c.msfp = msfp;
+    c.map = c.co * c.svr + c.rap;
+    const svMl = c.hr > 0 ? (c.co / c.hr) * 1000 : 0;
+    const pp = svMl / K.cArt;
+    c.dia = c.map - pp / 3;
+    c.sys = c.dia + pp;
+    c.sv = svMl;
+    c.ppvMax = Math.max(c.ppvMax, pp);
+    c.ppvMin = Math.min(c.ppvMin, pp);
+  }
+
+  _updateMetabolism(dtMin) {
+    const m = this.met;
+    const g = this.gas;
+    const hypoperfusion = g.do2 < g.do2Crit ? (g.do2Crit - g.do2) / g.do2Crit : 0;
+    const epiLactate = 0.01 * emax(this.drugs.epinephrine.ce, 0.08) + 0.004 * clamp(this.drugs.broncho.beta, 0, 1.5);
+    const production = this.p.lactateProduction + 0.5 * hypoperfusion + epiLactate;
+    const clearance = K.lactateClearancePerMin * clamp(this.circ.co / 5, 0.2, 1.2) * (m.lactate - 1);
+    m.lactate = clamp(m.lactate + (production - clearance) * dtMin, 0.5, 25);
+    m.hco3 = this.p.hco3Base - (m.lactate - this.p.lactate0) + 0.1 * (g.paco2 - (this.p.paco2Initial ?? 40));
+    m.ph = phFrom(m.hco3, g.paco2);
+    m.be = baseExcess(m.hco3, m.ph);
+
+    // Atemmuskelermüdung bei Spontanatmung
+    if (!this.warmingUp) {
+      if (!this.ventilated && this.resp.spont.capacity > 0) {
+        const load = this.resp.spont.demand / Math.max(this.p.veMax * (this.resp.spont.support ?? 1), 1);
+        // Tension-Time-Index des Zwerchfells: TTdi = Pmus/Pimax · Ti/Ttot; kritisch ab ca. 0,15 (Bellemare & Grassino 1982)
+        const pimax = (this.p.pimax ?? 90) * (0.5 + 0.5 * m.fatigue);
+        const tti = (this.resp.pmusAmp / pimax) * 0.4;
+        m.tti = tti;
+        const prog = (0.5 + this.difficulty.progression / 2) / this.difficulty.reserve;
+        if (load > 0.6) m.fatigue -= 0.02 * Math.min(load - 0.6, 1) * prog * dtMin;
+        if (tti > 0.15) m.fatigue -= 0.03 * Math.min((tti - 0.15) / 0.15, 1) * prog * dtMin;
+        if (load <= 0.6 && tti < 0.12 && this.supported) m.fatigue += 0.02 * dtMin;
+      } else if (this.ventilated) {
+        m.fatigue += 0.05 * dtMin;
+      }
+      m.fatigue = clamp(m.fatigue, 0.15, 1);
+    }
+  }
+
+  /**
+   * Vigilanz als Zusammenwirken mehrerer Störgrößen (je 0..1), kombiniert als
+   * 1 − Π(1 − i). Daraus werden ein geschätzter GCS-Wert und eine Vigilanzstufe abgeleitet.
+   * Schwellen und Gewichte sind Kalibrierung (siehe docs/MODELL.md).
+   */
+  _updateVigilance(dt) {
+    const g = this.gas;
+    const d = this.drugs;
+    const setpoint = this.p.co2Setpoint ?? 40;
+    const comp = {
+      co2: clamp((g.paco2 - setpoint - 15) / 45, 0, 1) * 0.8 + clamp((7.25 - this.met.ph) / 0.25, 0, 1) * 0.2,
+      hypoxia: clamp((0.85 - g.sao2) / 0.35, 0, 1),
+      perfusion: clamp((60 - this.circ.map) / 30, 0, 1),
+      sedation: clamp(1.5 * clamp(d.propofol.ce, 0, 1.2) + 1.2 * clamp(d.ketamine.ce, 0, 1) + 0.35 * Math.min(this.opioid, 1.2), 0, 1),
+      encephalopathy: clamp(this.p.encephalopathy ?? 0, 0, 1),
+    };
+    // Physiologische Störgrößen wirken verzögert (Hirn-Gewebe), Medikamente über ihr Effektkompartiment direkt
+    const { sedation, ...phys } = comp;
+    const physTarget = this.arrest.active ? 1 : 1 - Object.values(phys).reduce((acc, x) => acc * (1 - x), 1);
+    // Kreislaufstillstand: Bewusstlosigkeit innerhalb von ca. 10 s
+    const tau = this.arrest.active ? 3 : physTarget > (this.neuro.phys ?? 0) ? 20 : 40;
+    this.neuro.phys = (this.neuro.phys ?? 0) + (physTarget - (this.neuro.phys ?? 0)) * (1 - Math.exp(-dt / tau));
+    this.neuro.impair = 1 - (1 - this.neuro.phys) * (1 - sedation);
+    this.neuro.components = comp;
+  }
+
+  _vigilance() {
+    const impair = this.neuro.impair;
+    const gcs = clamp(Math.round(15 - 12 * impair), 3, 15);
+    let label;
+    if (gcs >= 15) label = 'wach, orientiert';
+    else if (gcs >= 13) label = 'wach, verlangsamt/desorientiert';
+    else if (gcs >= 9) label = 'somnolent';
+    else if (gcs >= 6) label = 'soporös';
+    else label = 'komatös';
+    let note = null;
+    if (this.paralyzed) note = 'relaxiert – klinisch nicht beurteilbar';
+    else if (this.airway === 'tube') note = 'intubiert – verbale Antwort nicht beurteilbar';
+    else if (this.drugs.propofol.ce + this.drugs.ketamine.ce > 0.3) note = 'medikamentös sediert';
+    const dominant = Object.entries(this.neuro.components).sort((a, b) => b[1] - a[1])[0];
+    return { gcs, label, note, impairment: +impair.toFixed(2), dominantCause: dominant && dominant[1] > 0.05 ? dominant[0] : null };
+  }
+
+  /** NIV-Versagenszeichen (vereinfacht): hohe AF, großes VTe bei schwerer Oxygenierungsstörung (Carteaux 2016), Erschöpfung, Vigilanz, SpO2. */
+  _nivFailureSigns() {
+    const f = [];
+    const last = this.resp.last;
+    if (!last) return ['keine Messung'];
+    const rr = 60 / Math.max(last.dur, 0.5);
+    const vtkg = (last.vtOut * 1000) / this.pbw;
+    const pf = this.gas.pao2 / this.fio2;
+    if (rr > 30) f.push(`AF ${Math.round(rr)}/min`);
+    if (vtkg > 9.5 && pf <= 200) f.push(`VTe ${vtkg.toFixed(1)} ml/kg PBW bei P/F ${Math.round(pf)}`);
+    const tr = this._trend('fatigue', 180);
+    if (tr === null || tr < -0.01) f.push('zunehmende Erschöpfung');
+    if (this._vigilance().gcs < 13) f.push('Vigilanzminderung');
+    if (this.gas.sao2 < 0.88) f.push('SpO2 < 88 %');
+    return f;
+  }
+
+  // ------------------------------------------------------------------ Klinische Untersuchung
+  /**
+   * Untersuchungsbefunde, abgeleitet aus dem Modellzustand. Schwellen sind didaktische Kalibrierungen,
+   * keine validierten Grenzwerte. Befunde sind bewusst qualitativ formuliert.
+   */
+  examine(region) {
+    const g = this.gas, c = this.circ, r = this.resp, m = this.met;
+    const f = [];
+    if (region === 'B') {
+      const ctrl = this.ventilated && ['VC', 'PC'].includes(this.settings.mode);
+      if (this.arrest.active) f.push('Keine suffiziente Spontanatmung');
+      else if (ctrl) f.push(this.paralyzed ? 'Kontrolliert beatmet, keine Eigenatmung (relaxiert)' : 'Kontrolliert beatmet');
+      else if (this.paralyzed || this._spontaneousDrive() <= 0.05) f.push('Apnoe – keine Atemexkursionen');
+      else {
+        const rr = Math.round(r.spont.rr);
+        const work = r.pmusAmp;
+        let wob = 'ruhige Atmung ohne erkennbare Atemhilfsmuskulatur';
+        if (work > 22) wob = 'schwere Atemarbeit: Einziehungen, Einsatz der Atemhilfsmuskulatur, Sprechen nur in Wortfetzen';
+        else if (work > 12) wob = 'deutlich erhöhte Atemarbeit mit Einsatz der Atemhilfsmuskulatur';
+        else if (work > 8) wob = 'leicht erhöhte Atemarbeit';
+        f.push(`Atemfrequenz ca. ${rr}/min, ${wob}`);
+        if (m.fatigue < 0.45 && work > 12) f.push('Thorakoabdominelle Asynchronie (paradoxe Bauchatmung) – Erschöpfungszeichen');
+        if (this.niv) f.push('NIV-Maske sitzt, geringe Leckage');
+      }
+      if (g.sao2 < 0.85) f.push('Zentrale Zyanose (Lippen, Zunge)');
+      // Auskultation
+      const aus = [];
+      const side = this.p.ptxSide ?? 'rechts';
+      if (this.ptx.active) aus.push(`${side} deutlich abgeschwächtes bis aufgehobenes Atemgeräusch, hypersonorer Klopfschall ${side}; asymmetrische Thoraxexkursion`);
+      const rRev = (this.p.rReversible ?? 0) * (1 - this.bronchodilation) * this.p.rExp;
+      const lowFlow = !this.ventilated && r.spont && r.spont.ve < 4;
+      if (this.p.rExp >= 15) {
+        if (lowFlow && rRev > 8) aus.push('kaum Atemgeräusch beidseits („silent chest“) – Warnzeichen');
+        else if (rRev > 5) aus.push('exspiratorisches Giemen und Brummen beidseits, deutlich verlängertes Exspirium');
+        else aus.push('leises Atemgeräusch mit verlängertem Exspirium, nur noch vereinzelt Giemen');
+      }
+      if (this.p.crackles) aus.push('beidseits feinblasige Rasselgeräusche, basal betont');
+      if (r.rAdd > 0) aus.push('grobblasige Rasselgeräusche über der Trachea, Sekret im Tubus sichtbar');
+      if (!aus.length) aus.push('vesikuläres Atemgeräusch beidseits, keine Nebengeräusche');
+      f.push(`Auskultation: ${aus.join('; ')}`);
+      if (this.airway === 'tube') f.push('Tubuslage: seitengleiche Belüftung' + (this.ptx.active ? ' nicht gegeben (s. o.)' : ', Kapnographie mit regelrechter Kurve'));
+    } else if (region === 'C') {
+      if (this.arrest.active) {
+        f.push('Kein zentraler Puls tastbar');
+      } else {
+        const ci = c.co / (this.bsa || 1.9);
+        const pulse = c.map < 55 || c.sys - c.dia < 25 ? 'fadenförmig, peripher kaum tastbar' : c.map < 65 ? 'schwach tastbar' : 'gut tastbar';
+        f.push(`Puls ${Math.round(c.hr)}/min, ${pulse}${c.hr > 100 ? ', tachykard' : ''}`);
+        const vasodil = c.svr < 0.7 * K.svrBase && ci > 2.5;
+        let skin;
+        if (vasodil) skin = 'Haut warm und gerötet, Extremitäten warm (vasodilatiert)';
+        else if (ci < 2.2 || m.lactate > 4) skin = 'Haut kühl, blass, an den Knien marmoriert';
+        else skin = 'Haut rosig und warm';
+        f.push(skin);
+        const crt = ci < 2.0 || m.lactate > 4 || c.map < 55 ? 'deutlich verlängert (> 3 s)' : ci < 2.5 || m.lactate > 2.5 ? 'grenzwertig (ca. 3 s)' : 'unter 2 s';
+        f.push(`Rekapillarisierungszeit ${crt}`);
+        if (c.rap > 12) f.push('Halsvenen gestaut');
+        else if (c.rap < 3) f.push('Halsvenen nicht gefüllt (im Liegen)');
+        else f.push('Halsvenen unauffällig gefüllt');
+      }
+      if (this.p.bleeding > 0) {
+        const ctrl = this.bleedingControlAt >= 0 && this.t >= this.bleedingControlAt;
+        f.push(ctrl ? 'Blutungsquelle versorgt, kein relevanter Blutverlust mehr sichtbar' : 'Anhaltender Blutverlust (Verband durchgeblutet), Beckenregion instabil-verdächtig');
+      }
+    } else if (region === 'D') {
+      const v = this._vigilance();
+      if (v.note) f.push(`Vigilanz: ${v.note}`);
+      else f.push(`Vigilanz: ${v.label}, GCS ca. ${v.gcs}`);
+      if (!this.paralyzed && g.paco2 > 70 && v.gcs >= 9) f.push('Feinschlägiger Tremor/Asterixis (Flapping Tremor)');
+      if (!this.paralyzed && this.opioid > 0.6) f.push('Miotische Pupillen');
+      if (this.paralyzed) f.push('Pupillen nicht verwertbar beurteilbar unter Narkose');
+      if (!this.paralyzed && v.gcs >= 13 && (g.sao2 < 0.88 || c.map < 60)) f.push('Unruhig, ängstlich, zieht an Kabeln');
+    } else if (region === 'E') {
+      f.push(`Körpertemperatur ${m.temp.toFixed(1)} °C`);
+      if (g.paco2 > 60 && !this.paralyzed) f.push('Schweißig, gerötete Gesichtshaut');
+      if (m.temp >= 38.5) f.push('Fieberhaft, Schüttelfrost anamnestisch');
+      if (this.p.bleeding > 0) f.push('Prellmarken und Schürfwunden an Thorax und Becken');
+    } else return null;
+    return f;
+  }
+
+  // ------------------------------------------------------------------ Fallabschluss und Bewertung
+  _trend(key, seconds) {
+    const old = [...this.history].reverse().find((h) => h.t <= this.t - seconds);
+    if (!old) return null;
+    const now = key === 'lactate' ? this.met.lactate : key === 'fatigue' ? this.met.fatigue : this.gas.paco2;
+    return now - old[key];
+  }
+
+  /** Messgröße für ein Zielkriterium; null = nicht anwendbar (gilt als erfüllt). */
+  _metric(id) {
+    const last = this.resp.last;
+    const ctrl = ['VC', 'PC'].includes(this.settings.mode);
+    switch (id) {
+      case 'airwaySecured': return this.airway === 'tube';
+      case 'spo2': return this.gas.sao2 * 100;
+      case 'spo2Rounded': return Math.round(this.gas.sao2 * 100);
+      case 'spo2CopdTarget': {
+        // BTS-Zielbereich 88–92 %: höhere Werte nur dann ein Problem, wenn zusätzlich O2 gegeben wird
+        const sp = Math.round(this.gas.sao2 * 100);
+        return sp >= 88 && (sp <= 92 || this.fio2 <= 0.22);
+      }
+      case 'map': return this.circ.map;
+      case 'sbp': return this.arrest.active ? 0 : this.circ.sys;
+      case 'vtPerKg': return ctrl && last ? (last.vtOut * 1000) / this.pbw : null;
+      case 'pplat': return ctrl && last ? last.palvMax : null;
+      case 'drivingPressure': return ctrl && last ? last.palvMax - last.peeTotal : null;
+      case 'autoPeep': return (ctrl || this.supported) && last ? last.autoPeep : 0;
+      case 'ph': return this.met.ph;
+      case 'hb': return this.p.hb;
+      case 'lactateImproving': {
+        // Laktat-Clearance: ≥ 10 % unter dem bisherigen Maximum oder < 2 mmol/l
+        const peak = Math.max(...this.history.map((h) => h.lactate), this.met.lactate);
+        // Modellgrenze: septische Grund-Laktatproduktion ist konstant (keine Antibiose/Fokussanierung modelliert),
+        // daher zählt auch ein Plateau (5-min-Trend ≤ +0,05 mmol/l) als „nicht mehr steigend".
+        const tr = this._trend('lactate', 300);
+        return this.met.lactate < 2 || this.met.lactate <= 0.9 * peak || (tr !== null && tr <= 0.05);
+      }
+      case 'paco2Improving': {
+        const tr = this._trend('paco2', 180);
+        return this.gas.paco2 <= (this.p.co2Setpoint ?? 40) + 5 || (tr !== null && tr < -0.5);
+      }
+      case 'breathingSustainable': {
+        // Atemmuskulatur nicht zunehmend erschöpft (Trend über 3 min) oder kontrolliert beatmet
+        if (['VC', 'PC'].includes(this.settings.mode) && this.airway === 'tube') return true;
+        const tr = this._trend('fatigue', 180);
+        return tr !== null && tr >= -0.01;
+      }
+      case 'airwayOrNivStable': {
+        if (this.airway === 'tube') return true;
+        return this.niv && this._nivFailureSigns().length === 0;
+      }
+      case 'gcsOrIntubated': return this.airway === 'tube' || this._vigilance().gcs >= 13;
+      case 'bleedingControlled': return this.p.bleeding <= 0 || (this.bleedingControlAt >= 0 && this.t >= this.bleedingControlAt);
+      case 'noActivePtx': return !this.ptx.active;
+      case 'noArrest': return !this.arrest.active;
+      case 'paco2': return this.gas.paco2;
+      default: return null;
+    }
+  }
+
+  _evaluateCriteria() {
+    const crit = this.scenario.completion?.criteria ?? [];
+    return crit.map((c) => {
+      const value = this._metric(c.metric);
+      let met;
+      if (value === null) met = true;
+      else if (c.equals !== undefined) met = value === c.equals;
+      else met = (c.min === undefined || value >= c.min) && (c.max === undefined || value <= c.max);
+      return { id: c.id, label: c.label, met, na: value === null, value: typeof value === 'number' ? +value.toFixed(c.metric === 'ph' ? 2 : 1) : value };
+    });
+  }
+
+  /** Alle für diese Stufe geplanten Ereignisse sind eingetreten und behandelt. */
+  _eventsSettled() {
+    for (const ev of this.scenario.events ?? []) {
+      if (ev.minLevel > this.difficulty.id || ev.silent) continue;
+      const fired = this.firedEvents.has(ev.id);
+      const tr = ev.trigger;
+      if (!fired) {
+        if (tr.type === 'time') {
+          const sec = typeof tr.seconds === 'object' ? tr.seconds[this.difficulty.id] : tr.seconds;
+          if (sec !== undefined) return false;
+        }
+        if (tr.type === 'afterIntubation' && this.airway === 'tube') return false;
+        continue;
+      }
+      if (ev.resolvedBy === 'decompress' && this.ptx.active) return false;
+      if (ev.resolvedBy === 'suction' && this.resp.rAdd > 0) return false;
+      if (ev.resolvedBy === 'rosc' && this.arrest.active) return false;
+    }
+    return true;
+  }
+
+  _recordError(id, detail, opts = {}) {
+    const list = [...(this.scenario.completion?.criticalErrors ?? []), ...ALS_ERRORS];
+    if (!list.includes(id) || this.errors.some((e) => e.id === id) || this.outcome.status !== 'running') return;
+    const label = CRITICAL_ERRORS[id]?.label ?? id;
+    this.errors.push({ id, label, why: CRITICAL_ERRORS[id]?.why ?? '', t: this.t, detail });
+    this._log('critical', `Schwerer Fehler: ${label}${detail ? ` (${detail})` : ''}`, { hidden: opts.alwaysHidden || !this.difficulty.showGoalsLive });
+  }
+
+  _errorTimer(id, condition, thresholdSec, detail, cumulative = false) {
+    const tol = this.difficulty.errorTolerance ?? 1;
+    const tm = (this.errorTimers[id] = this.errorTimers[id] ?? 0);
+    this.errorTimers[id] = condition ? tm + this._slowDt : cumulative ? tm : 0;
+    if (this.errorTimers[id] >= thresholdSec * tol) this._recordError(id, typeof detail === 'function' ? detail() : detail);
+  }
+
+  _updateCompletion(dt) {
+    const comp = this.scenario.completion;
+    if (!comp) return;
+    this._slowDt = dt;
+    if (!this.history.length || this.t - this.history[this.history.length - 1].t >= 10) {
+      this.history.push({ t: this.t, lactate: this.met.lactate, paco2: this.gas.paco2, fatigue: this.met.fatigue, spo2: this.gas.sao2 * 100, map: this.circ.map, hr: this.circ.hr, fio2: this.fio2 });
+      if (this.history.length > 400) this.history.shift();
+    }
+    // Eskalation: schweres ARDS nach PROSEVA-Kriterien (P/F < 150 bei FiO2 ≥ 0,6, PEEP ≥ 5, intubiert)
+    if (this.airway === 'tube' && ['VC', 'PC'].includes(this.settings.mode)) {
+      const pf = this.gas.pao2 / this.fio2;
+      const es = this.escalation;
+      if (this.t > 0) es.minPF = es.minPF === null ? pf : Math.min(es.minPF, pf);
+      if (pf < 150 && this.fio2 >= 0.6 && this.settings.peep >= 5) es.proneSec += dt;
+      // Im Original nach 12–24 h Stabilisierung; hier auf 5 min verdichtet (Kalibrierung)
+      if (es.proneIndicatedAt === null && es.proneSec >= 300) {
+        es.proneIndicatedAt = this.t;
+        if (this.difficulty.hints) this._log('hint', 'Oxygenierung trotz FiO2 ≥ 0,6 und PEEP anhaltend schlecht (P/F < 150): Eskalation erwägen?');
+      }
+    }
+    if (false && this.outcome.status === 'solved' && this.arrest.active && !this.outcome.lateArrest) {
+      this.outcome = { status: 'failed', at: this.t, reason: 'Kreislaufstillstand nach zunächst erreichter Stabilisierung', lateArrest: true };
+      this._log('outcome', 'Bewertung geändert: Kreislaufstillstand nach zunächst erreichter Stabilisierung');
+    }
+    if (this.outcome.status !== 'running') return;
+
+    // schwere Fehler
+    const last = this.resp.last;
+    const ctrl = ['VC', 'PC'].includes(this.settings.mode);
+    const tol = this.difficulty.errorTolerance ?? 1;
+    this._errorTimer('severeHypoxemia', this.gas.sao2 < 0.8, 60, 'SaO2 < 80 %');
+    this._errorTimer('sustainedHypotension', this.circ.map < 50, 180, 'MAP < 50 mmHg');
+    this._errorTimer('injuriousVentilation', ctrl && last && ((last.vtOut * 1000) / this.pbw > 10 || last.palvMax > 35), 120, 'VT > 10 ml/kg PBW oder Pplat > 35 cmH2O');
+    this._errorTimer('paralysisWithoutHypnosis', this.paralyzed && this.hypnosis < 0.3, 30, 'Wachheit unter Relaxierung');
+    // Apnoephase der RSI ist normal; Fehler erst, wenn der relaxierte Patient ohne Beatmung desaturiert
+    this._errorTimer(
+      'apneaUnventilated',
+      this.paralyzed && this.airway !== 'tube' && this.settings.mode !== 'BVM' && !(this.niv && ['ST', 'T'].includes(this.settings.nivMode)) && !this.intubation.inProgress && this.gas.sao2 < 0.9,
+      30,
+      'relaxiert, SpO2 < 90 %, keine Maskenbeatmung',
+    );
+    this.errorTimers._preoxSec = this.fio2 >= 0.9 ? (this.errorTimers._preoxSec ?? 0) + dt : 0;
+    this._errorTimer('hyperoxiaCopd', this.t > 120 && this.gas.sao2 > 0.96 && this.fio2 > 0.22, 600, 'SpO2 > 96 % (kumulativ)', true);
+    this._errorTimer('overinflationHypotension', (ctrl || this.supported) && last && last.autoPeep > 10 && this.circ.map < 65, 120, 'Auto-PEEP > 10 cmH2O mit MAP < 65 mmHg');
+    this._errorTimer('missedTensionPtx', this.ptx.active, 300, 'Spannungspneumothorax unbehandelt');
+    // Verzögerte Intubation: unter NIV anhaltende Versagenszeichen (mind. zwei gleichzeitig oder SpO2 < 85 %) über 10 min
+    {
+      const signs = this.niv ? this._nivFailureSigns() : [];
+      const failing = this.niv && (signs.length >= 2 || this.gas.sao2 < 0.85);
+      this._errorTimer('delayedIntubation', failing, 600, () => `NIV-Versagenszeichen: ${this._nivFailureSigns().join(', ')}`);
+    }
+    if (this.p.bleeding > 0 && this.bleedingControlAt < 0 && this.t > 600 * tol) this._recordError('lateBleedingControl', `keine Blutungskontrolle nach ${Math.round((600 * tol) / 60)} min`);
+    if (this.drugs.crystalloidTotal > 2.0) this._recordError('crystalloidExcess', `${(this.drugs.crystalloidTotal * 1000).toFixed(0)} ml Kristalloid`);
+
+    // Zielkriterien und Stabilität
+    // Gnadenfrist: ein Kriterium gilt erst als verletzt, wenn es länger als GRACE_SEC am Stück verfehlt wird
+    const GRACE_SEC = 30;
+    this.completionState.missSince = this.completionState.missSince ?? {};
+    const criteria = this._evaluateCriteria().map((c) => {
+      const ms = this.completionState.missSince;
+      if (c.met) { delete ms[c.id]; return c; }
+      if (ms[c.id] === undefined) ms[c.id] = this.t;
+      return this.t - ms[c.id] <= GRACE_SEC && this.completionState.stableSince !== null ? { ...c, met: true, grace: true } : c;
+    });
+    const settled = this._eventsSettled();
+    this.completionState.criteria = criteria;
+    this.completionState.eventsSettled = settled;
+    if (criteria.every((c) => c.met) && settled) {
+      if (this.completionState.stableSince === null) this.completionState.stableSince = this.t;
+      if (this.t - this.completionState.stableSince >= comp.stableSeconds) {
+        this.outcome = { status: 'solved', at: this.t, reason: `Alle Ziele ${comp.stableSeconds / 60} min stabil erreicht` };
+        this._log('outcome', `Fall gelöst – alle Ziele ${comp.stableSeconds / 60} Minuten stabil erreicht`);
+      }
+    } else {
+      this.completionState.stableSince = null;
+    }
+    if (this.outcome.status === 'running') {
+      if (false) {
+        // Kreislaufstillstand beendet den Fall nicht mehr: Reanimation ist möglich (Abbruch nach 20 min ohne ROSC in _updateAls)
+      } else if (this.difficulty.timeLimit && this.t >= comp.timeLimitSec) {
+        this.outcome = { status: 'failed', at: this.t, reason: 'Zeitlimit erreicht' };
+        this._log('outcome', `Fall nicht gelöst – Zeitlimit von ${comp.timeLimitSec / 60} Minuten erreicht`);
+      }
+    }
+  }
+
+  _checklist() {
+    const comp = this.scenario.completion;
+    if (!comp) return [];
+    const done = this.log.filter((l) => l.type === 'action' && l.data?.action);
+    return comp.checklist.map((c) => {
+      if (c.onlyIfEvent && !this.firedEvents.has(c.onlyIfEvent)) return { id: c.id, label: c.label, applicable: false, done: false };
+      if (c.onlyIfIndication === 'prone' && this.escalation.proneIndicatedAt === null) return { id: c.id, label: c.label, applicable: false, done: false };
+      if (c.onlyIfIntubated && this.intubation.intubatedAt < 0) return { id: c.id, label: c.label, applicable: false, done: false };
+      const types = Array.isArray(c.action) ? c.action : [c.action];
+      const hit = done.find(
+        (l) =>
+          types.includes(l.data.action.type) &&
+          (c.mode === undefined || l.data.action.mode === c.mode) &&
+          (c.anyMode === undefined || l.data.action.type !== 'setVentilator' || c.anyMode.includes(l.data.action.mode)) &&
+          (c.fluid === undefined || l.data.action.fluid === c.fluid),
+      );
+      return { id: c.id, label: c.label, applicable: true, done: !!hit, t: hit ? hit.t : null };
+    });
+  }
+
+  /** Punktebewertung (didaktische Gewichtung, anpassbar). */
+  score() {
+    const comp = this.scenario.completion;
+    const m = this.metrics;
+    const elapsed = Math.max(m.secondsElapsed, 1);
+    const solved = this.outcome.status === 'solved';
+    const stab = solved
+      ? 40 * clamp(1 - (0.5 * (this.outcome.at - comp.stableSeconds)) / Math.max(comp.timeLimitSec - comp.stableSeconds, 1), 0.5, 1)
+      : 0;
+    const outOfRange = (m.spo2Below + m.spo2Above + m.mapBelow + m.vtHigh + m.pplatHigh + m.dpHigh + m.autoPeepHigh) / elapsed;
+    const ranges = 25 * (1 - clamp(outOfRange, 0, 1));
+    const cl = this._checklist().filter((c) => c.applicable);
+    const actions = cl.length ? (20 * cl.filter((c) => c.done).length) / cl.length : 20;
+    const errors = Math.max(0, 15 - 8 * this.errors.length);
+    const total = Math.round(stab + ranges + actions + errors);
+    let grade;
+    if (!solved) {
+      const esc = this.escalation;
+      if (this.outcome.status === 'running') grade = 'noch nicht abgeschlossen';
+      else if (this.outcome.reason?.startsWith('Zeitlimit') && esc.proneIndicatedAt !== null && esc.proneRequestedAt !== null && !this.errors.length)
+        grade = 'nicht stabilisierbar – Eskalation richtig erkannt';
+      else grade = 'nicht bestanden';
+    }
+    else if (total >= 85) grade = 'sehr gut';
+    else if (total >= 70) grade = 'gut';
+    else grade = 'bestanden';
+    return {
+      total,
+      grade,
+      parts: [
+        { label: 'Stabilisierung (Ziel erreicht, Tempo)', points: Math.round(stab), max: 40 },
+        { label: 'Zeit in Zielbereichen', points: Math.round(ranges), max: 25 },
+        { label: 'Zentrale Maßnahmen', points: Math.round(actions), max: 20 },
+        { label: 'Keine schweren Fehler', points: errors, max: 15 },
+      ],
+    };
+  }
+
+  _progression(dtMin) {
+    const rate = this.difficulty.progression;
+    for (const [key, rule] of Object.entries(this.scenario.progression ?? {})) {
+      const next = this.p[key] + rule.perMin * rate * dtMin;
+      this.p[key] = rule.perMin > 0 ? Math.min(next, rule.limit) : Math.max(next, rule.limit);
+    }
+  }
+
+  // ------------------------------------------------------------------ Monitoring
+  _updateMonitoring(dt) {
+    const mon = this.monitor;
+    mon.spo2Lag += (this.gas.sao2 - mon.spo2Lag) * (1 - Math.exp(-dt / 12));
+    if (this.artLine.placed === false && this.artLine.readyAt >= 0 && this.t >= this.artLine.readyAt) {
+      this.artLine.placed = true;
+      this._log('action', 'Arterielle Kanüle liegt – kontinuierliche Druckmessung');
+    }
+    if (this.t - this.nibp.lastAt >= this.nibp.intervalSec) this._measureNibp();
+  }
+
+  _measureNibp() {
+    this.nibp.lastAt = this.t;
+    const n = () => gaussian(this.rng) * 3 * this.difficulty.monitorNoise;
+    this.nibp.value = this.arrest.active
+      ? null
+      : { sys: Math.round(this.circ.sys + n()), dia: Math.round(this.circ.dia + n()), map: Math.round(this.circ.map + n()), t: this.t };
+  }
+
+  _noisy(x, sd) {
+    return x + gaussian(this.rng) * sd * this.difficulty.monitorNoise;
+  }
+
+  /** Respiratoralarme (vereinfachter Alarmsatz). */
+  _alarms() {
+    const a = [];
+    const last = this.resp.last;
+    const s = this.settings;
+    if (this.airway === 'tube' && s.mode !== 'OFF' && last) {
+      if (last.pmaxHit) a.push(`Pmax erreicht (${s.pmax} cmH2O) – Inspiration abgebrochen`);
+      const vte = last.vtOut * 1000;
+      if (s.mode === 'VC' && vte < 0.7 * s.vt * 1000) a.push('VTe niedrig');
+      if (s.mode === 'PC' && vte < 4 * this.pbw) a.push('VTe niedrig');
+      const mv = (last.vtOut * 60) / Math.max(last.dur, 0.5);
+      if (mv < 3) a.push('Atemminutenvolumen niedrig');
+      if (60 / Math.max(last.dur, 0.5) > 35) a.push('Atemfrequenz hoch');
+    }
+    if ((this.psv || this.niv) && this.resp.timeSinceBreath > 15) a.push('Apnoe');
+    if ((this.psv || this.niv) && this.resp.lastAsyncT !== undefined && this.t - this.resp.lastAsyncT < 20) a.push('Asynchronie: Doppeltrigger');
+    if (this.niv && this.resp.lastAutoT !== undefined && this.t - this.resp.lastAutoT < 20) a.push('Autotriggerung (Trigger zu empfindlich/Leckage)');
+    if (this.resp.disconnectUntil > this.t) a.push('Diskonnektion');
+    return a;
+  }
+
+  /** EKG-Darstellung: Rhythmus, Frequenz und Kompressionsartefakt. */
+  _ecg() {
+    const a = this.arrest;
+    const compressing = this.als.cpr && this.t >= this.als.pauseUntil;
+    if (!a.active) return { rhythm: this.circ.hr > 100 ? 'ST' : 'SR', rate: this.circ.hr, baseRate: this.circ.hr, cpr: false, since: 0 };
+    const t = this.t - a.since;
+    const rate = { PEA: Math.max(28, 55 - t / 20), VF: null, pVT: 190, ASY: 0 }[a.rhythm];
+    // VF-Amplitude (Spitze-Spitze, mV): kalibriert an CUDB (früh, Median 2,1 mV) und präklinischem VF
+    // (Cardially, Median ca. 0,5–0,9 mV); Abfall mit der VF-No-Flow-Zeit (CPR verlangsamt ihn), Boden 0,3 mV
+    const vfPP = a.rhythm === 'VF' ? Math.max(0.3, 2.2 * Math.exp(-this.als.vfNoFlowSec / 420)) : null;
+    // Unter Kompressionen zählt der Monitor die Artefakte (ca. 110/min)
+    return { rhythm: a.rhythm, rate: compressing ? 110 : rate, baseRate: rate, cpr: compressing, since: t, vfPP };
+  }
+
+  _etco2() {
+    const last = this.resp.last;
+    if (this.arrest.active) {
+      // etCO2 unter CPR spiegelt den Lungenblutfluss: gute Kompressionen ca. 15–25 mmHg, schlechte < 10 mmHg
+      if (!last || this.resp.timeSinceBreath > 10) return 0;
+      return Math.max(0, this.gas.paco2 * Math.pow(clamp(this.circ.co / 5, 0, 1), 0.7));
+    }
+    if (!last || this.resp.timeSinceBreath > 10) return 0;
+    const vt = Math.max(last.vtOut, 0.05);
+    const vdAlv = this._vdAlvFrac() * vt;
+    const alvVt = Math.max(vt - this._vdAnat() - this._vdApparatus(), 0.05);
+    const perfusion = Math.sqrt(clamp(this.circ.co / 3, 0, 1));
+    return Math.max(0, this.gas.paco2 * (1 - vdAlv / alvVt) * perfusion);
+  }
+
+  // ------------------------------------------------------------------ Ereignisse, Hinweise, Metriken
+  _checkEvents(dt) {
+    for (const ev of this.scenario.events ?? []) {
+      if (ev.minLevel > this.difficulty.id || this.firedEvents.has(ev.id)) continue;
+      const tr = ev.trigger;
+      let fire = false;
+      if (tr.type === 'time') {
+        const sec = typeof tr.seconds === 'object' ? tr.seconds[this.difficulty.id] : tr.seconds;
+        fire = sec !== undefined && this.t >= sec;
+      } else if (tr.type === 'afterIntubation') {
+        fire = this.intubation.intubatedAt >= 0 && this.t - this.intubation.intubatedAt >= tr.minutes * 60;
+      } else if (tr.type === 'condition' && tr.check === 'hyperinflation') {
+        const last = this.resp.last;
+        const bad = this.ventilated && last && (last.palvMax > 35 || last.autoPeep > 10);
+        this.eventCond[ev.id] = bad ? (this.eventCond[ev.id] ?? 0) + dt : 0;
+        fire = this.eventCond[ev.id] >= tr.seconds;
+      }
+      if (!fire) continue;
+      this.firedEvents.add(ev.id);
+      const eff = ev.effect;
+      if (eff.tensionPneumothorax) {
+        this._startPtx();
+      }
+      if (eff.rAdd) this.resp.rAdd += eff.rAdd;
+      if (eff.arrest && !this.arrest.active) this._startArrest(eff.arrest, 'cardiac', { trainer: true });
+      if (eff.residualBleedingAfterControl !== undefined) this.p.residualBleedingAfterControl = eff.residualBleedingAfterControl;
+      if (!ev.silent) this._log('event', ev.title, { eventId: ev.id, hidden: !this.difficulty.hints });
+    }
+    if (this.ptx.decompressing >= 0 && this.t >= this.ptx.decompressing) {
+      this.ptx.active = false;
+      this.ptx.decompressing = -1;
+      this._log('info', 'Thorax entlastet – Pneumothorax behoben');
+    }
+  }
+
+  _hints() {
+    if (!this.difficulty.hints) return;
+    const tg = this.scenario.targets ?? {};
+    const last = this.resp.last;
+    const hint = (id, text) => {
+      if ((this.hintCooldown[id] ?? -Infinity) > this.t) return;
+      this.hintCooldown[id] = this.t + 120;
+      this._log('hint', text);
+    };
+    if (this.gas.sao2 * 100 < (tg.spo2Min ?? 90)) hint('spo2', `SpO2 unter ${tg.spo2Min ?? 90} %: Oxygenierung verbessern (FiO2, PEEP, Atemweg?)`);
+    if (tg.spo2Max && this.gas.sao2 * 100 > tg.spo2Max + 2 && this.fio2 > 0.22) hint('spo2max', `SpO2 über ${tg.spo2Max} %: bei Hyperkapnie-Risiko O2 reduzieren`);
+    if (this.circ.map < (tg.mapMin ?? 65)) hint('map', `MAP < ${tg.mapMin ?? 65} mmHg: Volumenstatus, Vasopressor, Ursache?`);
+    if (this.ventilated && last) {
+      const vtKg = (last.vtOut * 1000) / this.pbw;
+      if (vtKg > 8) hint('vt', `VT ${vtKg.toFixed(1)} ml/kg PBW (PBW ${this.pbw.toFixed(0)} kg): Tidalvolumen reduzieren`);
+      if (last.palvMax > 30) hint('pplat', 'Plateaudruck > 30 cmH2O');
+      if (last.autoPeep > 5) hint('autopeep', 'Auto-PEEP: Exspirationszeit verlängern (Atemfrequenz/Ti reduzieren)');
+    }
+    if (!this.ventilated && this.met.fatigue < 0.6) hint('fatigue', 'Zunehmende Erschöpfung der Atemmuskulatur');
+    const vig = this._vigilance();
+    if (this.airway !== 'tube' && !this.paralyzed && vig.gcs <= 8) hint('gcs', `Vigilanz GCS ${vig.gcs}: Schutzreflexe gefährdet – Atemweg sichern?`);
+    else if (this.niv && vig.gcs <= 12) hint('nivgcs', 'Vigilanz unter NIV abnehmend – NIV-Versagen?');
+    if (this.ptx.active && this.t - this.ptx.since > 60) hint('ptx', 'Akute Verschlechterung: Thorax untersuchen (Atemgeräusch, Halsvenen)?');
+    if (this.resp.rAdd > 0 && this.ventilated) hint('obstr', 'Spitzendruck stark gestiegen: Tubus prüfen');
+  }
+
+  _arrestCause() {
+    if (this.ptx.active) return 'tension';
+    if (this.gas.sao2 < 0.5) return 'hypoxia';
+    if ((this.resp.last?.autoPeep ?? 0) > 12 && (this.ventilated || this.niv)) return 'hyperinflation';
+    if (this.circ.msfp < 5 || this.circ.bloodVolume < 0.055 * this.patient.weightKg) return 'hypovolemia';
+    if (this.circ.svr < 0.6 * K.svrBase) return 'vasoplegia';
+    if (this.met.ph < 6.9) return 'acidosis';
+    return 'hypoxia';
+  }
+
+  _startArrest(rhythm, cause, opts = {}) {
+    const a = this.arrest;
+    a.active = true;
+    a.since = this.t;
+    a.rhythm = rhythm;
+    a.cause = cause;
+    a.events++;
+    this.als.episodes++;
+    if (this.als.firstArrestAt === undefined) this.als.firstArrestAt = this.t;
+    this.als.vfNoFlowSec = 0;
+    // Vom Trainer ausgelöstes Kammerflimmern ist kein Fehler der Lernenden
+    if (!opts.trainer) this._recordError('cardiacArrest', `${RHYTHMS[rhythm]}, Ursache im Modell: ${ARREST_CAUSES[cause]}`, { alwaysHidden: true });
+    this._log('event', 'Plötzliche Verschlechterung – Monitoralarm', { hidden: false });
+  }
+
+  /** Ist die reversible Ursache behoben? (4 H / HITS, vereinfacht) */
+  _causeResolved() {
+    switch (this.arrest.cause) {
+      case 'tension': return !this.ptx.active;
+      case 'hypoxia': return this.ventilated && this.fio2 >= 0.5 && this.gas.pao2Alv > 150;
+      case 'hyperinflation': return (this.resp.last?.autoPeep ?? 0) < 5;
+      case 'hypovolemia': return this.circ.msfp >= 6 && (this.p.bleeding <= 0 || (this.bleedingControlAt >= 0 && this.t >= this.bleedingControlAt));
+      case 'acidosis': return this.met.ph > 7.05;
+      case 'vasoplegia': return this.drugs.norepinephrine.rate >= 0.1 || this.drugs.epinephrine.rate >= 0.05;
+      case 'cardiac': return true;
+      default: return true;
+    }
+  }
+
+  _checkArrest(dt) {
+    if (this.arrest.active) {
+      this._updateAls(dt);
+      return;
+    }
+    const critical = this.circ.map < 30 || this.gas.sao2 < 0.4 || this.met.ph < 6.85;
+    // tiefe Hypoxämie führt schneller zum Stillstand als mäßige (Kalibrierung)
+    this.arrest.lowSec = critical ? this.arrest.lowSec + dt * (this.gas.sao2 < 0.25 ? 2 : 1) : 0;
+    if (this.arrest.lowSec >= 60) {
+      const cause = this._arrestCause();
+      // Hypoxie/Azidose können auch in Kammerflimmern münden (Kalibrierung: 15 % ab Stufe 3)
+      const vf = (cause === 'hypoxia' || cause === 'acidosis') && this.difficulty.id >= 3 && this.rng() < 0.15;
+      this._startArrest(vf ? 'VF' : 'PEA', cause);
+    }
+  }
+
+  _updateAls(dt) {
+    const als = this.als;
+    const a = this.arrest;
+    const compressing = als.cpr && this.t >= als.pauseUntil;
+    als.arrestSec += dt;
+    if (compressing) als.cprSec += dt;
+    else als.noFlowSec += dt;
+    if (a.rhythm === 'VF' || a.rhythm === 'pVT') als.vfNoFlowSec += compressing ? -dt * 0.5 : dt;
+    als.vfNoFlowSec = Math.max(0, als.vfNoFlowSec);
+    const tArr = this.t - a.since;
+    // Rhythmusverlauf: PEA → Asystolie nach längerer Low-/No-Flow-Zeit; VF wird fein und geht in Asystolie über (Kalibrierung)
+    if (a.rhythm === 'PEA' && (als.noFlowSec > 240 || tArr > 900)) { a.rhythm = 'ASY'; this._log('ecg', 'EKG: Asystolie', { hidden: !this.difficulty.hints }); }
+    if (a.rhythm === 'VF' && als.vfNoFlowSec > 600) { a.rhythm = 'ASY'; this._log('ecg', 'EKG: Asystolie', { hidden: !this.difficulty.hints }); }
+    // Spontane Rückkehr des Kreislaufs bei organisiertem Rhythmus (PEA/Asystolie) unter CPR und behobener Ursache
+    if ((a.rhythm === 'PEA' || a.rhythm === 'ASY') && compressing) {
+      const adr = emax(this.drugs.epinephrine.ce, 0.5);
+      const resolved = this._causeResolved();
+      const oxy = this.gas.pao2Alv > 100 ? 1 : 0.3;
+      const base = a.rhythm === 'PEA' ? (a.cause === 'tension' && resolved ? 4 : 0.35) : 0.08; // pro Minute (Kalibrierung); nach Entlastung eines Spannungspneumothorax rasch
+      const hazard = (resolved ? base : 0.01) * (1 + 1.2 * adr) * (als.quality === 'good' ? 1 : 0.4) * oxy;
+      if (this.rng() < hazard * (dt / 60)) this._rosc();
+    }
+    // Abbruchkriterium der Simulation (keine Empfehlung zur Therapiebegrenzung)
+    if (tArr > 1200 && this.outcome.status === 'running') {
+      this._checkCprFraction();
+      this.outcome = { status: 'failed', at: this.t, reason: 'Kein ROSC nach 20 min Reanimation' };
+      this._log('outcome', 'Fall nicht gelöst – kein ROSC nach 20 min');
+    }
+  }
+
+  arrestHistoryStart() {
+    return this.als.firstArrestAt ?? this.arrest.since;
+  }
+
+  _checkCprFraction() {
+    const als = this.als;
+    if (als.arrestSec > 90) {
+      const ccf = als.cprSec / als.arrestSec;
+      if (ccf < 0.8) this._recordError('lowCprFraction', `Kompressionsanteil ${Math.round(ccf * 100)} %`);
+    }
+  }
+
+  _rosc() {
+    this._checkCprFraction();
+    const a = this.arrest;
+    a.active = false;
+    a.rhythm = null;
+    a.lowSec = 0;
+    this.als.cpr = false;
+    this.als.rosc.push(this.t);
+    this.als.stun = 0.55; // myokardiales Stunning nach Stillstand, Erholung über ca. 15 min (Kalibrierung)
+    // Hypoxisch-ischämische Hirnschädigung: Vigilanzminderung nach ROSC, abhängig von No-/Low-Flow-Zeit (Kalibrierung)
+    const lowFlow = this.als.noFlowSec + 0.5 * this.als.cprSec;
+    this.p.encephalopathy = Math.max(this.p.encephalopathy ?? 0, clamp(lowFlow / 600, 0.2, 0.85));
+    this.circ.hr = 105;
+    this.circ.co = 3;
+    this.circ.map = 70;
+    this._log('event', 'ROSC – Rückkehr eines Spontankreislaufs (etCO2-Anstieg, Puls tastbar)');
+  }
+
+  _updateMetrics(dt) {
+    const m = this.metrics;
+    const tg = this.scenario.targets ?? {};
+    if (this.arrest.active) return;
+    m.secondsElapsed += dt;
+    if (this.gas.sao2 * 100 < (tg.spo2Min ?? 90)) m.spo2Below += dt;
+    if (tg.spo2Max && this.gas.sao2 * 100 > tg.spo2Max + 2 && this.fio2 > 0.22) m.spo2Above += dt;
+    if (this.circ.map < (tg.mapMin ?? 65)) m.mapBelow += dt;
+    const last = this.resp.last;
+    if (this.ventilated && this.settings.mode !== 'BVM' && last) {
+      if ((last.vtOut * 1000) / this.pbw > (tg.vtPerKgMax ?? 8)) m.vtHigh += dt;
+      if (last.palvMax > (tg.pplatMax ?? 30)) m.pplatHigh += dt;
+      if (last.palvMax - last.peeTotal > (tg.drivingPressureMax ?? 15)) m.dpHigh += dt;
+      if (last.autoPeep > (tg.autoPeepMax ?? 5)) m.autoPeepHigh += dt;
+    }
+  }
+
+  _processLabs() {
+    const ready = this.labs.pending.filter((l) => this.t >= l.readyAt);
+    for (const l of ready) {
+      this.labs.results.push(l);
+      this._log('lab', 'BGA-Ergebnis liegt vor', { lab: l.values });
+    }
+    this.labs.pending = this.labs.pending.filter((l) => this.t < l.readyAt);
+  }
+
+  /**
+   * Messkette des Beatmungsgeräts: Kurven gibt es nur mit Respirator bzw. NIV-Gerät (Flowsensor).
+   * Volumen = Integral des gemessenen Flusses, zurückgesetzt zu Beginn jeder Inspiration (wie am Respirator);
+   * unter NIV mindert die Maskenleckage den gemessenen Exspirationsfluss, sodass die Volumenkurve nicht auf null zurückkehrt.
+   */
+  _waveSource() {
+    const m = this.settings.mode;
+    if (this.airway === 'tube' && ['VC', 'PC', 'PSV'].includes(m)) return 'ventilator';
+    if (m === 'NIV') return 'niv';
+    return null;
+  }
+
+  _nivLeak() {
+    // Leckage steigt mit dem Maskendruck (Kalibrierung: ca. 5 % bei 10 cmH2O, bis 30 %)
+    return clamp(0.05 + 0.012 * (this.settings.peep + this.settings.pinsp - 10), 0.03, 0.3);
+  }
+
+  _measureStep(dt) {
+    const r = this.resp;
+    const src = this._waveSource();
+    const m = (this.meas = this.meas ?? { vol: 0, lastStart: -1, flow: 0, paw: 0, prevFlow: 0 });
+    if (!src) { m.vol = 0; m.flow = 0; m.paw = 0; return; }
+    let f = r.flow;
+    if (src === 'niv' && f < 0) f *= 1 - this._nivLeak();
+    // Volumenreset zu Beginn einer Inspiration (Atemzugbeginn bzw. Flussumkehr von exspiratorisch auf inspiratorisch)
+    // kontrollierte Beatmung: Reset beim Start des Maschinenhubs; Spontanatmung (NIV/PSV): beim Trigger, d. h. Flussumkehr
+    const controlled = ['VC', 'PC'].includes(this.settings.mode);
+    const newBreath = controlled && r.cur.startT !== m.lastStart;
+    if (!controlled && f <= 0.005) m.armed = true; // Exspiration erkannt → nächster inspiratorischer Fluss ist ein neuer Atemzug
+    const trig = r.cur.support?.trigT ?? -1;
+    const supportedTrigger = this.supported && this.settings.pinsp > 0;
+    const newTrig = supportedTrigger && trig >= 0 && trig !== m.lastTrig;
+    if (newTrig) m.lastTrig = trig;
+    if (newBreath || newTrig || (!controlled && !supportedTrigger && m.armed && f > 0.033)) {
+      m.vol = 0;
+      m.armed = false;
+      m.lastStart = r.cur.startT;
+    }
+    m.vol = Math.max(0, m.vol + f * dt); // Respiratoren zeigen kein negatives Volumen
+    m.flow = f;
+    m.paw = r.paw;
+    m.prevFlow = f;
+  }
+
+  _recordWave() {
+    const w = this.waves;
+    const max = Math.round(WAVE_SECONDS / (DT * WAVE_EVERY));
+    const src = this._waveSource();
+    const m = this.meas ?? { vol: 0, flow: 0, paw: 0 };
+    w.source = src;
+    w.paw.push(src ? m.paw : null);
+    w.flow.push(src ? m.flow * 60 : null);
+    w.vol.push(src ? m.vol * 1000 : null);
+    if (w.paw.length > max) {
+      w.paw.shift();
+      w.flow.shift();
+      w.vol.shift();
+    }
+  }
+
+  // ------------------------------------------------------------------ Aktionen
+  apply(action) {
+    const a = action;
+    const ok = (text) => {
+      this._log('action', text, { action: a });
+      return { ok: true, message: text };
+    };
+    const fail = (text) => {
+      this._log('warning', text, { action: a });
+      return { ok: false, message: text };
+    };
+    const kg = this.patient.weightKg;
+
+    switch (a.type) {
+      case 'setO2Device': {
+        if (!O2_DEVICES[a.device]) return fail('Unbekannte O2-Applikation');
+        this.o2Device = a.device;
+        return ok(`O2: ${O2_DEVICES[a.device].label}`);
+      }
+      case 'setVentilator': {
+        const s = { ...this.settings };
+        if (a.mode !== undefined) s.mode = a.mode;
+        if (a.nivMode !== undefined) s.nivMode = a.nivMode;
+        if (!['OFF', 'NIV', 'BVM', 'VC', 'PC', 'PSV'].includes(s.mode)) return fail(`Unbekannter Beatmungsmodus: ${s.mode}`);
+        if (s.mode === 'PSV' && this.airway !== 'tube') return fail('PSV/CPAP über Tubus – ohne Tubus NIV wählen');
+        const invalid = [];
+        for (const k of ['rr', 'peep', 'fio2', 'ti', 'pause', 'pinsp', 'vtMl', 'pmax', 'cycle', 'rise', 'trigger', 'backupRate', 'tiBackup']) {
+          if (a[k] === undefined) continue;
+          const v = Number(a[k]);
+          if (a[k] === '' || a[k] === null || !Number.isFinite(v)) invalid.push(k);
+          else if (k === 'vtMl') s.vt = v / 1000;
+          else s[k] = v;
+        }
+        if (invalid.length) return fail(`Ungültige Eingabe (${invalid.join(', ')}) – Einstellungen nicht geändert`);
+        if ((s.mode === 'VC' || s.mode === 'PC') && this.airway !== 'tube') return fail('Kontrollierte Beatmung erfordert einen gesicherten Atemweg');
+        if (s.mode === 'BVM' && this.airway === 'tube') s.mode = 'PC';
+        if (s.mode === 'NIV' && this.airway === 'tube') return fail('NIV nur ohne Tubus – bei liegendem Tubus PC/VC wählen');
+        s.rr = clamp(s.rr, 4, 40);
+        s.peep = clamp(s.peep, 0, 24);
+        s.fio2 = clamp(s.fio2, 0.21, 1);
+        s.ti = clamp(s.ti, 0.4, 3);
+        s.pause = clamp(s.pause, 0, 0.6);
+        s.pinsp = clamp(s.pinsp, 0, 40);
+        s.vt = clamp(s.vt, 0.15, 1.2);
+        s.pmax = clamp(s.pmax ?? 40, 15, 80);
+        s.cycle = clamp(s.cycle ?? 25, 5, 70);
+        s.rise = clamp(s.rise ?? 0.15, 0.05, 0.4);
+        s.trigger = clamp(s.trigger ?? 2, 0.5, 10);
+        s.backupRate = clamp(s.backupRate ?? 12, 4, 30);
+        s.tiBackup = clamp(s.tiBackup ?? 1, 0.5, 2.5);
+        if (!['CPAP', 'S', 'ST', 'T'].includes(s.nivMode ?? 'S')) return fail(`Unbekannter NIV-Modus: ${s.nivMode}`);
+        const wasOff = this.settings.mode === 'OFF';
+        this.settings = s;
+        if (wasOff && s.mode !== 'OFF' && s.mode !== 'NIV' && s.mode !== 'PSV') this.resp.cycleT = 999;
+        const desc =
+          s.mode === 'OFF'
+            ? 'Beatmung aus'
+            : s.mode === 'NIV' || s.mode === 'PSV'
+            ? s.mode === 'NIV'
+              ? `NIV ${{ CPAP: 'CPAP', S: 'S (spontan)', ST: 'S/T', T: 'T (zeitgesteuert)' }[s.nivMode]}: ${s.nivMode === 'CPAP' ? `CPAP ${s.peep}` : `IPAP ${s.peep + s.pinsp} / EPAP ${s.peep} cmH2O`}${s.nivMode === 'CPAP' ? '' : `, Rampe ${s.rise} s, Insp.-Trigger ${s.trigger} l/min, Exsp.-Trigger ${s.cycle} %`}${s.nivMode === 'ST' || s.nivMode === 'T' ? `, Backup ${s.backupRate}/min, Ti ${s.tiBackup} s` : ''}, FiO2 ${s.fio2.toFixed(2)}`
+              : `PSV/CPAP über Tubus: PEEP ${s.peep}, Druckunterstützung ${s.pinsp}, Rampe ${s.rise} s, Exsp.-Trigger ${s.cycle} %, FiO2 ${s.fio2.toFixed(2)}`
+            : `${s.mode}: ${s.mode === 'VC' ? `VT ${Math.round(s.vt * 1000)} ml` : `Pinsp ${s.pinsp} über PEEP`}, AF ${s.rr}, PEEP ${s.peep}, FiO2 ${s.fio2.toFixed(2)}, Ti ${s.ti} s`;
+        return ok(desc);
+      }
+      case 'drug': {
+        if (a.id === 'morphine' || a.id === 'naloxone') {
+          const mg = Number(a.doseMg);
+          if (!(mg > 0)) return fail('Ungültige Dosis');
+          if (a.id === 'morphine') {
+            this.drugs.morphine.cp += mg / (0.1 * kg); // 0,1 mg/kg ≙ Effektwert 1 (Kalibrierung)
+            return ok(`Morphin ${mg} mg i. v.`);
+          }
+          this.drugs.naloxone.cp += mg / 0.4; // 0,4 mg hebt Effektwert 1 auf, kürzer wirksam als Morphin
+          return ok(`Naloxon ${mg} mg i. v.`);
+        }
+        const dose = Number(a.doseMgPerKg);
+        if (!(dose > 0)) return fail('Ungültige Dosis');
+        if (a.id === 'propofol') this.drugs.propofol.cp += dose / 2;
+        else if (a.id === 'ketamine') this.drugs.ketamine.cp += dose / 1.0;
+        else if (a.id === 'rocuronium') this.drugs.rocuronium.cp += dose / 1.0;
+        else return fail('Unbekanntes Medikament');
+        return ok(`${a.id} ${dose} mg/kg (${Math.round(dose * kg)} mg) i. v.`);
+      }
+      case 'nebulize': {
+        const preset = {
+          salbutamol: { label: 'Salbutamol 2,5 mg vernebelt', dilation: 0.5, beta: 1 },
+          ipratropium: { label: 'Ipratropiumbromid 0,5 mg vernebelt', dilation: 0.35, beta: 0 },
+          combo: { label: 'Salbutamol 2,5 mg + Ipratropium 0,5 mg vernebelt', dilation: 0.7, beta: 1 },
+        }[a.id];
+        if (!preset) return fail('Unbekannte Inhalation');
+        if (this.settings.mode === 'BVM') return fail('Vernebelung unter Beutel-Masken-Beatmung nicht vorgesehen');
+        this.drugs.broncho.cp = Math.min(this.drugs.broncho.cp + preset.dilation, 1.2);
+        this.drugs.broncho.beta = Math.min(this.drugs.broncho.beta + preset.beta, 1.5);
+        return ok(`${preset.label}${this.airway === 'tube' ? ' (Inline-Vernebler)' : this.niv ? ' (über NIV)' : ''}`);
+      }
+      case 'antipyretic': {
+        if (a.id === 'paracetamol') {
+          this.drugs.antipyretic.cp = Math.min(this.drugs.antipyretic.cp + 1, 1.3);
+          return ok('Paracetamol 1 g i. v. über 15 min');
+        }
+        if (a.id === 'metamizole') {
+          this.drugs.antipyretic.cp = Math.min(this.drugs.antipyretic.cp + 1, 1.3);
+          this.drugs.metamizole.cp += 1;
+          return ok('Metamizol 1 g i. v. als Kurzinfusion');
+        }
+        return fail('Unbekanntes Antipyretikum');
+      }
+      case 'bolus': {
+        if (!PERFUSORS[a.id]) return fail('Unbekannter Bolus');
+        const ug = Number(a.doseUg);
+        if (!(ug > 0)) return fail('Ungültige Dosis');
+        if (ug > 100) return fail('Push-dose über 100 µg ist in der Simulation nicht vorgesehen (Reanimationsdosen nicht abgebildet)');
+        // Menge im Plasma ≙ Infusionsrate · kg · τ; Faktor 2 für das kleine initiale Verteilungsvolumen (Kalibrierung)
+        this.drugs[a.id].bolus += (2 * ug) / (kg * 2.5);
+        return ok(`Push-dose ${PERFUSORS[a.id].label} ${ug} µg i. v.`);
+      }
+      case 'infusion': {
+        if (!PERFUSORS[a.id]) return fail('Unbekannte Infusion');
+        const conc = Number(a.concentrationMgPerMl) > 0 ? Number(a.concentrationMgPerMl) : this.drugs[a.id].concentration ?? PERFUSORS[a.id].defaultConcentration;
+        let rate;
+        if (a.rateUgKgMin !== undefined) rate = Number(a.rateUgKgMin);
+        else rate = toUgKgMin(Number(a.rate), a.unit ?? 'ugKgMin', kg, conc);
+        if (!Number.isFinite(rate) || rate < 0) return fail('Ungültige Laufrate');
+        this.drugs[a.id].rate = clamp(rate, 0, 2);
+        this.drugs[a.id].concentration = conc;
+        const eq = perfusorEquivalents(this.drugs[a.id].rate, kg, conc);
+        return ok(
+          this.drugs[a.id].rate === 0
+            ? `${PERFUSORS[a.id].label} gestoppt`
+            : `${PERFUSORS[a.id].label}: ${eq.ugKgMin} µg/kg/min = ${eq.ugMin} µg/min = ${eq.mgH} mg/h = ${eq.mlH} ml/h (${conc} mg/ml)`,
+        );
+      }
+      case 'fluid': {
+        const vol = (Number(a.volumeMl) || 0) / 1000;
+        const dur = Math.max(Number(a.durationMin) || 10, 1);
+        if (vol <= 0) return fail('Ungültiges Volumen');
+        this.drugs.fluids.push({ type: a.fluid === 'prbc' ? 'prbc' : 'crystalloid', remaining: vol, rate: vol / dur });
+        return ok(`${a.fluid === 'prbc' ? 'Erythrozytenkonzentrat' : 'Kristalloid'} ${a.volumeMl} ml über ${dur} min`);
+      }
+      case 'intubate': {
+        if (this.airway === 'tube') return fail('Patient ist bereits intubiert');
+        if (this.intubation.inProgress) return fail('Intubation läuft bereits');
+        if (!this.paralyzed || this.hypnosis < 0.4)
+          return fail('Intubation nicht möglich: Patient nicht ausreichend narkotisiert/relaxiert');
+        // Präoxygenierung: ≥ 2 min FiO2 ≥ 0,9 unmittelbar vorher oder alveolärer PO2 ≥ 300 mmHg
+        if ((this.errorTimers._preoxSec ?? 0) < 120 && this.gas.pao2Alv < 300)
+          this._recordError('intubationWithoutPreox', `FiO2 ≥ 0,9 nur ${Math.round(this.errorTimers._preoxSec ?? 0)} s, alveolärer PO2 ${Math.round(this.gas.pao2Alv)} mmHg`);
+        this.intubation.inProgress = true;
+        this.intubation.attempts++;
+        this.intubation.endsAt = this.t + this.difficulty.intubation.durationSec;
+        this.settings.mode = 'OFF';
+        const success = this.rng() >= this.difficulty.intubation.failProbability;
+        this._pendingIntubation = success;
+        return ok(`Intubationsversuch ${this.intubation.attempts} begonnen (Apnoe)`);
+      }
+      case 'cpr': {
+        if (a.on === false) {
+          this.als.cpr = false;
+          return ok('Herzdruckmassage beendet');
+        }
+        if (!this.arrest.active) {
+          this._recordError('cprWithPulse', 'Kompressionen bei vorhandenem Kreislauf');
+          return fail('Patient hat einen Kreislauf – Herzdruckmassage nicht indiziert');
+        }
+        if (this.prone.on) {
+          this.prone.on = false;
+          this.prone.turningUntil = this.t + 30;
+          this._log('event', 'Notfallmäßig in Rückenlage gedreht (30 s) für die Herzdruckmassage');
+        }
+        const first = this.als.firstCprAt === null;
+        if (first) {
+          this.als.firstCprAt = this.t;
+          const delay = this.t - this.arrest.since;
+          if (delay > 60 * (this.difficulty.errorTolerance ?? 1)) this._recordError('cprDelayed', `Beginn nach ${Math.round(delay)} s`);
+        }
+        this.als.cpr = true;
+        this.als.quality = a.quality === 'poor' ? 'poor' : 'good';
+        return ok(`Herzdruckmassage ${this.als.quality === 'good' ? '(gute Qualität: 100–120/min, 5–6 cm, vollständige Entlastung)' : '(unzureichende Qualität)'}`);
+      }
+      case 'rhythmCheck': {
+        // Kurze Pause zur Rhythmus- und Pulskontrolle (≤ 10 s)
+        if (this.als.cpr) this.als.pauseUntil = this.t + 8;
+        if (!this.arrest.active) return ok('Rhythmus-/Pulskontrolle: organisierter Rhythmus, Puls tastbar');
+        const r = this.arrest.rhythm;
+        return ok(`Rhythmusanalyse: ${RHYTHMS[r]} – ${r === 'VF' || r === 'pVT' ? 'defibrillierbar' : 'nicht defibrillierbar'}, kein Puls`);
+      }
+      case 'defibrillate': {
+        const j = Number(a.joules) || 150;
+        if (this.als.cpr) this.als.pauseUntil = Math.max(this.als.pauseUntil, this.t + 5);
+        this.als.shocks++;
+        if (this.als.firstShockAt === null) this.als.firstShockAt = this.t;
+        const r = this.arrest.rhythm;
+        if (!this.arrest.active || !(r === 'VF' || r === 'pVT')) {
+          this.als.inappropriateShocks++;
+          this._recordError('inappropriateShock', this.arrest.active ? RHYTHMS[r] : 'Patient mit Kreislauf');
+          return ok(`Schock ${j} J abgegeben – kein defibrillierbarer Rhythmus`);
+        }
+        // Erfolgswahrscheinlichkeit sinkt mit der Dauer unbehandelten Kammerflimmerns, Amiodaron erhöht sie leicht (Kalibrierung)
+        const amio = this.als.amiodaroneMg > 0 ? 1.15 : 1;
+        const pSuccess = clamp(0.85 * Math.exp(-this.als.vfNoFlowSec / 480) * amio * (j >= 120 ? 1 : 0.8), 0.05, 0.95);
+        if (this.rng() < pSuccess) {
+          if (this._causeResolved() && this.rng() < 0.75) {
+            this._rosc();
+            return ok(`Schock ${j} J – Terminierung des Kammerflimmerns, organisierter Rhythmus mit Puls`);
+          }
+          this.arrest.rhythm = 'PEA';
+          return ok(`Schock ${j} J – Kammerflimmern terminiert, organisierter Rhythmus ohne Puls (PEA)`);
+        }
+        return ok(`Schock ${j} J abgegeben – weiterhin ${RHYTHMS[r]}`);
+      }
+      case 'arrestDrug': {
+        if (a.id === 'adrenaline') {
+          // 1 mg i. v./i. o. – modelliert über das Adrenalin-Kompartiment (Faktor wie Push-dose)
+          this.drugs.epinephrine.bolus += (2 * 1000) / (kg * 2.5);
+          this.als.adrenaline.push(this.t);
+          return ok('Adrenalin 1 mg i. v.');
+        }
+        if (a.id === 'amiodarone') {
+          const mg = this.als.amiodaroneMg === 0 ? 300 : 150;
+          this.als.amiodaroneMg += mg;
+          this.als.amiodaroneAt = this.t;
+          return ok(`Amiodaron ${mg} mg i. v.`);
+        }
+        return fail('Unbekanntes Reanimationsmedikament');
+      }
+      case 'trainerEvent': {
+        // Vom Trainer ausgelöste Ereignisse (Trainer-Fenster); erscheinen für Lernende nur über Monitor und Befund
+        const k = a.kind;
+        const note = (t) => { this._log('trainer', `Trainer: ${t}`, { hidden: true, action: a }); return { ok: true, message: t }; };
+        if (k === 'vf') { if (this.arrest.active) return fail('Bereits Stillstand'); this._startArrest('VF', 'cardiac', { trainer: true }); return note('Kammerflimmern ausgelöst'); }
+        if (k === 'ptx') { if (this.ptx.active) return fail('Spannungspneumothorax bereits aktiv'); this._startPtx(); return note('Spannungspneumothorax ausgelöst'); }
+        if (k === 'bleed') { this.p.bleeding = (this.p.bleeding ?? 0) + 0.1; this.bleedingControlAt = -1; return note('Neue Blutung (ca. 100 ml/min)'); }
+        if (k === 'secretion') { if (this.airway !== 'tube') return fail('Nur bei liegendem Tubus'); this.resp.rAdd += 14; return note('Sekretverlegung des Tubus'); }
+        if (k === 'bronchospasm') { this.p.rInsp *= 1.5; this.p.rExp *= 1.8; this.p.rReversible = Math.max(this.p.rReversible ?? 0, 0.45); return note('Bronchospasmus'); }
+        if (k === 'vasoplegia') { this.p.svrFactor *= 0.7; return note('Vasoplegie (SVR −30 %)'); }
+        if (k === 'extubation') { if (this.airway !== 'tube') return fail('Nur bei liegendem Tubus'); this.airway = 'none'; this.settings = { ...this.settings, mode: 'OFF' }; return note('Akzidentelle Extubation'); }
+        return fail('Unbekanntes Trainer-Ereignis');
+      }
+      case 'sugammadex': {
+        // Enkapsulierung von Rocuronium: Relaxierung innerhalb von ca. 2 min aufgehoben (vereinfacht)
+        if (this.drugs.rocuronium.ce < 0.05 && this.drugs.rocuronium.cp < 0.05) return ok('Sugammadex gegeben – keine relevante Relaxierung vorhanden');
+        this.drugs.rocuronium.cp = 0;
+        this.drugs.rocuronium.ce = Math.min(this.drugs.rocuronium.ce, 0.3);
+        return ok('Sugammadex i. v. – Rocuronium-Wirkung aufgehoben');
+      }
+      case 'sedation': {
+        const lvl = Number(a.level);
+        if (!(lvl >= 0 && lvl <= 1)) return fail('Ungültiger Sedierungsgrad');
+        this.sedationLevel = lvl;
+        const txt = lvl === 0 ? 'Sedierung beendet (Aufwachversuch)' : lvl <= 0.3 ? 'Sedierung reduziert (leicht, RASS −1 bis −2 angestrebt)' : 'Sedierung tief (Standard nach Intubation)';
+        return ok(txt);
+      }
+      case 'extubate': {
+        if (this.airway !== 'tube') return fail('Patient ist nicht intubiert');
+        // Extubationskriterien (vereinfacht): wach/kooperativ, kein relevantes Sekret, RSBI < 105, Oxygenierung ausreichend, Kreislauf stabil
+        const v = this._vigilance();
+        const last = this.resp.last;
+        const spont = !this.ventilated && last;
+        const rsbi = spont ? 60 / Math.max(last.dur, 0.5) / Math.max(last.vtOut, 0.05) : null;
+        const pf = this.gas.pao2 / this.fio2;
+        const problems = [];
+        if (this.paralyzed || this.drugs.propofol.ce + this.drugs.ketamine.ce > 0.35) problems.push('noch sediert/relaxiert');
+        if (!spont) problems.push('kein Spontanatmungsversuch unmittelbar vor Extubation');
+        else if (rsbi > 105) problems.push(`RSBI ${Math.round(rsbi)} > 105`);
+        if (this.resp.rAdd > 0) problems.push('Sekretverhalt');
+        if (pf < 150 || this.settings.peep > 8 || this.fio2 > 0.5) problems.push(`Oxygenierung nicht ausreichend (P/F ${Math.round(pf)}, PEEP ${this.settings.peep}, FiO2 ${this.fio2.toFixed(2)})`);
+        if (this.drugs.norepinephrine.rate > 0.2 || this.circ.map < 65) problems.push('Kreislauf instabil');
+        this.airway = 'none';
+        this.settings = { ...this.settings, mode: 'OFF' };
+        this.o2Device = 'mask10';
+        this.sedationLevel = 0;
+        if (problems.length) this._recordError('prematureExtubation', problems.join('; '));
+        return ok(`Extubiert, Sauerstoff über Maske 10 l/min${problems.length ? ` – Kriterien nicht erfüllt: ${problems.join('; ')}` : ' – Extubationskriterien erfüllt'}`);
+      }
+      case 'requestProne': {
+        if (this.airway !== 'tube') return fail('Bauchlagerung setzt einen gesicherten Atemweg voraus');
+        if (this.arrest.active) return fail('Nicht während der Reanimation');
+        if (this.prone.on) return fail('Patient liegt bereits in Bauchlage');
+        if (this.escalation.proneRequestedAt === null) this.escalation.proneRequestedAt = this.t;
+        const pf = this.gas.pao2 / this.fio2;
+        const pr = this.prone;
+        pr.on = true;
+        pr.turns++;
+        pr.since = this.t;
+        pr.turningUntil = this.t + 90; // Drehmanöver mit Team (Kalibrierung)
+        if (pr.responder === null) pr.responder = this.rng() < 0.75; // nicht jeder Patient verbessert die Oxygenierung (Kalibrierung)
+        // Risiko beim Drehen: Tubusdislokation (Kalibrierung, abhängig von der Stufe)
+        if (this.rng() < 0.01 * this.difficulty.id) {
+          this.airway = 'none';
+          this.settings.mode = 'OFF';
+          this._log('event', 'Beim Drehen: Tubus disloziert – keine Beatmung möglich');
+        }
+        return ok(`Bauchlagerung mit Team (ca. 90 s), P/F vor Lagerung ca. ${Math.round(pf)} mmHg`);
+      }
+      case 'supine': {
+        if (!this.prone.on) return fail('Patient liegt bereits auf dem Rücken');
+        this.prone.on = false;
+        this.prone.turningUntil = this.t + 60;
+        return ok('Zurück in Rückenlage gedreht');
+      }
+      case 'vigilanceCheck': {
+        const v = this._vigilance();
+        const txt = v.note ? v.note : `${v.label}, GCS ca. ${v.gcs}`;
+        this._log('exam', 'Vigilanz geprüft', { findings: [txt], action: a });
+        return { ok: true, message: txt, vigilance: v };
+      }
+      case 'examine': {
+        const names = { B: 'Atmung', C: 'Kreislauf', D: 'Neurologie', E: 'Exposition/Temperatur' };
+        const f = this.examine(a.region);
+        if (!f) return fail('Unbekannte Untersuchungsregion');
+        this._log('exam', `Untersuchung ${names[a.region]}`, { findings: f, action: a });
+        return { ok: true, message: f.join(' · '), findings: f };
+      }
+      case 'suction': {
+        if (this.airway !== 'tube') return fail('Endotracheales Absaugen nur bei liegendem Tubus');
+        const open = a.system === 'open';
+        const r = this.resp;
+        // Absaugen erzeugt Unterdruck und (offen) PEEP-Verlust durch Diskonnektion → Derekrutierung rekrutierbarer Lunge
+        const lossFrac = this.p.recruitable > 0 ? (open ? 0.45 : 0.12) : 0;
+        r.recruitFrac = Math.max(0, r.recruitFrac * (1 - lossFrac));
+        if (open) r.disconnectUntil = this.t + 12;
+        const had = r.rAdd > 0;
+        r.rAdd = had ? Math.max(0, r.rAdd - (open ? 14 : 10)) : 0;
+        const sec = had ? (r.rAdd > 0 ? 'Sekret teilweise entfernt – ggf. wiederholen' : 'zähes Sekret entfernt, Tubus frei') : 'kaum Sekret';
+        const side = lossFrac > 0 ? (open ? '; Diskonnektion mit PEEP-Verlust → Derekrutierung möglich' : '; leichte Derekrutierung möglich') : '';
+        return ok(`Endotracheal abgesaugt (${open ? 'offen' : 'geschlossenes System'}): ${sec}${side}`);
+      }
+      case 'decompress': {
+        if (!this.ptx.active) return ok('Entlastung durchgeführt – kein Spannungspneumothorax nachweisbar');
+        this.ptx.decompressing = this.t + 10;
+        return ok('Thoraxentlastung begonnen');
+      }
+      case 'bleedingControl': {
+        if (this.p.bleeding <= 0) return ok('Keine aktive Blutungsquelle im Szenario');
+        this.bleedingControlAt = this.t + 300;
+        this.residualBleeding = this.p.residualBleedingAfterControl ?? 0.05;
+        return ok('Blutungskontrolle eingeleitet (wirksam in ca. 5 min)');
+      }
+      case 'arterialLine': {
+        if (this.artLine.placed || this.artLine.readyAt >= 0) return fail('Arterielle Kanüle bereits angelegt');
+        this.artLine.readyAt = this.t + 90;
+        return ok('Anlage arterielle Kanüle begonnen');
+      }
+      case 'nibp': {
+        this._measureNibp();
+        return ok('NIBP gemessen');
+      }
+      case 'setNibpInterval': {
+        this.nibp.intervalSec = clamp(Number(a.seconds) || 180, 60, 900);
+        return ok(`NIBP-Intervall ${this.nibp.intervalSec / 60} min`);
+      }
+      case 'abg': {
+        const values = this._abgValues();
+        this.labs.pending.push({ drawnAt: this.t, readyAt: this.t + this.difficulty.labDelaySec, values });
+        return ok('BGA abgenommen');
+      }
+      case 'inspHold': {
+        if (!this.ventilated || this.settings.mode === 'BVM' || !this.resp.last) return fail('Inspirationshalt nur unter kontrollierter Beatmung am Respirator');
+        this.resp.holdRequest = 'insp';
+        return ok('Inspirationshalt (2 s) beim nächsten Atemzug angefordert');
+      }
+      case 'expHold': {
+        if (!this.ventilated || this.settings.mode === 'BVM' || !this.resp.last) return fail('Exspirationshalt nur unter kontrollierter Beatmung am Respirator');
+        this.resp.holdRequest = 'exp';
+        return ok('Exspirationshalt (3 s) am Ende der Exspiration angefordert');
+      }
+      default:
+        return fail(`Unbekannte Aktion: ${a.type}`);
+    }
+  }
+
+  _checkIntubation() {
+    const ib = this.intubation;
+    if (!ib.inProgress || this.t < ib.endsAt) return;
+    ib.inProgress = false;
+    if (this._pendingIntubation) {
+      this.airway = 'tube';
+      ib.intubatedAt = this.t;
+      this.settings = { ...this.settings, mode: 'VC', vt: 0.5, rr: 14, peep: 5, fio2: 1.0, ti: 1.0, pause: 0 };
+      this.resp.cycleT = 999;
+      this._log('action', 'Intubation erfolgreich – Beatmungsgerät startet mit Standardeinstellung (VC, VT 500 ml, AF 14, PEEP 5, FiO2 1,0)');
+    } else {
+      this._log('warning', 'Intubationsversuch erfolglos – Oxygenierung sichern, erneuter Versuch möglich');
+    }
+  }
+
+  _abgValues() {
+    const g = this.gas;
+    const m = this.met;
+    const n = (sd) => gaussian(this.rng) * sd;
+    return {
+      ph: +(m.ph + n(0.005)).toFixed(2),
+      paco2: Math.round(g.paco2 + n(0.8)),
+      pao2: Math.round(g.pao2 + n(2)),
+      hco3: +(m.hco3 + n(0.3)).toFixed(1),
+      be: +(m.be + n(0.3)).toFixed(1),
+      lactate: +(m.lactate + n(0.1)).toFixed(1),
+      hb: +(this.p.hb + n(0.1)).toFixed(1),
+      sao2: Math.round(g.sao2 * 100),
+      fio2: +this.fio2.toFixed(2),
+      pfRatio: Math.round(g.pao2 / this.fio2),
+    };
+  }
+
+  // ------------------------------------------------------------------ Ausgabe
+  snapshot() {
+    const last = this.resp.last;
+    const c = this.circ;
+    const g = this.gas;
+    const noise = this.difficulty.monitorNoise;
+    let spo2 = this.arrest.active ? null : Math.round(clamp(this._noisy(this.monitor.spo2Lag * 100, 0.6), 40, 100));
+    if (this.difficulty.artifacts && (c.map < 55 || this.drugs.norepinephrine.ce > 0.3) && this.rng() < 0.35) spo2 = null;
+    const ventilated = this.ventilated;
+    return {
+      t: this.t,
+      scenario: { id: this.scenario.id, title: this.scenario.title },
+      difficulty: { id: this.difficulty.id, name: this.difficulty.name },
+      patient: { ...this.patient, pbw: +this.pbw.toFixed(1) },
+      airway: this.airway,
+      intubating: this.intubation.inProgress,
+      arrest: this.arrest.active,
+      prone: { on: this.prone.on, turning: this.t < this.prone.turningUntil },
+      als: {
+        cpr: this.als.cpr,
+        compressing: this.als.cpr && this.t >= this.als.pauseUntil,
+        quality: this.als.quality,
+        arrestFor: this.arrest.active ? this.t - this.arrest.since : 0,
+        ccf: this.als.arrestSec > 0 ? this.als.cprSec / this.als.arrestSec : null,
+        shocks: this.als.shocks,
+        adrenaline: this.als.adrenaline.length,
+        lastAdrenalineAgo: this.als.adrenaline.length ? this.t - this.als.adrenaline[this.als.adrenaline.length - 1] : null,
+        amiodaroneMg: this.als.amiodaroneMg,
+      },
+      o2Device: this.o2Device,
+      fio2: this.fio2,
+      settings: { ...this.settings },
+      monitor: {
+        hr: this._ecg().rate === null ? null : Math.round(this._noisy(this._ecg().rate, 1)),
+        ecg: this._ecg(),
+        spo2,
+        etco2: this.capnography ? Math.round(this._etco2()) : null,
+        rr: Math.round(ventilated ? this.settings.rr : this.resp.timeSinceBreath > 10 || this.arrest.active ? 0 : this.resp.spont.rr),
+        abp: this.artLine.placed ? { sys: Math.round(c.sys), dia: Math.round(c.dia), map: Math.round(c.map) } : null,
+        nibp: this.nibp.value,
+        temperature: +this.met.temp.toFixed(1),
+        vigilance: this._vigilance(),
+      },
+      ventilator: (ventilated || this.supported || (this.airway === 'tube' && this.settings.mode === 'OFF')) && last
+        ? {
+            mode: this.settings.mode,
+            rrMeasured: Math.round(60 / Math.max(last.dur, 0.5)),
+            ps: this.supported ? (this.niv && this.settings.nivMode === 'CPAP' ? 0 : this.settings.pinsp) : null,
+            nivMode: this.niv ? this.settings.nivMode : null,
+            leak: this.niv ? Math.round(this._nivLeak() * 100) : null,
+            // Rapid Shallow Breathing Index (f/VT, Atemzüge/min/l) bei Spontanatmung
+            rsbi: !ventilated ? Math.round(60 / Math.max(last.dur, 0.5) / Math.max(last.vtOut, 0.05)) : null,
+            vte: Math.round(last.vtOut * 1000),
+            vtPerKg: +((last.vtOut * 1000) / this.pbw).toFixed(1),
+            mv: +((last.vtOut * 60) / Math.max(last.dur, 0.5)).toFixed(1),
+            ppeak: +last.ppeak.toFixed(1),
+            pmean: +last.pmean.toFixed(1),
+            pplat: last.pplatMeasured !== null ? +last.pplatMeasured.toFixed(1) : this.mechanics?.pplat !== undefined && this.t - this.mechanics.t < 120 ? +this.mechanics.pplat.toFixed(1) : null,
+            peep: this.settings.peep,
+            // dynamische Compliance wie am Respirator: VTe / (Ppeak − PEEP), enthält Widerstandsanteil
+            cdyn: ventilated && this.settings.mode !== 'BVM' ? Math.round((last.vtOut * 1000) / Math.max(last.ppeak - this.settings.peep, 1)) : null,
+            breathDur: last.dur,
+          }
+        : null,
+      waves: this.waves,
+      waveDt: DT * WAVE_EVERY,
+      alarms: this._alarms(),
+      mechanics: this.mechanics ? { ...this.mechanics } : null,
+      holdActive: this.resp.hold ? this.resp.hold.kind : this.resp.holdRequest ? `${this.resp.holdRequest}-pending` : null,
+      log: this.log,
+      labs: this.labs.results,
+      labsPending: this.labs.pending.length,
+      infusions: this.drugs.fluids.map((f) => ({
+        type: f.type,
+        remainingMl: Math.round(f.remaining * 1000),
+        remainingSec: Math.round((f.remaining / f.rate) * 60),
+      })),
+      perfusors: Object.keys(PERFUSORS)
+        .filter((id) => this.drugs[id].rate > 0)
+        .map((id) => ({
+          id,
+          label: PERFUSORS[id].label,
+          concentration: this.drugs[id].concentration ?? PERFUSORS[id].defaultConcentration,
+          ...perfusorEquivalents(this.drugs[id].rate, this.patient.weightKg, this.drugs[id].concentration ?? PERFUSORS[id].defaultConcentration),
+        })),
+      activeTherapies: {
+        opioid: +this.opioid.toFixed(2),
+        naloxone: +this.drugs.naloxone.cp.toFixed(2),
+        bronchodilation: +this.bronchodilation.toFixed(2),
+        antipyretic: +clamp(this.drugs.antipyretic.ce, 0, 1).toFixed(2),
+        norepinephrineBolus: +this.drugs.norepinephrine.bolus.toFixed(3),
+        epinephrineBolus: +this.drugs.epinephrine.bolus.toFixed(3),
+      },
+      // "Wahrheit" für Auswertung und Entwicklung – nicht für die Lernenden anzeigen
+      truth: {
+        paco2: g.paco2,
+        pao2: g.pao2,
+        sao2: g.sao2,
+        shunt: g.shunt,
+        va: g.va,
+        co: c.co,
+        map: c.map,
+        hr: c.hr,
+        rap: c.rap,
+        svr: c.svr,
+        msfp: c.msfp,
+        ppv: c.ppv,
+        sv: c.sv,
+        do2: g.do2,
+        vo2: g.vo2,
+        svo2: g.svo2,
+        lactate: this.met.lactate,
+        ph: this.met.ph,
+        hco3: this.met.hco3,
+        hb: this.p.hb,
+        recruitFrac: this.resp.recruitFrac,
+        compliance: this._compliance(),
+        palvMax: last?.palvMax ?? null,
+        peeTotal: last?.peeTotal ?? null,
+        autoPeep: last?.autoPeep ?? 0,
+        drivingPressure: last ? last.palvMax - last.peeTotal : null,
+        fatigue: this.met.fatigue,
+        vigilanceComponents: { ...this.neuro.components },
+        temperature: this.met.temp,
+        vo2Demand: this.met.vo2Demand,
+        vco2: this.met.vco2,
+        metabolicBreakdown: { ...this.met.breakdown },
+        rInsp: this._rInsp(),
+        rExp: this._rExp(),
+        spont: this.resp.spont,
+        tensionPneumothorax: this.ptx.active,
+        noise,
+      },
+      metrics: { ...this.metrics },
+      completion: this.scenario.completion
+        ? {
+            status: this.outcome.status,
+            at: this.outcome.at,
+            reason: this.outcome.reason,
+            showLive: this.difficulty.showGoalsLive,
+            stableFor: this.completionState.stableSince === null ? 0 : this.t - this.completionState.stableSince,
+            stableSeconds: this.scenario.completion.stableSeconds,
+            timeLimitSec: this.difficulty.timeLimit ? this.scenario.completion.timeLimitSec : null,
+            eventsSettled: this.completionState.eventsSettled,
+            criteria: this.completionState.criteria,
+            errorCount: this.errors.length,
+          }
+        : null,
+    };
+  }
+
+  debrief() {
+    const m = this.metrics;
+    const tg = this.scenario.targets ?? {};
+    const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')} min`;
+    const items = [];
+    items.push({ label: `Zeit mit SpO2 < ${tg.spo2Min ?? 90} %`, value: fmt(m.spo2Below), ok: m.spo2Below < 60 });
+    if (tg.spo2Max) items.push({ label: `Zeit mit SpO2 > ${tg.spo2Max + 2} %`, value: fmt(m.spo2Above), ok: m.spo2Above < 120 });
+    items.push({ label: `Zeit mit MAP < ${tg.mapMin ?? 65} mmHg`, value: fmt(m.mapBelow), ok: m.mapBelow < 120 });
+    if (this.intubation.intubatedAt >= 0 || m.vtHigh > 0) {
+      items.push({ label: `Beatmung mit VT > ${tg.vtPerKgMax ?? 8} ml/kg PBW`, value: fmt(m.vtHigh), ok: m.vtHigh < 60 });
+      items.push({ label: `Plateaudruck > ${tg.pplatMax ?? 30} cmH2O`, value: fmt(m.pplatHigh), ok: m.pplatHigh < 60 });
+      items.push({ label: `Driving Pressure > ${tg.drivingPressureMax ?? 15} cmH2O`, value: fmt(m.dpHigh), ok: m.dpHigh < 60 });
+      items.push({ label: `Auto-PEEP > ${tg.autoPeepMax ?? 5} cmH2O`, value: fmt(m.autoPeepHigh), ok: m.autoPeepHigh < 60 });
+    }
+    if (this.intubation.attempts > 0) items.push({ label: 'Intubationsversuche', value: String(this.intubation.attempts), ok: this.intubation.attempts <= 2 });
+    if (this.arrest.active) items.push({ label: 'Kreislaufstillstand', value: fmt(this.arrest.since), ok: false });
+    const events = this.log.filter((l) => l.type === 'event').map((l) => ({ t: l.t, text: l.text }));
+    return {
+      duration: fmt(m.secondsElapsed),
+      outcome: { ...this.outcome },
+      diagnosis: this.scenario.title,
+      teaching: this.scenario.teaching ?? [],
+      als: this.als.episodes
+        ? {
+            episodes: this.als.episodes,
+            cause: this.arrest.cause ? ARREST_CAUSES[this.arrest.cause] : null,
+            timeToCpr: this.als.firstCprAt !== null ? this.als.firstCprAt - this.arrestHistoryStart() : null,
+            ccf: this.als.arrestSec > 0 ? Math.round((100 * this.als.cprSec) / this.als.arrestSec) : null,
+            shocks: this.als.shocks,
+            inappropriateShocks: this.als.inappropriateShocks,
+            adrenaline: this.als.adrenaline.map((t) => t),
+            amiodaroneMg: this.als.amiodaroneMg,
+            rosc: this.als.rosc.map((t) => t),
+            arrestSec: Math.round(this.als.arrestSec),
+          }
+        : null,
+      escalation: this.escalation.proneIndicatedAt !== null
+        ? {
+            indicated: true,
+            at: this.escalation.proneIndicatedAt,
+            requestedAt: this.escalation.proneRequestedAt,
+            minPF: this.escalation.minPF !== null ? Math.round(this.escalation.minPF) : null,
+            text: 'Schweres ARDS nach PROSEVA-Kriterien (P/F < 150 mmHg bei FiO2 ≥ 0,6, PEEP ≥ 5, VT um 6 ml/kg): Dieser Patient würde von frühzeitiger, prolongierter Bauchlage (≥ 16 h) profitieren. Konventionell ist er mit lungenprotektiver Beatmung allein nicht stabil zu oxygenieren – die Grenzen der Beatmung zu erkennen und zu eskalieren ist hier der Lernpunkt.',
+          }
+        : { indicated: false },
+      trend: this.history.map((h) => ({ t: h.t, spo2: h.spo2, map: h.map, paco2: h.paco2 })),
+      score: this.scenario.completion ? this.score() : null,
+      criteria: this._evaluateCriteria(),
+      errors: this.errors.map((e) => ({ ...e })),
+      checklist: this._checklist(),
+      items,
+      events,
+      actions: this.log.filter((l) => l.type === 'action'),
+    };
+  }
+}
+
+function createSimulation(scenarioId, level = 1, options = {}) {
+  return new Simulation(scenarioId, level, options);
+}
+
+return { Simulation, ENGINE_VERSION, VF_LIBRARY, SCENARIOS, DIFFICULTY_LEVELS, O2_DEVICES, PERFUSORS, RATE_UNITS, CRITICAL_ERRORS, RHYTHMS, ARREST_CAUSES, toUgKgMin, perfusorEquivalents, listScenarios };
+})();

@@ -1,0 +1,716 @@
+// Plausibilitätstests: prüfen Normalwerte und bekannte physiologische Zusammenhänge.
+// Sie belegen keine klinische Validität, sondern dass das Modell sich qualitativ korrekt verhält.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Simulation } from '../src/engine.js';
+import { SCENARIOS } from '../src/scenarios.js';
+import { satFromPO2, phFrom, predictedBodyWeight } from '../src/physiology.js';
+
+const HEALTHY = {
+  id: 'healthy',
+  title: 'Gesunder Erwachsener',
+  patient: { sex: 'm', heightCm: 178, weightKg: 80, age: 40 },
+  initial: { o2Device: 'room' },
+  params: {},
+  events: [],
+  progression: {},
+  targets: {},
+};
+
+function intubate(sim) {
+  // Präoxygenierung wie in der Praxis, damit die Apnoe der Intubation nicht selbst zum Problem wird
+  sim.apply({ type: 'setVentilator', mode: 'NIV', peep: 5, pinsp: 5, fio2: 1 });
+  sim.advance(150);
+  sim.apply({ type: 'drug', id: 'propofol', doseMgPerKg: 2 });
+  sim.apply({ type: 'drug', id: 'rocuronium', doseMgPerKg: 1 });
+  sim.advance(60);
+  const r = sim.apply({ type: 'intubate' });
+  assert.ok(r.ok, r.message);
+  sim.advance(sim.difficulty.intubation.durationSec + 2);
+  assert.equal(sim.airway, 'tube');
+}
+
+test('Grundgleichungen: Severinghaus, Henderson-Hasselbalch, PBW', () => {
+  assert.ok(Math.abs(satFromPO2(26.8) - 0.5) < 0.02, 'P50 ≈ 26,8 mmHg');
+  assert.ok(satFromPO2(100) > 0.97);
+  assert.ok(Math.abs(phFrom(24, 40) - 7.4) < 0.01);
+  assert.ok(Math.abs(predictedBodyWeight('m', 178) - 73.3) < 0.1);
+});
+
+test('Gesunder Erwachsener: Normalwerte in Raumluft', () => {
+  const t = new Simulation(HEALTHY, 1).snapshot().truth;
+  assert.ok(t.pao2 > 80 && t.pao2 < 105, `PaO2 ${t.pao2}`);
+  assert.ok(t.paco2 > 36 && t.paco2 < 44, `PaCO2 ${t.paco2}`);
+  assert.ok(t.ph > 7.35 && t.ph < 7.45, `pH ${t.ph}`);
+  assert.ok(t.map > 80 && t.map < 100, `MAP ${t.map}`);
+  assert.ok(t.co > 4.5 && t.co < 6.5, `HZV ${t.co}`);
+  assert.ok(t.hr > 60 && t.hr < 85, `HF ${t.hr}`);
+  assert.ok(t.sao2 > 0.95, `SaO2 ${t.sao2}`);
+});
+
+test('Alveoläre Ventilation bestimmt PaCO2 (Verdopplung der AF ≈ Halbierung)', () => {
+  const sim = new Simulation(HEALTHY, 1);
+  intubate(sim);
+  sim.apply({ type: 'setVentilator', mode: 'VC', vtMl: 500, rr: 8, peep: 5, fio2: 0.3 });
+  sim.advance(1800);
+  const slow = sim.snapshot().truth;
+  sim.apply({ type: 'setVentilator', rr: 16 });
+  sim.advance(1800);
+  const fast = sim.snapshot().truth;
+  const ratio = slow.paco2 / fast.paco2;
+  assert.ok(ratio > 1.7 && ratio < 2.3, `PaCO2 ${slow.paco2.toFixed(1)} → ${fast.paco2.toFixed(1)}`);
+});
+
+test('Shunt reagiert kaum auf FiO2, Low-V/Q (COPD) deutlich', () => {
+  const gain = (id) => {
+    const sim = new Simulation(id, 2);
+    sim.apply({ type: 'setO2Device', device: 'room' });
+    sim.advance(300);
+    const low = sim.snapshot().truth.pao2;
+    sim.apply({ type: 'setO2Device', device: 'nrb15' });
+    sim.advance(300);
+    return sim.snapshot().truth.pao2 / low;
+  };
+  const ards = gain('sepsis_ards');
+  const copd = gain('copd_hypercapnia');
+  assert.ok(copd > ards * 1.5, `PaO2-Anstieg ARDS ×${ards.toFixed(2)}, COPD ×${copd.toFixed(2)}`);
+});
+
+test('ARDS: PEEP rekrutiert Lunge und verbessert die Oxygenierung', () => {
+  const sim = new Simulation('sepsis_ards', 2);
+  sim.apply({ type: 'infusion', id: 'norepinephrine', rateUgKgMin: 0.15 });
+  intubate(sim);
+  sim.apply({ type: 'setVentilator', mode: 'VC', vtMl: 440, rr: 24, peep: 5, fio2: 0.8 });
+  sim.advance(600);
+  const low = sim.snapshot().truth;
+  sim.apply({ type: 'setVentilator', peep: 15 });
+  sim.advance(600);
+  const high = sim.snapshot().truth;
+  assert.ok(high.recruitFrac > low.recruitFrac + 0.3, `Rekrutierung ${low.recruitFrac.toFixed(2)} → ${high.recruitFrac.toFixed(2)}`);
+  assert.ok(high.shunt < low.shunt - 0.08, `Shunt ${low.shunt.toFixed(2)} → ${high.shunt.toFixed(2)}`);
+  assert.ok(high.pao2 > low.pao2 * 1.3, `PaO2 ${low.pao2.toFixed(0)} → ${high.pao2.toFixed(0)}`);
+});
+
+test('PEEP senkt das HZV bei Hypovolämie stärker als bei Normovolämie', () => {
+  const drop = (scenario) => {
+    const sim = new Simulation(scenario, 1);
+    sim.p.bleeding = 0;
+    intubate(sim);
+    sim.apply({ type: 'setVentilator', mode: 'VC', vtMl: 500, rr: 14, peep: 5, fio2: 0.5 });
+    sim.advance(300);
+    const a = sim.snapshot().truth.co;
+    sim.apply({ type: 'setVentilator', peep: 15 });
+    sim.advance(300);
+    return 1 - sim.snapshot().truth.co / a;
+  };
+  const normo = drop(HEALTHY);
+  const hypo = drop('polytrauma_shock');
+  assert.ok(normo > 0, `normovoläm ${(normo * 100).toFixed(1)} %`);
+  assert.ok(hypo > normo * 1.3, `HZV-Abfall normovoläm ${(normo * 100).toFixed(1)} %, hypovoläm ${(hypo * 100).toFixed(1)} %`);
+});
+
+test('COPD: hohe Atemfrequenz erzeugt Auto-PEEP', () => {
+  const sim = new Simulation('copd_hypercapnia', 2);
+  intubate(sim);
+  sim.apply({ type: 'setVentilator', mode: 'VC', vtMl: 450, rr: 12, peep: 5, fio2: 0.35, ti: 0.9 });
+  sim.advance(120);
+  const low = sim.snapshot().truth.autoPeep;
+  sim.apply({ type: 'setVentilator', rr: 26 });
+  sim.advance(120);
+  const high = sim.snapshot().truth.autoPeep;
+  assert.ok(low < 2, `Auto-PEEP bei AF 12: ${low.toFixed(1)}`);
+  assert.ok(high > 5, `Auto-PEEP bei AF 26: ${high.toFixed(1)}`);
+});
+
+test('Apnoe nach Präoxygenierung: gesund deutlich länger tolerant als ARDS', () => {
+  const timeToDesat = (scenario, level) => {
+    const sim = new Simulation(scenario, level);
+    sim.apply({ type: 'setVentilator', mode: 'NIV', peep: 0, pinsp: 0, fio2: 1.0 });
+    sim.advance(240);
+    sim.apply({ type: 'drug', id: 'rocuronium', doseMgPerKg: 1.2 });
+    sim.apply({ type: 'drug', id: 'propofol', doseMgPerKg: 2 });
+    const start = sim.t;
+    while (sim.snapshot().truth.sao2 > 0.9 && sim.t - start < 900) sim.advance(5);
+    return sim.t - start;
+  };
+  const healthy = timeToDesat(HEALTHY, 1);
+  const ards = timeToDesat('sepsis_ards', 2);
+  assert.ok(healthy > 300, `gesund ${healthy.toFixed(0)} s`);
+  assert.ok(ards < healthy / 3, `ARDS ${ards.toFixed(0)} s vs. gesund ${healthy.toFixed(0)} s`);
+});
+
+test('Noradrenalin hebt den MAP in der Sepsis', () => {
+  const sim = new Simulation('sepsis_ards', 2);
+  const before = sim.snapshot().truth.map;
+  sim.apply({ type: 'infusion', id: 'norepinephrine', rateUgKgMin: 0.2 });
+  sim.advance(300);
+  const after = sim.snapshot().truth.map;
+  assert.ok(after > before + 10, `MAP ${before.toFixed(0)} → ${after.toFixed(0)}`);
+});
+
+test('Blutung: HF steigt, MAP fällt; Blutungskontrolle + EK stabilisieren', () => {
+  const sim = new Simulation('polytrauma_shock', 1);
+  const t0 = sim.snapshot().truth;
+  sim.advance(600);
+  const t1 = sim.snapshot().truth;
+  assert.ok(t1.hr > t0.hr && t1.map < t0.map, `HF ${t0.hr.toFixed(0)}→${t1.hr.toFixed(0)}, MAP ${t0.map.toFixed(0)}→${t1.map.toFixed(0)}`);
+  sim.apply({ type: 'bleedingControl' });
+  sim.apply({ type: 'fluid', fluid: 'prbc', volumeMl: 1200, durationMin: 15 });
+  sim.advance(1200);
+  const t2 = sim.snapshot().truth;
+  // Kompensierter Schock (Klasse II): MAP bleibt anfangs gehalten – Therapieerfolg zeigt sich an sinkender HF bei stabilem MAP
+  assert.ok(t2.hr < t1.hr - 10 && t2.map >= t1.map - 3, `nach Therapie HF ${t1.hr.toFixed(0)}→${t2.hr.toFixed(0)}, MAP ${t1.map.toFixed(0)}→${t2.map.toFixed(0)}`);
+});
+
+test('Gleiches Szenario: höhere Stufe ist schwerer und verschlechtert sich schneller', () => {
+  const run = (level) => {
+    const sim = new Simulation('sepsis_ards', level);
+    const start = sim.snapshot().truth;
+    sim.advance(600);
+    const later = sim.snapshot().truth;
+    return { start, later };
+  };
+  const l1 = run(1);
+  const l4 = run(4);
+  assert.ok(l4.start.sao2 < l1.start.sao2 - 0.05, 'Initiale Oxygenierung schlechter');
+  assert.ok(l4.start.map < l1.start.map - 5, 'Initialer MAP niedriger');
+  const declineL1 = l1.start.map - l1.later.map;
+  const declineL4 = l4.start.map - l4.later.map;
+  assert.ok(declineL4 > declineL1, `MAP-Abfall in 10 min: Stufe 1 ${declineL1.toFixed(1)}, Stufe 4 ${declineL4.toFixed(1)}`);
+});
+
+test('Reproduzierbarkeit: gleicher Seed, gleiches Ergebnis', () => {
+  const a = new Simulation('polytrauma_shock', 3, { seed: 42 }).advance(400).truth;
+  const b = new Simulation('polytrauma_shock', 3, { seed: 42 }).advance(400).truth;
+  assert.equal(a.map, b.map);
+  assert.equal(a.pao2, b.pao2);
+});
+
+test('Debriefing erfasst nicht-lungenprotektive Beatmung', () => {
+  const sim = new Simulation('sepsis_ards', 1);
+  sim.apply({ type: 'infusion', id: 'norepinephrine', rateUgKgMin: 0.1 });
+  intubate(sim);
+  sim.apply({ type: 'setVentilator', mode: 'VC', vtMl: 750, rr: 14, peep: 5, fio2: 0.8 });
+  sim.advance(300);
+  const item = sim.debrief().items.find((i) => i.label.startsWith('Beatmung mit VT'));
+  assert.ok(item && !item.ok, 'VT > 8 ml/kg PBW wird markiert');
+});
+
+test('Intubation ohne Narkose/Relaxierung wird abgelehnt', () => {
+  const sim = new Simulation('sepsis_ards', 1);
+  const r = sim.apply({ type: 'intubate' });
+  assert.equal(r.ok, false);
+});
+
+test('etCO2 nur mit Kapnographie (Tubus, NIV, Beutel-Maske)', () => {
+  const sim = new Simulation('sepsis_ards', 1);
+  assert.equal(sim.snapshot().monitor.etco2, null);
+  sim.apply({ type: 'setVentilator', mode: 'NIV', peep: 8, pinsp: 8, fio2: 1 });
+  sim.advance(30);
+  assert.ok(sim.snapshot().monitor.etco2 > 10);
+});
+
+test('Infusion: Restvolumen und Restlaufzeit werden gemeldet', () => {
+  const sim = new Simulation('polytrauma_shock', 1);
+  sim.apply({ type: 'fluid', fluid: 'crystalloid', volumeMl: 500, durationMin: 10 });
+  sim.advance(300);
+  const [inf] = sim.snapshot().infusions;
+  assert.ok(Math.abs(inf.remainingMl - 250) < 5, `${inf.remainingMl} ml`);
+  assert.ok(Math.abs(inf.remainingSec - 300) < 5, `${inf.remainingSec} s`);
+});
+
+test('Fiebersenkung senkt Temperatur, O2-Bedarf, CO2-Produktion und HF', () => {
+  const run = (treat) => {
+    const sim = new Simulation('sepsis_ards', 1, { seed: 1 });
+    sim.apply({ type: 'setO2Device', device: 'nrb15' });
+    if (treat) sim.apply({ type: 'antipyretic', id: 'paracetamol' });
+    sim.advance(2700);
+    return sim.snapshot().truth;
+  };
+  const c = run(false);
+  const t = run(true);
+  assert.ok(t.temperature < c.temperature - 0.5, `T ${c.temperature.toFixed(1)} → ${t.temperature.toFixed(1)}`);
+  assert.ok(t.vo2Demand < c.vo2Demand && t.vco2 < c.vco2, 'VO2/VCO2 sinken');
+  assert.ok(t.hr < c.hr, `HF ${c.hr.toFixed(0)} → ${t.hr.toFixed(0)}`);
+});
+
+test('Inhalation senkt den Atemwegswiderstand und die Atemarbeit bei COPD', () => {
+  const sim = new Simulation('copd_hypercapnia', 1);
+  const before = sim.snapshot().truth;
+  sim.apply({ type: 'nebulize', id: 'combo' });
+  sim.advance(600);
+  const after = sim.snapshot().truth;
+  assert.ok(after.rExp < before.rExp * 0.85, `Rexp ${before.rExp.toFixed(1)} → ${after.rExp.toFixed(1)}`);
+  assert.ok(after.metabolicBreakdown.betaMimetic > 0, 'β-mimetischer Mehrverbrauch');
+});
+
+test('Morphin dämpft den Atemantrieb; Naloxon hebt die Wirkung auf', () => {
+  const sim = new Simulation(
+    { id: 'h', title: 'h', patient: { sex: 'm', heightCm: 178, weightKg: 80 }, initial: { o2Device: 'room' }, params: {}, events: [], progression: {}, targets: {} },
+    1,
+  );
+  const before = sim.snapshot().truth;
+  sim.apply({ type: 'drug', id: 'morphine', doseMg: 15 });
+  sim.advance(900);
+  const mid = sim.snapshot().truth;
+  assert.ok(mid.paco2 > before.paco2 + 5, `PaCO2 ${before.paco2.toFixed(0)} → ${mid.paco2.toFixed(0)}`);
+  sim.apply({ type: 'drug', id: 'naloxone', doseMg: 0.8 });
+  sim.advance(600);
+  const after = sim.snapshot().truth;
+  assert.ok(after.paco2 < mid.paco2 - 3, `nach Naloxon ${after.paco2.toFixed(0)}`);
+});
+
+test('Perfusor: Einheiten µg/kg/min, µg/min, mg/h und ml/h ergeben dieselbe Wirkung', async () => {
+  const { toUgKgMin, perfusorEquivalents } = await import('../src/engine.js');
+  const kg = 85;
+  const ref = 0.1;
+  assert.ok(Math.abs(toUgKgMin(8.5, 'ugMin', kg, 0.1) - ref) < 1e-9);
+  assert.ok(Math.abs(toUgKgMin(0.51, 'mgH', kg, 0.1) - ref) < 1e-9);
+  assert.ok(Math.abs(toUgKgMin(5.1, 'mlH', kg, 0.1) - ref) < 1e-9);
+  assert.deepEqual(perfusorEquivalents(ref, kg, 0.1), { ugKgMin: 0.1, ugMin: 8.5, mgH: 0.51, mlH: 5.1 });
+  const a = new Simulation('sepsis_ards', 2, { seed: 5 });
+  const b = new Simulation('sepsis_ards', 2, { seed: 5 });
+  a.apply({ type: 'infusion', id: 'norepinephrine', rate: 0.1, unit: 'ugKgMin' });
+  b.apply({ type: 'infusion', id: 'norepinephrine', rate: 5.1, unit: 'mlH', concentrationMgPerMl: 0.1 });
+  a.advance(120);
+  b.advance(120);
+  assert.equal(a.snapshot().truth.map, b.snapshot().truth.map);
+});
+
+test('Vigilanz: gesund GCS 15, Hyperkapnie/Narkose senken, NIV verbessert', () => {
+  const h = new Simulation(
+    { id: 'h', title: 'h', patient: { sex: 'm', heightCm: 178, weightKg: 80 }, initial: { o2Device: 'room' }, params: {}, events: [], progression: {}, targets: {} },
+    1,
+  );
+  assert.equal(h.snapshot().monitor.vigilance.gcs, 15);
+  h.apply({ type: 'drug', id: 'propofol', doseMgPerKg: 2 });
+  h.advance(120);
+  assert.ok(h.snapshot().monitor.vigilance.gcs <= 5, 'Narkoseinduktion → komatös');
+
+  const untreated = new Simulation('copd_hypercapnia', 2, { seed: 2 });
+  untreated.advance(1200);
+  const niv = new Simulation('copd_hypercapnia', 2, { seed: 2 });
+  niv.apply({ type: 'setVentilator', mode: 'NIV', peep: 5, pinsp: 12, fio2: 0.3 });
+  niv.advance(1200);
+  const a = untreated.snapshot().monitor.vigilance;
+  const b = niv.snapshot().monitor.vigilance;
+  assert.equal(a.dominantCause, 'co2');
+  assert.ok(b.gcs > a.gcs + 3, `GCS ohne Therapie ${a.gcs}, unter NIV ${b.gcs}`);
+});
+
+test('Jedes Szenario hat eine Fallvignette', async () => {
+  const { SCENARIOS } = await import('../src/scenarios.js');
+  for (const sc of Object.values(SCENARIOS)) assert.ok(sc.vignette?.text?.length >= 2, sc.id);
+});
+
+test('Push-dose Noradrenalin: schneller, vorübergehender MAP-Anstieg', () => {
+  const sim = new Simulation('sepsis_ards', 2, { seed: 1 });
+  const base = sim.snapshot().truth.map;
+  const r = sim.apply({ type: 'bolus', id: 'norepinephrine', doseUg: 20 });
+  assert.ok(r.ok);
+  sim.advance(90);
+  const peak = sim.snapshot().truth.map;
+  sim.advance(600);
+  const late = sim.snapshot().truth.map;
+  assert.ok(peak > base + 8, `MAP ${base.toFixed(0)} → ${peak.toFixed(0)} nach 90 s`);
+  assert.ok(late < peak - 8, `abgeklungen nach 11,5 min: ${late.toFixed(0)}`);
+  assert.equal(sim.apply({ type: 'bolus', id: 'epinephrine', doseUg: 1000 }).ok, false);
+});
+
+test('NIV: Tidalvolumen und Atemminutenvolumen werden angezeigt', () => {
+  const sim = new Simulation('copd_hypercapnia', 2);
+  sim.apply({ type: 'setVentilator', mode: 'NIV', peep: 5, pinsp: 12, fio2: 0.3 });
+  sim.advance(30);
+  const v = sim.snapshot().ventilator;
+  assert.ok(v && v.mode === 'NIV', 'Beatmungswerte unter NIV vorhanden');
+  assert.ok(v.vte > 100 && v.mv > 2 && v.rrMeasured > 5, `VTe ${v.vte}, MV ${v.mv}, AF ${v.rrMeasured}`);
+  assert.equal(v.ps, 12);
+});
+
+test('Ungültige Beatmungsparameter werden abgelehnt und die Beatmung läuft weiter', () => {
+  const sim = new Simulation('sepsis_ards', 1);
+  intubate(sim);
+  const r = sim.apply({ type: 'setVentilator', mode: 'VC', vtMl: 440, rr: NaN, peep: 10, fio2: 0.8 });
+  assert.equal(r.ok, false);
+  sim.advance(30);
+  const v = sim.snapshot().ventilator;
+  assert.ok(v.vte > 300 && v.rrMeasured >= 12, `VTe ${v.vte}, AF ${v.rrMeasured}`);
+});
+
+// ---------------------------------------------------------------- Fallabschluss und Bewertung
+test('Trauma Stufe 2: Blutungskontrolle, EK und Entlastung führen zu „gelöst“ mit Punktzahl', () => {
+  const s = new Simulation('polytrauma_shock', 2, { seed: 4 });
+  for (const a of [{ type: 'abg' }, { type: 'bleedingControl' }, { type: 'fluid', fluid: 'prbc', volumeMl: 600, durationMin: 10 }, { type: 'arterialLine' }]) assert.ok(s.apply(a).ok);
+  s.advance(320);
+  s.apply({ type: 'decompress' });
+  s.apply({ type: 'fluid', fluid: 'prbc', volumeMl: 600, durationMin: 10 });
+  while (s.outcome.status === 'running' && s.t < 2400) s.advance(10);
+  assert.equal(s.outcome.status, 'solved');
+  const d = s.debrief();
+  assert.ok(d.score.total >= 70, `Score ${d.score.total}`);
+  assert.equal(d.errors.length, 0);
+  assert.ok(d.checklist.filter((c) => c.applicable).every((c) => c.done));
+});
+
+test('Ohne Behandlung: Trauma Stufe 4 – Stillstand, ohne Reanimation nach 20 min „nicht bestanden“', () => {
+  const s = new Simulation('polytrauma_shock', 4, { seed: 4 });
+  while (s.outcome.status === 'running' && s.t < 2400) s.advance(10);
+  assert.equal(s.outcome.status, 'failed');
+  assert.equal(s.outcome.reason, 'Kein ROSC nach 20 min Reanimation');
+  assert.ok(s.errors.some((e) => e.id === 'cardiacArrest'));
+  assert.equal(s.score().grade, 'nicht bestanden');
+});
+
+test('Zeitlimit gilt nur auf Stufe 3 und 4', () => {
+  for (const lv of [1, 2]) {
+    const s = new Simulation('sepsis_ards', lv, { seed: 4 });
+    assert.equal(s.snapshot().completion.timeLimitSec, null);
+  }
+  const s3 = new Simulation('sepsis_ards', 3, { seed: 4 });
+  assert.equal(s3.snapshot().completion.timeLimitSec, 5400);
+});
+
+test('Relaxierung ohne Narkose wird als schwerer Fehler erfasst, auf Stufe 4 schneller als auf Stufe 1', () => {
+  const when = (lv) => {
+    const s = new Simulation('sepsis_ards', lv, { seed: 4 });
+    s.apply({ type: 'setVentilator', mode: 'NIV', peep: 8, pinsp: 8, fio2: 1 });
+    s.apply({ type: 'drug', id: 'rocuronium', doseMgPerKg: 1.2 });
+    s.apply({ type: 'setVentilator', mode: 'BVM', peep: 8, pinsp: 15, rr: 14, fio2: 1 });
+    for (let i = 0; i < 30 && !s.errors.some((e) => e.id === 'paralysisWithoutHypnosis'); i++) s.advance(5);
+    return s.errors.find((e) => e.id === 'paralysisWithoutHypnosis')?.t;
+  };
+  const t1 = when(1), t4 = when(4);
+  assert.ok(t1 !== undefined && t4 !== undefined, `${t1} ${t4}`);
+  assert.ok(t4 < t1, `Stufe 4 ${t4}s, Stufe 1 ${t1}s`);
+});
+
+test('Kriterium „Atemarbeit tragfähig“ verhindert vorzeitiges „gelöst“ bei erschöpfender NIV (COPD Stufe 4)', () => {
+  const s = new Simulation('copd_hypercapnia', 4, { seed: 4 });
+  s.apply({ type: 'nebulize', id: 'combo' });
+  s.apply({ type: 'setVentilator', mode: 'NIV', peep: 6, pinsp: 18, fio2: 0.3 });
+  for (let i = 0; i < 12; i++) {
+    s.advance(60);
+    const sp = s.gas.sao2 * 100;
+    if (sp < 89) s.apply({ type: 'setVentilator', fio2: Math.min(1, s.settings.fio2 + 0.05) });
+    else if (sp > 92) s.apply({ type: 'setVentilator', fio2: Math.max(0.21, s.settings.fio2 - 0.03) });
+  }
+  assert.notEqual(s.outcome.status, 'solved');
+  assert.equal(s.snapshot().completion.criteria.find((c) => c.id === 'wob').met, false);
+});
+
+// ---------------------------------------------------------------- Mechanik, Manöver, Untersuchung
+function intubateFor(sim, vent) {
+  sim.apply({ type: 'setVentilator', mode: 'NIV', peep: 5, pinsp: 5, fio2: 1 });
+  sim.advance(150);
+  sim.apply({ type: 'drug', id: 'propofol', doseMgPerKg: 2 });
+  sim.apply({ type: 'drug', id: 'rocuronium', doseMgPerKg: 1.2 });
+  sim.advance(60);
+  sim.difficulty = { ...sim.difficulty, intubation: { ...sim.difficulty.intubation, failProbability: 0 } };
+  for (let i = 0; i < 3 && sim.airway !== 'tube'; i++) { sim.apply({ type: 'intubate' }); sim.advance(70); }
+  sim.apply({ type: 'setVentilator', mode: 'VC', vtMl: 450, rr: 14, peep: 5, fio2: 0.5, ...vent });
+  sim.advance(60);
+}
+
+test('Inspirationshalt misst Compliance und Widerstand des Modells (VC)', () => {
+  const s = new Simulation('copd_hypercapnia', 2, { seed: 2 });
+  intubateFor(s);
+  s.apply({ type: 'inspHold' });
+  s.advance(8);
+  assert.ok(s.mechanics && s.mechanics.kind === 'insp');
+  assert.ok(Math.abs(s.mechanics.cstat / 1000 - s._compliance()) / s._compliance() < 0.1, `Cstat ${s.mechanics.cstat}`);
+  assert.ok(Math.abs(s.mechanics.raw - s._rInsp()) < 1, `Raw ${s.mechanics.raw} vs ${s._rInsp()}`);
+});
+
+test('Exspirationshalt zeigt intrinsischen PEEP bei COPD und kurzer Exspirationszeit', () => {
+  const s = new Simulation('copd_hypercapnia', 2, { seed: 2 });
+  intubateFor(s, { rr: 24 });
+  s.apply({ type: 'expHold' });
+  s.advance(12);
+  assert.equal(s.mechanics.kind, 'exp');
+  assert.ok(s.mechanics.autoPeep > 2, `PEEPi ${s.mechanics.autoPeep}`);
+});
+
+test('COPD-Spontanatmung: EPAP unterhalb des Verschlussdrucks senkt Atemarbeit ohne mehr Überblähung', () => {
+  const run = (peep) => { const s = new Simulation('copd_hypercapnia', 2, { seed: 1 }); s.apply({ type: 'setVentilator', mode: 'NIV', peep, pinsp: 12, fio2: 0.3 }); s.advance(300); return s; };
+  const a = run(0), b = run(5);
+  assert.ok(b.resp.pmusAmp < a.resp.pmusAmp * 0.8, `Pmus ${a.resp.pmusAmp} → ${b.resp.pmusAmp}`);
+  assert.ok(b.resp.last.peeTotal - a.resp.last.peeTotal < 1.5, `PEEPtot ${a.resp.last.peeTotal} → ${b.resp.last.peeTotal}`);
+});
+
+test('Offenes Absaugen bei ARDS derekrutiert stärker als geschlossenes', () => {
+  const run = (system) => { const s = new Simulation('sepsis_ards', 2, { seed: 3 }); intubateFor(s, { peep: 12, fio2: 0.8 }); s.advance(120); const r0 = s.resp.recruitFrac; s.apply({ type: 'suction', system }); s.advance(30); return r0 - s.resp.recruitFrac; };
+  assert.ok(run('open') > run('closed'));
+});
+
+test('Untersuchung liefert passende Befunde (Spannungspneumothorax, Giemen)', () => {
+  const t = new Simulation('polytrauma_shock', 2, { seed: 4 });
+  t.advance(330);
+  assert.ok(t.ptx.active);
+  assert.match(t.examine('B').join(' '), /abgeschwächt/);
+  const c = new Simulation('copd_hypercapnia', 2, { seed: 4 });
+  assert.match(c.examine('B').join(' '), /Giemen|Exspirium/);
+});
+
+test('Apnoe: Wegnahme der O2-Maske ändert den alveolären O2-Speicher nicht sprunghaft', () => {
+  const s = new Simulation(HEALTHY, 1, { seed: 1 });
+  s.apply({ type: 'setVentilator', mode: 'NIV', peep: 5, pinsp: 5, fio2: 1 });
+  s.advance(240);
+  s.apply({ type: 'drug', id: 'propofol', doseMgPerKg: 2 });
+  s.apply({ type: 'drug', id: 'rocuronium', doseMgPerKg: 1.2 });
+  s.apply({ type: 'setVentilator', mode: 'OFF' });
+  s.advance(90);
+  const before = s.gas.pao2Alv;
+  s.apply({ type: 'setO2Device', device: 'room' });
+  s.advance(5);
+  assert.ok(s.gas.pao2Alv > before - 30, `${before} → ${s.gas.pao2Alv}`);
+});
+
+test('Sepsis Stufe 4: anhaltend P/F < 150 unter FiO2 ≥ 0,6 → Bauchlage-Indikation im Debriefing', () => {
+  const s = new Simulation('sepsis_ards', 4, { seed: 4 });
+  s.apply({ type: 'infusion', id: 'norepinephrine', rate: 0.5, unit: 'ugKgMin' });
+  s.apply({ type: 'fluid', fluid: 'crystalloid', volumeMl: 1000, durationMin: 15 });
+  s.apply({ type: 'setVentilator', mode: 'NIV', peep: 8, pinsp: 8, fio2: 1 });
+  s.advance(180);
+  s.apply({ type: 'drug', id: 'ketamine', doseMgPerKg: 1.5 });
+  s.apply({ type: 'drug', id: 'rocuronium', doseMgPerKg: 1.2 });
+  s.advance(45);
+  s.difficulty = { ...s.difficulty, intubation: { ...s.difficulty.intubation, failProbability: 0 } };
+  s.apply({ type: 'intubate' });
+  for (let i = 0; i < 15 && s.airway !== 'tube'; i++) s.advance(10);
+  assert.equal(s.airway, 'tube');
+  assert.equal(s.arrest.active, false);
+  s.apply({ type: 'setVentilator', mode: 'VC', vtMl: Math.round(6 * s.pbw), rr: 28, peep: 12, fio2: 1 });
+  s.advance(600);
+  assert.ok(s.escalation.proneIndicatedAt !== null, `minPF ${s.escalation.minPF}`);
+  assert.ok(s.apply({ type: 'requestProne' }).ok);
+  const d = s.debrief();
+  assert.equal(d.escalation.indicated, true);
+  assert.ok(d.checklist.find((c) => c.id === 'prone').done);
+  // Bauchlage wirkt bei Respondern über ca. 20 min auf die Oxygenierung
+  const pf0 = s.gas.pao2 / s.fio2;
+  s.advance(1800);
+  if (s.prone.responder) assert.ok(s.gas.pao2 / s.fio2 > pf0 * 1.15, `P/F ${pf0} → ${s.gas.pao2 / s.fio2}`);
+});
+
+// ---------------------------------------------------------------- Reanimation, Weaning
+test('Reanimation: gute CPR erzeugt ca. ein Viertel des HZV und etCO2 10–30 mmHg; ROSC zeigt etCO2-Sprung', () => {
+  const s = new Simulation(HEALTHY, 2, { seed: 2 });
+  intubateFor(s, { vtMl: 500, rr: 10, peep: 5, fio2: 1 });
+  s._startArrest('PEA', 'hypoxia');
+  s._causeResolved = () => false; // Ursache zunächst nicht behoben → kein vorzeitiger ROSC
+  s.apply({ type: 'cpr', quality: 'good' });
+  s.advance(40);
+  assert.ok(s.circ.co > 0.9 && s.circ.co < 1.8, `HZV ${s.circ.co}`);
+  const et = s.snapshot().monitor.etco2;
+  assert.ok(et >= 10 && et <= 35, `etCO2 ${et}`);
+  s.apply({ type: 'cpr', quality: 'poor' });
+  s.advance(30);
+  assert.ok(s.snapshot().monitor.etco2 < et, 'schlechte CPR senkt etCO2');
+  s.apply({ type: 'cpr', quality: 'good' });
+  delete s._causeResolved; // Ursache behoben
+  s.apply({ type: 'arrestDrug', id: 'adrenaline' });
+  for (let i = 0; i < 90 && s.arrest.active; i++) s.advance(10);
+  assert.equal(s.arrest.active, false, 'ROSC bei behobener Ursache unter CPR');
+  s.advance(20);
+  assert.ok(s.snapshot().monitor.etco2 > et, 'etCO2 steigt nach ROSC');
+});
+
+test('Defibrillation: nur bei Kammerflimmern wirksam, Schock bei PEA ist ein Fehler', () => {
+  const s = new Simulation(HEALTHY, 2, { seed: 3 });
+  intubateFor(s, { vtMl: 500, rr: 10, peep: 5, fio2: 1 });
+  s._startArrest('PEA', 'hypoxia');
+  s.apply({ type: 'defibrillate', joules: 150 });
+  assert.ok(s.errors.some((e) => e.id === 'inappropriateShock'));
+  const v = new Simulation(HEALTHY, 2, { seed: 3 });
+  intubateFor(v, { vtMl: 500, rr: 10, peep: 5, fio2: 1 });
+  v.apply({ type: 'trainerEvent', kind: 'vf' });
+  v.apply({ type: 'cpr' });
+  for (let i = 0; i < 6 && v.arrest.rhythm === 'VF'; i++) { v.advance(115); v.apply({ type: 'defibrillate', joules: 200 }); v.advance(5); }
+  assert.notEqual(v.arrest.rhythm, 'VF', 'frühe Defibrillation terminiert VF meist innerhalb weniger Schocks');
+});
+
+test('Weaning: nach Sedierungsstopp atmet der Patient unter PSV spontan, RSBI wird angezeigt', () => {
+  const s = new Simulation(HEALTHY, 1, { seed: 1 });
+  intubateFor(s, { vtMl: 500, rr: 12, peep: 5, fio2: 0.4 });
+  s.apply({ type: 'sedation', level: 0 });
+  s.apply({ type: 'sugammadex' });
+  s.advance(600);
+  assert.ok(s.apply({ type: 'setVentilator', mode: 'PSV', peep: 5, pinsp: 5, fio2: 0.3 }).ok);
+  s.advance(300);
+  const v = s.snapshot().ventilator;
+  assert.ok(v && v.rsbi > 10 && v.rsbi < 105, `RSBI ${v?.rsbi}`);
+  s.apply({ type: 'extubate' });
+  assert.ok(!s.errors.some((e) => e.id === 'prematureExtubation'));
+});
+
+test('PSV: Apnoe führt zur Backup-Beatmung', () => {
+  const s = new Simulation(HEALTHY, 1, { seed: 1 });
+  intubateFor(s, { vtMl: 500, rr: 12, peep: 5, fio2: 0.4 });
+  s.apply({ type: 'setVentilator', mode: 'PSV', peep: 5, pinsp: 8 });
+  s.apply({ type: 'drug', id: 'rocuronium', doseMgPerKg: 1 });
+  s.advance(90);
+  assert.equal(s.settings.mode, 'PC');
+});
+
+test('Szenario Kammerflimmern: Stillstand tritt ein, nach Reanimation ROSC mit Vigilanzminderung', () => {
+  const s = new Simulation('vf_acs', 2, { seed: 7 });
+  while (!s.arrest.active && s.t < 120) s.advance(1);
+  assert.equal(s.arrest.rhythm, 'VF');
+  assert.ok(!s.errors.some((e) => e.id === 'cardiacArrest'), 'primär kardialer Stillstand ist kein Fehler der Lernenden');
+  s.advance(10);
+  s.apply({ type: 'cpr' });
+  s.apply({ type: 'setVentilator', mode: 'BVM', peep: 5, pinsp: 15, rr: 10, fio2: 1 });
+  for (let i = 0; i < 10 && s.arrest.active; i++) {
+    s.advance(110);
+    if (s.arrest.rhythm === 'VF') s.apply({ type: 'defibrillate', joules: 150 });
+    else s.apply({ type: 'arrestDrug', id: 'adrenaline' });
+    s.advance(8);
+  }
+  assert.equal(s.arrest.active, false);
+  s.advance(60);
+  assert.ok(s._vigilance().gcs < 15, 'nach Stillstand eingeschränkte Vigilanz');
+});
+
+test('Untersuchung: Pneumothorax-Seite passt zur Fallvignette (Trauma links)', () => {
+  const t = new Simulation('polytrauma_shock', 2, { seed: 4 });
+  t.advance(330);
+  assert.match(t.examine('B').join(' '), /links deutlich abgeschwächt/);
+});
+
+test('Pmax-Begrenzung: Tubusverlegung führt zu Druckalarm und kleinerem Tidalvolumen', () => {
+  const s = new Simulation(HEALTHY, 1, { seed: 1 });
+  intubateFor(s, { vtMl: 500, rr: 14, peep: 5, fio2: 0.5, pmax: 20 });
+  const vt0 = s.resp.last.vtOut;
+  s.apply({ type: 'trainerEvent', kind: 'secretion' });
+  s.advance(30);
+  assert.ok(s.snapshot().alarms.some((a) => a.startsWith('Pmax')));
+  assert.ok(s.resp.last.vtOut < vt0 * 0.85, `VT ${vt0} → ${s.resp.last.vtOut}`);
+});
+
+// ---------------------------------------------------------------- Kurven-Messkette, NIV-Pfad
+test('Kurven nur mit Beatmungsgerät; Volumen startet je Atemzug bei 0', () => {
+  const s = new Simulation(HEALTHY, 1, { seed: 1 });
+  s.advance(5);
+  assert.equal(s.waves.source, null);
+  assert.equal(s.waves.flow[s.waves.flow.length - 1], null);
+  intubateFor(s, { vtMl: 500, rr: 12, peep: 5, fio2: 0.5 });
+  const w = s.waves;
+  assert.equal(w.source, 'ventilator');
+  const vols = w.vol.slice(-300).filter((v) => v !== null);
+  assert.ok(Math.min(...vols) < 10, 'Volumen kehrt zur Nulllinie zurück');
+  assert.ok(Math.max(...vols) > 450 && Math.max(...vols) < 560, `VT-Spitze ${Math.max(...vols)}`);
+});
+
+test('Vorzeitiges Cycling mit Doppeltrigger bei ARDS unter NIV – behebbar durch niedrigeren Exspirationstrigger', () => {
+  const run = (cycle) => { const s = new Simulation('sepsis_ards', 1, { seed: 3 }); s.apply({ type: 'setVentilator', mode: 'NIV', peep: 8, pinsp: 8, fio2: 0.6, cycle }); s.advance(180); const a0 = s.resp.asyncDouble ?? 0; s.advance(120); return (s.resp.asyncDouble ?? 0) - a0; };
+  assert.ok(run(25) > 5);
+  assert.equal(run(10), 0);
+});
+
+test('Sepsis/ARDS: Stabilisierung unter NIV gilt auf Stufe 1 als gelöst, auf Stufe 3 führt NIV-Versagen zum Fehler „verzögerte Intubation“', () => {
+  const play = (lv) => {
+    const s = new Simulation('sepsis_ards', lv, { seed: 4 });
+    s.apply({ type: 'abg' }); s.apply({ type: 'arterialLine' });
+    s.apply({ type: 'fluid', fluid: 'crystalloid', volumeMl: 1000, durationMin: 20 });
+    s.apply({ type: 'infusion', id: 'norepinephrine', rate: 0.15, unit: 'ugKgMin' });
+    s.apply({ type: 'setVentilator', mode: 'NIV', peep: 10, pinsp: 6, fio2: 0.6, cycle: 10, rise: 0.25 });
+    let ne = 0.15;
+    for (let i = 0; i < 40 && s.outcome.status === 'running'; i++) {
+      s.advance(60);
+      if (s.circ.map < 68) { ne = Math.min(1, ne + 0.05); s.apply({ type: 'infusion', id: 'norepinephrine', rate: ne, unit: 'ugKgMin' }); }
+      if (s.gas.sao2 < 0.92) s.apply({ type: 'setVentilator', fio2: Math.min(1, s.settings.fio2 + 0.1) });
+    }
+    return s;
+  };
+  const a = play(1);
+  assert.equal(a.outcome.status, 'solved');
+  assert.equal(a.airway, 'none');
+  const b = play(3);
+  assert.ok(b.errors.some((e) => e.id === 'delayedIntubation'));
+});
+
+test('NIV-Modi: CPAP entlastet die Atemarbeit kaum, S senkt PaCO2 und Pmus (COPD)', () => {
+  const run = (nivMode) => { const s = new Simulation('copd_hypercapnia', 2, { seed: 3 }); s.apply({ type: 'setVentilator', mode: 'NIV', nivMode, peep: 6, pinsp: 10, fio2: 0.3 }); s.advance(600); return s; };
+  const c = run('CPAP'), p = run('S');
+  assert.ok(p.gas.paco2 < c.gas.paco2 - 10, `PaCO2 S ${p.gas.paco2} vs CPAP ${c.gas.paco2}`);
+  assert.ok(p.resp.pmusAmp < c.resp.pmusAmp, 'Pmus unter S niedriger');
+  assert.equal(c.snapshot().ventilator.ps, 0);
+});
+
+test('NIV S/T beatmet in Apnoe (Narkoseeinleitung), S nicht; Ventilation steigt mit IPAP', () => {
+  const run = (nivMode, ps) => {
+    const s = new Simulation('sepsis_ards', 2, { seed: 4 });
+    s.apply({ type: 'setVentilator', mode: 'NIV', nivMode, peep: 8, pinsp: ps, fio2: 1, backupRate: 14, tiBackup: 1, cycle: 15 });
+    s.advance(180);
+    s.apply({ type: 'drug', id: 'ketamine', doseMgPerKg: 1.5 }); s.apply({ type: 'drug', id: 'rocuronium', doseMgPerKg: 1.2 });
+    s.advance(60);
+    return s;
+  };
+  const sMode = run('S', 12), st = run('ST', 12), stHigh = run('ST', 15);
+  assert.ok(sMode.gas.va < 0.2, 'S: keine Hübe in Apnoe');
+  assert.ok(st.gas.va > 1, `S/T VA ${st.gas.va}`);
+  assert.ok(stHigh.gas.va > st.gas.va, 'höhere Druckunterstützung → mehr VA');
+  assert.ok(st.gas.paco2 < sMode.gas.paco2);
+});
+
+test('NIV: zu empfindlicher Inspirationstrigger bei Leckage → Autotriggerung mit Alarm', () => {
+  const run = (trigger) => { const s = new Simulation('copd_hypercapnia', 2, { seed: 3 }); s.apply({ type: 'setVentilator', mode: 'NIV', nivMode: 'S', peep: 5, pinsp: 10, fio2: 0.3, trigger }); s.advance(300); return s; };
+  const sens = run(0.7), norm = run(2);
+  assert.ok((sens.resp.autoTrig ?? 0) > 3);
+  assert.equal(norm.resp.autoTrig ?? 0, 0);
+});
+
+test('setVentilator übernimmt NIV-Modus und begrenzt Trigger/Backup', () => {
+  const s = new Simulation('copd_hypercapnia', 1, { seed: 1 });
+  s.apply({ type: 'setVentilator', mode: 'NIV', nivMode: 'ST', peep: 5, pinsp: 10, fio2: 0.3, trigger: 50, backupRate: 1, tiBackup: 9 });
+  assert.equal(s.settings.nivMode, 'ST');
+  assert.equal(s.settings.trigger, 10); assert.equal(s.settings.backupRate, 4); assert.equal(s.settings.tiBackup, 2.5);
+  s.apply({ type: 'setVentilator', mode: 'NIV', nivMode: 'XYZ', peep: 5, pinsp: 10, fio2: 0.3 });
+  assert.ok(['CPAP', 'S', 'ST', 'T'].includes(s.settings.nivMode));
+});
+
+test('Blutverlust (LBNP-Muster): MAP lange stabil bei steigender HF, dann Dekompensation bis zum Stillstand', () => {
+  const s = new Simulation(HEALTHY, 1, { seed: 1 });
+  s.advance(120);
+  const bv0 = s.circ.bloodVolume, map0 = s.circ.map, hr0 = s.circ.hr;
+  s.p.bleeding = 0.05;
+  while ((bv0 - s.circ.bloodVolume) / bv0 < 0.15) s.advance(10);
+  assert.ok(Math.abs(s.circ.map - map0) < 8, `MAP bei 15 % Verlust ${s.circ.map.toFixed(0)} vs ${map0.toFixed(0)}`);
+  assert.ok(s.circ.hr > hr0 + 15, `HF ${s.circ.hr.toFixed(0)}`);
+  s.advance(1500);
+  assert.ok(s.arrest.active, 'unbehandelt kein Plateau, sondern Kreislaufstillstand');
+});
+
+test('Spontanatmung unter CPAP: exspiratorischer Spitzenfluss im Bereich der Canterbury-Daten', () => {
+  const s = new Simulation(HEALTHY, 1, { seed: 2 });
+  s.apply({ type: 'setVentilator', mode: 'NIV', nivMode: 'CPAP', peep: 5, pinsp: 0, fio2: 0.21 });
+  s.advance(120);
+  let pef = 0, pif = 0;
+  for (let i = 0; i < 20 / 0.005; i++) { s.advance(0.005); pef = Math.max(pef, -s.resp.flow * 60); pif = Math.max(pif, s.resp.flow * 60); }
+  assert.ok(pef > 15 && pef < 30, `PEF ${pef.toFixed(1)} l/min`);
+  assert.ok(pif > 15 && pif < 30, `PIF ${pif.toFixed(1)} l/min`);
+});
+
+test('Spannungspneumothorax Stufe 4: ohne Entlastung Stillstand nach 4–5 min, nach Entlastung rascher ROSC', () => {
+  const s = new Simulation('polytrauma_shock', 4, { seed: 4 });
+  s.apply({ type: 'setO2Device', device: 'nrb15' });
+  s.advance(30);
+  s.apply({ type: 'bleedingControl' });
+  s.apply({ type: 'fluid', fluid: 'prbc', volumeMl: 1200, durationMin: 10 });
+  while (!s.ptx.active) s.advance(5);
+  const on = s.t;
+  while (!s.arrest.active && s.t < on + 900) s.advance(5);
+  const dtMin = (s.t - on) / 60;
+  assert.ok(dtMin >= 4 && dtMin <= 5.5, `Stillstand ${dtMin.toFixed(1)} min nach Beginn`);
+  s.apply({ type: 'cpr', quality: 'good' });
+  s.advance(10);
+  s.apply({ type: 'decompress' });
+  const t0 = s.t;
+  while (s.arrest.active && s.t < t0 + 300) s.advance(1);
+  assert.ok(!s.arrest.active && s.t - t0 < 180, `ROSC ${(s.t - t0).toFixed(0)} s nach Entlastung`);
+});
+
+test('Trauma-Zielkriterium: systolisch ≥ 80 mmHg (permissive Hypotension)', () => {
+  const c = SCENARIOS.polytrauma_shock.completion.criteria.find((x) => x.metric === 'sbp');
+  assert.equal(c.min, 80);
+});

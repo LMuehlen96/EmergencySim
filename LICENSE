@@ -1,0 +1,11 @@
+Copyright (c) 2026 Lars Mühlen. Alle Rechte vorbehalten.
+
+Diese Software und Dokumentation werden ausschließlich zum Testen und zur fachlichen Begutachtung
+bereitgestellt. Ohne schriftliche Zustimmung des Rechteinhabers ist jede Vervielfältigung, Bearbeitung,
+Verbreitung oder kommerzielle Nutzung untersagt. Eine Lizenz wird durch die Bereitstellung nicht erteilt.
+
+Kein Medizinprodukt. Nicht für klinische Entscheidungen, Diagnostik, Therapie oder Dosierungen.
+
+Enthaltene Fremddaten (VF-EKG-Abschnitte, src/vflibrary.js): CU Ventricular Tachyarrhythmia Database und
+MIT-BIH Malignant Ventricular Ectopy Database, PhysioNet, Open Data Commons Attribution License v1.0
+(https://opendatacommons.org/licenses/by/1-0/).
