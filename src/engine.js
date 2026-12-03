@@ -130,7 +130,7 @@ function bsa(heightCm, weightKg) {
 }
 
 /** Version der Engine (für Feedback und Debriefing). */
-export const ENGINE_VERSION = '0.6.8';
+export const ENGINE_VERSION = '0.7.0';
 
 export class Simulation {
   constructor(scenarioOrId, level = 1, { seed = 1, warmupSec = 900 } = {}) {
@@ -253,6 +253,23 @@ export class Simulation {
   }
 
   // ------------------------------------------------------------------ Hilfsfunktionen
+  /** Geräte-Messung (NIV/PSV): jeder abgegebene Hub (patientengetriggert, zeitgesteuert, Autotrigger) beginnt eine neue Messung. */
+  _deviceBreath(timed) {
+    const r = this.resp;
+    const d = r.dev ?? (r.dev = { list: [], t0: this.t, vOut: 0, timed: false });
+    if (this.t - d.t0 > 0.3) d.list.push({ t: d.t0, dur: this.t - d.t0, vtOut: d.vOut, timed: d.timed });
+    if (d.list.length > 12) d.list.shift();
+    d.t0 = this.t; d.vOut = 0; d.timed = !!timed;
+    r.cur.delivered = (r.cur.delivered ?? 0) + 1;
+  }
+
+  /** Gemessene Atemfrequenz unter NIV/PSV (abgegebene Hübe der letzten 30 s) oder null. */
+  _devRate() {
+    if (!this.supported || (this.niv && this.settings.nivMode === 'CPAP') || !this.resp.dev) return null;
+    const dl = this.resp.dev.list.filter((b) => this.t - b.t < 30);
+    return dl.length >= 2 ? 60 / (dl.reduce((a, b) => a + b.dur, 0) / dl.length) : null;
+  }
+
   _newBreath() {
     return { vtIn: 0, vtOut: 0, ppeak: -Infinity, palvMax: -Infinity, pplatMeasured: null, startT: 0, support: { on: false, done: false, t0: 0, peak: 0, n: 0, tOff: 0, trigT: -1 } };
   }
@@ -423,6 +440,11 @@ export class Simulation {
     r.timeSinceBreath += dt;
 
     if (this.intubation.inProgress || (this.arrest.active && !this.ventilated)) {
+      // Bei Kreislaufstillstand ventiliert NIV nicht (keine Eigenatmung, Maske/Gerät nicht für die Reanimation ausgelegt)
+      if (this.arrest.active && this.niv && !r.nivArrestHint && this.difficulty.hints) {
+        r.nivArrestHint = true;
+        this._log('hint', 'NIV ersetzt bei Kreislaufstillstand keine Beatmung: Beutel-Masken-Beatmung 30:2 oder Atemweg sichern.');
+      }
       this._passive(dt, 0);
       return;
     }
@@ -495,6 +517,8 @@ export class Simulation {
           const rise = Math.min(1, r.cycleT / 0.1);
           r.paw = s.peep + s.pinsp * rise;
           r.flow = ((r.paw - this._pel(r.V)) / this._rInsp()) * leak;
+          // Beutel-Maske: Hubvolumen durch den Beutel begrenzt (Ziel ca. 6–7 ml/kg, sichtbare Thoraxhebung; Kalibrierung)
+          if (s.mode === 'BVM' && r.cur.vtIn >= Math.min(0.6, 0.0065 * this.pbw)) { r.flow = 0; r.paw = this._pel(r.V); }
           r.V += r.flow * dt;
         }
         r.cur.vtIn += Math.max(r.flow, 0) * dt;
@@ -562,6 +586,7 @@ export class Simulation {
       const timedDue = this.niv && (nivMode === 'ST' || nivMode === 'T') && this.t - (r.nivLastTrig ?? -999) >= 60 / Math.max(s.backupRate, 4);
       if (timedDue && !sup.on) {
         sup.on = true; sup.timed = true; sup.t0 = tt; sup.peak = 0; sup.n = (sup.n ?? 0) + 1; sup.trigT = this.t; r.nivLastTrig = this.t;
+        this._deviceBreath(true);
       }
       // Trigger bei inspiratorischem Fluss > ca. 2 l/min. Nach dem Cycling kann eine noch aktive Patientenanstrengung
       // einen zweiten Hub auslösen (Doppeltrigger), frühestens nach einer Refraktärzeit von 0,15 s.
@@ -571,7 +596,7 @@ export class Simulation {
       const patientTriggerAllowed = !(this.niv && nivMode === 'T');
       // Autotriggerung: sehr empfindlicher Trigger plus Maskenleckage löst Hübe ohne Patientenanstrengung aus (Kalibrierung)
       const autoTrig = this.niv && (s.trigger ?? 2) < 1 && !sup.on && r.phase === 'exp' && tt - (sup.tOff ?? 0) > 0.6 && this.rng() < 0.4 * this._nivLeak() * dt * 10;
-      if (autoTrig) { r.autoTrig = (r.autoTrig ?? 0) + 1; r.lastAutoT = this.t; sup.on = true; sup.t0 = tt; sup.peak = 0; sup.n = (sup.n ?? 0) + 1; sup.trigT = this.t; r.nivLastTrig = this.t; }
+      if (autoTrig) { r.autoTrig = (r.autoTrig ?? 0) + 1; r.lastAutoT = this.t; sup.on = true; sup.t0 = tt; sup.peak = 0; sup.n = (sup.n ?? 0) + 1; sup.trigT = this.t; r.nivLastTrig = this.t; this._deviceBreath(false); }
       if (patientTriggerAllowed && canTrigger && r.flow > trigFlow) {
         if (sup.done) {
           r.asyncDouble = (r.asyncDouble ?? 0) + 1;
@@ -582,6 +607,7 @@ export class Simulation {
           }
         }
         sup.on = true; sup.timed = false; sup.t0 = tt; sup.peak = 0; sup.n = (sup.n ?? 0) + 1; sup.trigT = this.t; r.nivLastTrig = this.t;
+        this._deviceBreath(false);
       }
       if (sup.on) {
         const ts = tt - sup.t0;
@@ -601,7 +627,7 @@ export class Simulation {
     r.pmus = pmus;
     r.phase = tt < ti ? 'insp' : 'exp';
     if (r.flow > 0) r.cur.vtIn += r.flow * dt;
-    else r.cur.vtOut += -r.flow * dt;
+    else { r.cur.vtOut += -r.flow * dt; if (r.dev) r.dev.vOut += -r.flow * dt; }
     r.cur.palvMax = Math.max(r.cur.palvMax, this._pel(r.V));
     r.cur.ppeak = Math.max(r.cur.ppeak, r.paw);
     r.pmeanAcc += r.paw;
@@ -673,7 +699,9 @@ export class Simulation {
 
     // alveoläre Ventilation des abgelaufenen Atemzugs
     const vt = Math.max(breath.vtOut, 0);
-    const vd = this._vdAnat() + this._vdApparatus() + this._vdAlvFrac() * vt;
+    // mehrere abgegebene Hübe in einem Patientenzyklus (S/T-Backup): Totraum je Hub
+    const nDel = Math.max(1, breath.delivered ?? 1);
+    const vd = (this._vdAnat() + this._vdApparatus()) * nDel + this._vdAlvFrac() * vt;
     const leak = this.settings.mode === 'BVM' ? 0.75 : this.niv ? 0.95 : 1;
     const vaInst = (Math.max(0, vt - vd) * 60 * leak) / Math.max(breath.dur, 0.5);
     r.vaBreath = vaInst;
@@ -704,10 +732,16 @@ export class Simulation {
     }
     if (!this.ventilated) this._planSpontaneousBreath();
 
+    const prevSup = r.cur.support;
     r.cycleT = 0;
     r.cur = this._newBreath();
     r.cur.startT = this.t;
     r.cur.vStart = r.V;
+    // Ein laufender Geräte-Hub (z. B. Backup-Hub) endet nicht, nur weil der Patient einen neuen Atemzyklus beginnt
+    if (prevSup?.on) {
+      const elapsed = breath.dur - prevSup.t0;
+      r.cur.support = { ...prevSup, t0: -elapsed, n: 1, done: false };
+    }
   }
 
   _spontaneousDrive() {
@@ -2231,24 +2265,33 @@ export class Simulation {
         ecg: this._ecg(),
         spo2,
         etco2: this.capnography ? Math.round(this._etco2()) : null,
-        rr: Math.round(ventilated ? this.settings.rr : this.resp.timeSinceBreath > 10 || this.arrest.active ? 0 : this.resp.spont.rr),
+        rr: Math.round(ventilated ? this.settings.rr : this.resp.timeSinceBreath > 10 || this.arrest.active ? 0 : this._devRate() ?? this.resp.spont.rr),
         abp: this.artLine.placed ? { sys: Math.round(c.sys), dia: Math.round(c.dia), map: Math.round(c.map) } : null,
         nibp: this.nibp.value,
         temperature: +this.met.temp.toFixed(1),
         vigilance: this._vigilance(),
       },
       ventilator: (ventilated || this.supported || (this.airway === 'tube' && this.settings.mode === 'OFF')) && last
-        ? {
+        ? (() => {
+          // NIV/PSV: Frequenz, VTe und AMV wie am Gerät aus den abgegebenen Hüben der letzten ca. 30 s
+          const dl = this.supported && !(this.niv && this.settings.nivMode === 'CPAP') && this.resp.dev ? this.resp.dev.list.filter((b) => this.t - b.t < 30) : [];
+          const devOk = dl.length >= 2;
+          if (this.arrest.active && !ventilated) return { mode: this.settings.mode, rrMeasured: 0, ps: null, nivMode: this.niv ? this.settings.nivMode : null, leak: this.niv ? Math.round(this._nivLeak() * 100) : null, backupShare: null, rsbi: null, vte: 0, vtPerKg: 0, mv: 0, ppeak: this.settings.peep, pmean: this.settings.peep, pplat: null, peep: this.settings.peep, cdyn: null, breathDur: null };
+          const durM = devOk ? dl.reduce((a, b) => a + b.dur, 0) / dl.length : last.dur;
+          const vtM = devOk ? dl.slice(-3).reduce((a, b) => a + b.vtOut, 0) / Math.min(3, dl.length) : last.vtOut;
+          const mvM = devOk ? (dl.reduce((a, b) => a + b.vtOut, 0) * 60) / dl.reduce((a, b) => a + b.dur, 0) : (last.vtOut * 60) / Math.max(last.dur, 0.5);
+          return {
             mode: this.settings.mode,
-            rrMeasured: Math.round(60 / Math.max(last.dur, 0.5)),
+            rrMeasured: Math.round(60 / Math.max(durM, 0.5)),
+            backupShare: devOk ? Math.round((dl.filter((b) => b.timed).length / dl.length) * 100) : null,
             ps: this.supported ? (this.niv && this.settings.nivMode === 'CPAP' ? 0 : this.settings.pinsp) : null,
             nivMode: this.niv ? this.settings.nivMode : null,
             leak: this.niv ? Math.round(this._nivLeak() * 100) : null,
             // Rapid Shallow Breathing Index (f/VT, Atemzüge/min/l) bei Spontanatmung
             rsbi: !ventilated ? Math.round(60 / Math.max(last.dur, 0.5) / Math.max(last.vtOut, 0.05)) : null,
-            vte: Math.round(last.vtOut * 1000),
-            vtPerKg: +((last.vtOut * 1000) / this.pbw).toFixed(1),
-            mv: +((last.vtOut * 60) / Math.max(last.dur, 0.5)).toFixed(1),
+            vte: Math.round(vtM * 1000),
+            vtPerKg: +((vtM * 1000) / this.pbw).toFixed(1),
+            mv: +mvM.toFixed(1),
             ppeak: +last.ppeak.toFixed(1),
             pmean: +last.pmean.toFixed(1),
             pplat: last.pplatMeasured !== null ? +last.pplatMeasured.toFixed(1) : this.mechanics?.pplat !== undefined && this.t - this.mechanics.t < 120 ? +this.mechanics.pplat.toFixed(1) : null,
@@ -2256,7 +2299,8 @@ export class Simulation {
             // dynamische Compliance wie am Respirator: VTe / (Ppeak − PEEP), enthält Widerstandsanteil
             cdyn: ventilated && this.settings.mode !== 'BVM' ? Math.round((last.vtOut * 1000) / Math.max(last.ppeak - this.settings.peep, 1)) : null,
             breathDur: last.dur,
-          }
+          };
+        })()
         : null,
       waves: this.waves,
       waveDt: DT * WAVE_EVERY,

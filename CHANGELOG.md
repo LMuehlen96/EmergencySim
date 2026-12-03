@@ -1,5 +1,13 @@
 # Änderungsprotokoll
 
+## 0.7.0 – 03.12.2026
+- Beatmung unter Reanimation korrigiert: Beutel-Masken-Beatmung jetzt direkt in der Reanimationskarte (10/min, FiO2 1,0) mit Statusanzeige; wird in Checkliste und Debriefing gewertet.
+- Beutelhub auf ca. 6,5 ml/kg PBW (max. 600 ml) begrenzt; vorher bis > 1 l durch die vereinfachte Druckvorgabe.
+- NIV im Kreislaufstillstand: keine Ventilation mehr. Das Gerät zeigt keine veralteten Werte mehr (zuvor AF 12, VTe 585). Hinweis auf Beutel-Maske oder Atemweg. NIV zählt nicht mehr als Atemwegsmaßnahme in der Reanimations-Checkliste.
+
+## 0.6.9 – 03.12.2026
+- Fehler NIV S/T behoben: Bei Patientenfrequenz unter der Backup-Frequenz wurden die Backup-Hübe zwar abgegeben, aber Monitor und Gerät zeigten die Patientenfrequenz; ein laufender Backup-Hub konnte abbrechen. Frequenz, VTe und AMV jetzt aus den abgegebenen Hüben, Anzeige des Backup-Anteils.
+
 ## 0.6.8 – 03.12.2026
 - Tastenkürzel V: Vigilanz prüfen (Stufe 3–4). Zeitraffer 2× und 16× ergänzt, Tasten + / − schalten das Tempo stufenweise.
 

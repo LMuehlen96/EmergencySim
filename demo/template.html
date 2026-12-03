@@ -254,6 +254,7 @@ button.attn{animation:pulse 1.2s ease-in-out infinite}
     <section class="card als" aria-labelledby="hAls" id="alsCard" data-tab="als">
       <h2 id="hAls"><span class="abc">ALS</span>Reanimation</h2>
       <div class="row"><button id="cprGood" class="pri">Herzdruckmassage starten</button><button id="cprPoor">CPR schlecht (Übung)</button><button id="cprStop">CPR stoppen</button></div>
+      <div class="row"><button id="bvmAls" title="Beutel-Masken-Beatmung mit O2 (FiO2 1,0)">Beutel-Masken-Beatmung</button><span class="hint" id="alsVent"></span></div>
       <div class="row"><button id="rhythm">Rhythmus-/Pulskontrolle</button>
         <label>Energie<select id="joules"><option>120</option><option selected>150</option><option>200</option><option>360</option></select></label><button id="shock" class="danger">Schock</button></div>
       <div class="row"><button id="adr">Adrenalin 1 mg</button><button id="amio">Amiodaron 300/150 mg</button></div>
@@ -591,6 +592,8 @@ function updNivForm() {
 updNivForm();
 $('nivOff').addEventListener('click', () => act({ type: 'setVentilator', mode: 'OFF' }));
 $('bvm').addEventListener('click', () => act({ type: 'setVentilator', mode: 'BVM', peep: 5, pinsp: 15, rr: 12, fio2: 1, ti: 1 }));
+// Reanimation: Beutel-Masken-Beatmung (ERC: 30:2 bzw. 10/min mit gesichertem Atemweg; hier vereinfacht 10/min)
+$('bvmAls').addEventListener('click', () => act({ type: 'setVentilator', mode: 'BVM', peep: 5, pinsp: 15, rr: 10, fio2: 1, ti: 1 }));
 document.querySelectorAll('[data-drug]').forEach((b) => b.addEventListener('click', () => {
   const id = b.dataset.drug; const inp = { propofol: 'dProp', ketamine: 'dKet', rocuronium: 'dRoc' }[id];
   act({ type: 'drug', id, doseMgPerKg: +$(inp).value });
@@ -802,12 +805,14 @@ function renderNumbers() {
   tile('tSp', m.spo2 !== null && m.spo2 < 88);
   tile('tBp', s.arrest || map < 60);
   const v = s.ventilator, st = s.settings;
+  // Beatmungsstatus in der Reanimationskarte
+  $('alsVent').innerHTML = st.mode === 'BVM' ? `Beatmung: <b>Beutel-Maske</b>, AF ${v?.rrMeasured ?? '–'}/min, VTe ${v?.vte ?? '–'} ml` : sim.airway === 'tube' && ['VC', 'PC'].includes(st.mode) ? `Beatmung: <b>Respirator über Tubus</b> (${st.mode})` : st.mode === 'NIV' ? `<span class="bad">NIV beatmet im Kreislaufstillstand nicht</span>` : 'Beatmung: <b>keine</b>';
   const modeTxt = { OFF: s.airway === 'tube' ? 'T-Stück (spontan)' : 'keine Beatmung', VC: 'VC-CMV', PC: 'PC-CMV', BVM: 'Beutel-Maske', NIV: 'NIV', PSV: 'PSV/CPAP' }[st.mode];
   const common = v ? `<span>VTe<b>${v.vte}</b> ml</span><span>VT/PBW<b>${v.vtPerKg}</b> ml/kg</span><span>AF<b>${v.rrMeasured}</b> /min</span><span>MV<b>${v.mv}</b> l/min</span><span>Ppeak<b>${v.ppeak}</b></span><span>Pmean<b>${v.pmean}</b></span>` : '';
   $('vent').innerHTML = `<span>Modus<b>${modeTxt}</b></span><span>FiO2<b>${s.fio2.toFixed(2)}</b></span>` + (v
     ? v.mode === 'NIV' || v.mode === 'PSV' || v.mode === 'OFF'
       ? v.mode === 'NIV'
-        ? common + `<span>NIV<b>${{ CPAP: 'CPAP', S: 'S', ST: 'S/T', T: 'T' }[v.nivMode] ?? ''}</b></span>` + (v.nivMode === 'CPAP' ? `<span>CPAP<b>${v.peep}</b></span>` : `<span>IPAP/EPAP<b>${v.peep + v.ps}/${v.peep}</b> cmH2O</span>`) + `<span>Leckage<b>${v.leak}</b> %</span>`
+        ? common + `<span>NIV<b>${{ CPAP: 'CPAP', S: 'S', ST: 'S/T', T: 'T' }[v.nivMode] ?? ''}</b></span>` + (v.nivMode === 'CPAP' ? `<span>CPAP<b>${v.peep}</b></span>` : `<span>IPAP/EPAP<b>${v.peep + v.ps}/${v.peep}</b> cmH2O</span>`) + `<span>Leckage<b>${v.leak}</b> %</span>` + ((v.nivMode === 'ST' || v.nivMode === 'T') && v.backupShare !== null ? `<span title="Anteil zeitgesteuerter Hübe der letzten 30 s">Backup<b>${v.backupShare}</b> %</span>` : '')
         : common + `<span>PEEP<b>${v.mode === 'OFF' ? 0 : v.peep}</b></span><span>PS<b>${v.ps ?? 0}</b> cmH2O</span>` + (v.rsbi !== null ? `<span>RSBI<b>${v.rsbi}</b> /min/l</span>` : '')
       : common + `<span>Pplat<b>${v.pplat ?? '–'}</b></span><span>PEEP<b>${v.peep}</b> cmH2O</span>`
     : '') + (s.alarms.length ? s.alarms.map((x) => `<span class="valarm">⚠ ${esc(x)}</span>`).join('') : '');

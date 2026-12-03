@@ -392,7 +392,7 @@ export const SCENARIOS = {
         { id: 'cpr', label: 'Herzdruckmassage begonnen', action: 'cpr' },
         { id: 'shock', label: 'Defibrillation', action: 'defibrillate' },
         { id: 'adr', label: 'Adrenalin', action: 'arrestDrug' },
-        { id: 'airway', label: 'Atemweg/Beatmung (Beutel oder Tubus)', action: ['setVentilator', 'intubate'] },
+        { id: 'airway', label: 'Atemweg/Beatmung (Beutel oder Tubus)', action: ['setVentilator', 'intubate'], anyMode: ['BVM', 'VC', 'PC'] },
         { id: 'abg', label: 'BGA nach ROSC', action: 'abg' },
       ],
       criticalErrors: ['severeHypoxemia', 'sustainedHypotension', 'paralysisWithoutHypnosis', 'apneaUnventilated', 'injuriousVentilation'],

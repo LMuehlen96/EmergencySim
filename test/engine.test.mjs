@@ -714,3 +714,29 @@ test('Trauma-Zielkriterium: systolisch ≥ 80 mmHg (permissive Hypotension)', ()
   const c = SCENARIOS.polytrauma_shock.completion.criteria.find((x) => x.metric === 'sbp');
   assert.equal(c.min, 80);
 });
+
+test('NIV S/T: Patientenfrequenz unter Backup → Gerät gibt mindestens die Backup-Frequenz ab und zeigt sie an', () => {
+  const s = new Simulation('copd_hypercapnia', 1, { seed: 3 });
+  s.apply({ type: 'setVentilator', mode: 'NIV', nivMode: 'ST', peep: 5, pinsp: 10, fio2: 0.3, backupRate: 16, tiBackup: 1 });
+  s.apply({ type: 'drug', id: 'morphine', doseMg: 30 });
+  s.advance(180);
+  assert.ok(s.resp.spont.rr < 15, `Patient ${s.resp.spont.rr.toFixed(1)}/min`);
+  let onsets = 0, prev = false; const t0 = s.t;
+  while (s.t < t0 + 60) { s.advance(0.005); const on = s.resp.cur.support.on; if (on && !prev) onsets++; prev = on; }
+  const sn = s.snapshot();
+  assert.ok(onsets >= 15, `abgegebene Hübe ${onsets}/min`);
+  assert.ok(sn.ventilator.rrMeasured >= 15 && sn.monitor.rr >= 15, `Anzeige Gerät ${sn.ventilator.rrMeasured}, Monitor ${sn.monitor.rr}`);
+  assert.ok(sn.ventilator.backupShare > 50);
+});
+
+test('Reanimation: Beutel-Masken-Beatmung ventiliert und zählt, NIV nicht (keine veralteten Messwerte)', () => {
+  const run = (vent) => { const s = new Simulation('vf_acs', 2, { seed: 2 }); while (!s.arrest.active) s.advance(5); s.apply({ type: 'cpr', quality: 'good' }); s.apply(vent); s.advance(90); return s; };
+  const bvm = run({ type: 'setVentilator', mode: 'BVM', peep: 5, pinsp: 15, rr: 10, fio2: 1, ti: 1 });
+  const niv = run({ type: 'setVentilator', mode: 'NIV', nivMode: 'ST', peep: 5, pinsp: 10, fio2: 1, backupRate: 12 });
+  assert.ok(bvm.gas.va > 0.5 && bvm.gas.pao2 > 150, `BVM VA ${bvm.gas.va.toFixed(2)}, PaO2 ${bvm.gas.pao2.toFixed(0)}`);
+  const vte = bvm.snapshot().ventilator.vte; assert.ok(vte > 350 && vte < 700, `BVM-Hub ${vte} ml`);
+  assert.ok(niv.gas.va < 0.01, `NIV VA ${niv.gas.va}`);
+  assert.equal(niv.snapshot().ventilator.vte, 0);
+  const cl = (s) => s._checklist().find((c) => c.id === 'airway').done;
+  assert.equal(cl(bvm), true); assert.equal(cl(niv), false);
+});

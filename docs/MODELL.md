@@ -1,6 +1,6 @@
 # Physiologie-Engine Beatmung & Kreislauf – Modellbeschreibung
 
-Stand: 03.12.2026 · Version 0.6.6 (Prototyp)
+Stand: 03.12.2026 · Version 0.7.0 (Prototyp)
 
 > Lehr- und Forschungsmodell. Keine Medizinprodukt-Software, nicht für klinische Entscheidungen oder Dosierungen. Alle Werte mit dem Vermerk **Kalibrierung** sind Annahmen des Modells, die so gewählt wurden, dass sich das Verhalten qualitativ plausibel ergibt. Sie sind **keine** Literaturwerte und müssen vor einem Produkteinsatz fachlich geprüft werden.
 
@@ -245,6 +245,8 @@ Abgebildet sind die an NIV-Geräten üblichen Grundeinstellungen (geräteneutral
 - **Modus S (spontan):** jeder Hub patientengetriggert (Flow-Trigger), flowgesteuert beendet. In Apnoe keine Hübe.
 - **Modus S/T:** wie S, zusätzlich zeitgesteuerte, druckkontrollierte Hübe (Backup-Frequenz, Backup-Ti), sobald seit dem letzten Hub das Backup-Intervall verstrichen ist. Nutzbar für Hypoventilation und für die Narkoseeinleitung: Präoxygenierung mit NIV senkt die Hypoxämierate bei Notfallintubation gegenüber der O2-Maske (PREOXI, n = 1301 [24]); im Modell überbrückt der S/T-Backup zusätzlich die Apnoe bis zur Laryngoskopie. Ob dieses Weiterbeatmen klinisch dem Studienprotokoll entspricht, ist im Modell nicht geprüft.
 - **Modus T:** nur zeitgesteuerte Hübe; Patientenanstrengungen lösen keine Hübe aus (Asynchronie bei wachem Patienten möglich).
+- **Beatmung im Kreislaufstillstand (0.7.0):** Wirksam ventilieren nur Beutel-Maske und Respirator (VC/PC). Beim Beutel wird der Hub bei ca. 6,5 ml/kg PBW (höchstens 600 ml) beendet. Das ist eine Kalibrierungsannahme, angelehnt an die ERC-Vorgabe „sichtbare Thoraxhebung“ (ca. 6–7 ml/kg) und nicht aus Messdaten abgeleitet. NIV erzeugt im Stillstand keine Ventilation; Messwerte des Geräts stehen dann auf 0. Kompressionsbedingte Ventilation unter Thoraxkompression ist nicht modelliert.
+- **Gemessene Werte unter NIV/PSV (korrigiert in 0.6.9):** Atemfrequenz, VTe und Atemminutenvolumen werden wie am Gerät aus den tatsächlich abgegebenen Hüben der letzten 30 s berechnet (patientengetriggert, zeitgesteuert, Autotrigger), nicht mehr aus dem Atemzyklus des Patienten; zusätzlich wird der Anteil der Backup-Hübe angezeigt. Ein laufender Backup-Hub wird nicht mehr abgebrochen, wenn der Patient einen neuen Atemzyklus beginnt, und für die alveoläre Ventilation zählt der Totraum je abgegebenem Hub. Zuvor zeigte der Monitor bei S/T die (niedrigere) Patientenfrequenz an, obwohl das Gerät Backup-Hübe abgab.
 - **IPAP/EPAP:** Eingabe absolut; Druckunterstützung = IPAP − EPAP. Hinweis bei IPAP > 20 cmH2O (Mageninsufflation).
 - **Inspirationstrigger (0,5–10 l/min):** Schwelle für den Flow-Trigger. Unter 1 l/min bei Leckage Autotriggerung (Alarm „Autotriggerung“); hohe Werte verzögern den Trigger und erhöhen die Triggerarbeit (Druckeinbruch unter EPAP vor dem Hub).
 - **Rampe (0,05–0,4 s)** und **Exspirationstrigger (5–70 % des Spitzenflusses)** wie bisher.
