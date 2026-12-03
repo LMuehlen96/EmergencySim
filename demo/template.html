@@ -162,7 +162,7 @@ button.attn{animation:pulse 1.2s ease-in-out infinite}
   <div class="curcase"><span class="sub">Aktueller Fall</span><b id="curCase">–</b></div>
   <button id="restart" class="pri">Fall wählen</button>
   <div class="seg" role="group" aria-label="Zeitraffer (Leertaste: Pause)">
-    <button data-sp="0" id="pauseBtn" title="Pause (Leertaste)">❚❚</button><button data-sp="1">1×</button><button data-sp="4">4×</button><button data-sp="8">8×</button>
+    <button data-sp="0" id="pauseBtn" title="Pause (Leertaste)">❚❚</button><button data-sp="1" title="Echtzeit (+/− ändert das Tempo)">1×</button><button data-sp="2" title="Zeitraffer 2×">2×</button><button data-sp="4" title="Zeitraffer 4×">4×</button><button data-sp="8" title="Zeitraffer 8×">8×</button><button data-sp="16" title="Zeitraffer 16×">16×</button>
   </div>
   <div class="seg" role="group" aria-label="Fall">
     <button id="vigBtn">Vignette</button><button id="debriefBtn">Debriefing</button><button id="trainerBtn" title="Öffnet ein zweites Fenster zur Steuerung durch Trainer">Trainer</button><button id="fbBtn" title="Rückmeldung an die Entwickler (mit Fallkontext)">Feedback</button><button id="helpBtn" title="Kurzanleitung und Tastenkürzel">?</button>
@@ -357,7 +357,7 @@ button.attn{animation:pulse 1.2s ease-in-out infinite}
     <li>Der Fall ist gelöst, wenn alle Ziele 5 min stabil erfüllt sind; dann öffnet sich das Debriefing.</li>
   </ol>
   <h2>Tastenkürzel</h2>
-  <table class="sc"><tr><td>Leertaste</td><td>Pause / weiter</td></tr><tr><td>1 – 7</td><td>Bereiche wechseln</td></tr><tr><td>0</td><td>alle Bereiche</td></tr><tr><td>B</td><td>BGA abnehmen</td></tr><tr><td>D</td><td>Debriefing</td></tr><tr><td>Esc</td><td>Fenster schließen</td></tr></table>
+  <table class="sc"><tr><td>Leertaste</td><td>Pause / weiter</td></tr><tr><td>+ / −</td><td>Zeitraffer schneller / langsamer (1×, 2×, 4×, 8×, 16×)</td></tr><tr><td>1 – 7</td><td>Bereiche wechseln</td></tr><tr><td>0</td><td>alle Bereiche</td></tr><tr><td>B</td><td>BGA abnehmen</td></tr><tr><td>D</td><td>Debriefing</td></tr><tr><td>V</td><td>Vigilanz prüfen (Stufe 3–4, 10 s Anzeige)</td></tr><tr><td>Esc</td><td>Fenster schließen</td></tr></table>
   <p class="hint">Kürzel wirken nicht, solange ein Eingabefeld aktiv ist.</p>
   <h2>Datenquellen</h2>
   <p class="hint">Kammerflimmern im EKG: reale Abschnitte aus der CU Ventricular Tachyarrhythmia Database (Nolle FM et al., Computers in Cardiology 1986) und der MIT-BIH Malignant Ventricular Ectopy Database (Greenwald SD, 1986), beide über PhysioNet (Goldberger AL et al., Circulation 2000), Lizenz ODC-By 1.0. Physiologie: eigenes Modell, Quellen in der Modelldokumentation.</p>
@@ -493,6 +493,13 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === '0') showTab('all');
   else if (e.key === 'b' || e.key === 'B') act({ type: 'abg' });
   else if (e.key === 'd' || e.key === 'D') showDebrief();
+  else if (e.key === '+' || e.key === '-' || e.key === '−') {
+    // Zeitraffer stufenweise: 1 → 2 → 4 → 8 → 16 (Minus zurück, aus der Pause startet Minus/Plus mit 1×)
+    const steps = [1, 2, 4, 8, 16], cur = speed === 0 ? 0 : steps.indexOf(speed);
+    const next = speed === 0 ? 1 : steps[Math.max(0, Math.min(steps.length - 1, (cur < 0 ? 0 : cur) + (e.key === '+' ? 1 : -1)))];
+    setSpeed(next); toast(`Tempo ${next}×`);
+  }
+  else if ((e.key === 'v' || e.key === 'V') && sim) { const vb = $('vigCheck'); if (vb && vb.offsetParent !== null) vb.click(); else toast('Vigilanz wird auf dieser Stufe dauerhaft angezeigt'); }
 });
 $('helpBtn').addEventListener('click', () => $('helpOv').classList.add('show'));
 // Feedback: GitHub-Issue (Formular .github/ISSUE_TEMPLATE/feedback.yml) oder Text zum Kopieren
@@ -1028,7 +1035,7 @@ function renderTrainer() {
   <section class="card"><h2>Ereignisse auslösen</h2>
     <div class="row"><button data-ev="vf" class="danger">Kammerflimmern</button><button data-ev="ptx">Spannungspneumothorax</button><button data-ev="secretion">Tubusverlegung (Sekret)</button></div>
     <div class="row"><button data-ev="bronchospasm">Bronchospasmus</button><button data-ev="vasoplegia">Vasoplegie</button><button data-ev="bleed">Neue Blutung</button><button data-ev="extubation">Akzidentelle Extubation</button></div></section>
-  <section class="card"><h2>Ablauf</h2><div class="row"><button data-sp="0">Pause</button><button data-sp="1">1×</button><button data-sp="4">4×</button><button data-sp="8">8×</button><button id="trDeb">Debriefing zeigen</button></div></section>
+  <section class="card"><h2>Ablauf</h2><div class="row"><button data-sp="0">Pause</button><button data-sp="1">1×</button><button data-sp="2">2×</button><button data-sp="4">4×</button><button data-sp="8">8×</button><button data-sp="16">16×</button><button id="trDeb">Debriefing zeigen</button></div></section>
   <section class="card"><h2>Letzte Maßnahmen</h2><div id="trAct" class="sub"></div><h2 style="margin-top:10px">Schwere Fehler</h2><div id="trErr" class="sub"></div></section>
   </div></main>`;
   if (!bc) { $('trState').textContent = 'BroadcastChannel wird von diesem Browser nicht unterstützt.'; return; }

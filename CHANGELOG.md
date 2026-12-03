@@ -1,5 +1,8 @@
 # Änderungsprotokoll
 
+## 0.6.8 – 03.12.2026
+- Tastenkürzel V: Vigilanz prüfen (Stufe 3–4). Zeitraffer 2× und 16× ergänzt, Tasten + / − schalten das Tempo stufenweise.
+
 ## 0.6.7 – 03.12.2026
 - Lernziele und Lösungsfokus nicht mehr in der Fallanzeige (verrieten z. B. die Intubation); jetzt im Trainer-Fenster und im Debriefing. Fallbeschreibungen nur noch mit Patientenschilderung.
 

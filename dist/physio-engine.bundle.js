@@ -765,7 +765,7 @@ function bsa(heightCm, weightKg) {
 }
 
 /** Version der Engine (für Feedback und Debriefing). */
-const ENGINE_VERSION = '0.6.7';
+const ENGINE_VERSION = '0.6.8';
 
 class Simulation {
   constructor(scenarioOrId, level = 1, { seed = 1, warmupSec = 900 } = {}) {
