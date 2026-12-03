@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Beatmung & Kreislauf – Simulator</title>
+<title>EmergencySim – Beatmung & Kreislauf</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22120%22%20height%3D%22120%22%20viewBox%3D%220%200%20120%20120%22%20role%3D%22img%22%20aria-label%3D%22EmergencySim%22%3E%3Crect%20width%3D%22120%22%20height%3D%22120%22%20rx%3D%2226%22%20fill%3D%22%230B1118%22/%3E%3Cpath%20d%3D%22M57%2044%20C49%2031%2028%2032%2022%2050%20C16%2068%2033%2087%2057%20102%20Z%22%20fill%3D%22%23F97366%22/%3E%3Cpath%20d%3D%22M63%2044%20C71%2031%2092%2032%2098%2050%20C104%2068%2087%2087%2063%20102%20Z%22%20fill%3D%22%23FB9A8E%22/%3E%3Cpath%20d%3D%22M8%2068%20H44%20L51%2050%20L58%2088%20L64%2068%20H112%22%20fill%3D%22none%22%20stroke%3D%22%230B1118%22%20stroke-width%3D%2216%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22/%3E%3Cpath%20d%3D%22M8%2068%20H44%20L51%2050%20L58%2088%20L64%2068%20H112%22%20fill%3D%22none%22%20stroke%3D%22%23E6EDF3%22%20stroke-width%3D%228%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
@@ -150,11 +151,13 @@ button.attn{animation:pulse 1.2s ease-in-out infinite}
 .busy{position:fixed;inset:0;display:none;place-items:center;background:rgba(0,0,0,.4);color:#fff;font-size:18px;z-index:10}.busy.show{display:grid}
 @media(max-width:900px){.tabs kbd{display:none}.mechgrid{grid-template-columns:1fr 1fr}.mechtxt{grid-column:span 2}.mon{grid-template-columns:1fr}.waves{min-height:280px}main{grid-template-columns:1fr}.vit{grid-template-columns:repeat(3,1fr)}.tile.wide{grid-column:span 3}}
 @media(max-width:520px){.vit{grid-template-columns:1fr 1fr}.tile.wide{grid-column:span 2}}
+
+.brandmark{display:flex;align-items:center;margin-right:10px;flex:0 0 auto}
 </style>
 </head>
 <body>
 <div class="top">
-  <div class="grow"><h1>Beatmung & Kreislauf</h1><div class="sub">Simulator · Prototyp</div></div>
+  <div class="brandmark"><svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 120 120" aria-hidden="true"><path d="M57 44 C49 31 28 32 22 50 C16 68 33 87 57 102 Z" fill="#E0513F"/><path d="M63 44 C71 31 92 32 98 50 C104 68 87 87 63 102 Z" fill="#F2806F"/><path d="M60 12 V40 M60 40 Q53 44 49 50 M60 40 Q67 44 71 50" fill="none" stroke="#0B1118" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 68 H40 L46 68 L51 52 L58 86 L63 68 H112" fill="none" stroke="#FFFFFF" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 68 H40 L46 68 L51 52 L58 86 L63 68 H112" fill="none" stroke="#0B1118" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="grow"><h1>Emergency<span style="color:#E0513F">Sim</span></h1><div class="sub">Beatmung &amp; Kreislauf · Testversion</div></div>
   <select id="scSel" hidden></select><select id="lvSel" hidden></select>
   <div class="curcase"><span class="sub">Aktueller Fall</span><b id="curCase">–</b></div>
   <button id="restart" class="pri">Fall wählen</button>

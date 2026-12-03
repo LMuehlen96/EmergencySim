@@ -1,6 +1,7 @@
 # Änderungsprotokoll
 
 ## 0.6.6 – 03.12.2026
+- Logo (Richtung „Herz-Lunge“) im Kopf und als Favicon; SVG-Dateien in `assets/logo/`.
 - Feedback-Knopf im Simulator (GitHub-Formular mit Fallkontext oder Text zum Kopieren); Testanleitung.
 
 ## 0.6.5 – 02.12.2026
