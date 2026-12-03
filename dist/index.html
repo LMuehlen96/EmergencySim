@@ -96,7 +96,8 @@ button.danger{background:#c62f26;color:#fff;border-color:#c62f26}
 .abc{display:inline-block;min-width:1.9em;padding:0 5px;margin-right:6px;border-radius:5px;background:var(--acc);color:light-dark(#fff,#04121a);font-size:12px;text-align:center}
 .sub2{font-size:12px;font-weight:600;color:var(--mut);margin:10px 0 4px;text-transform:uppercase;letter-spacing:.04em}
 .row{align-items:flex-end}
-.exam{font-size:13px;margin:0 0 8px}.exam ul{margin:4px 0;padding-left:18px}.exam:empty{display:none}
+.crit{border:1px solid var(--line,#ccc);border-left:4px solid #c0392b;border-radius:8px;padding:8px 12px;margin:10px 0}.crit h3{margin:0 0 4px;font-size:15px}.crit .ch{margin:8px 0 2px;font-weight:600;font-size:13px}.crit ol,.crit ul{margin:2px 0;padding-left:18px}.crit .lp{background:rgba(46,125,50,.08);padding:6px 8px;border-radius:6px}
+.exam.stale{opacity:.55}.exam{font-size:13px;margin:0 0 8px}.exam ul{margin:4px 0;padding-left:18px}.exam:empty{display:none}
 .mech{background:#0a1116;color:#cfd8de;border-top:1px solid #16212a;padding:4px max(3vw,14px) 10px}
 .mech summary{cursor:pointer;font-size:13px;padding:6px 0;color:#9fb0bb}
 .mechgrid{display:grid;grid-template-columns:repeat(2,minmax(0,260px)) minmax(0,1fr);gap:14px;align-items:start}
@@ -1087,6 +1088,7 @@ function perfusorEquivalents(ugKgMin, weightKg, concentrationMgPerMl) {
 const RHYTHMS = { PEA: 'pulslose elektrische Aktivität', VF: 'Kammerflimmern', pVT: 'pulslose ventrikuläre Tachykardie', ASY: 'Asystolie' };
 const ARREST_CAUSES = {
   hypoxia: 'Hypoxie', hypovolemia: 'Hypovolämie', tension: 'Spannungspneumothorax', hyperinflation: 'dynamische Überblähung', acidosis: 'schwere Azidose', vasoplegia: 'distributiver Schock (Vasoplegie)', cardiac: 'primär kardial',
+  hypercapnia: 'Hyperkapnie mit respiratorischer Azidose (Hypoventilation)', circulatory: 'Kreislaufversagen ohne eindeutige Einzelursache',
 };
 
 const ALS_ERRORS = ['cardiacArrest', 'cprDelayed', 'lowCprFraction', 'inappropriateShock', 'cprWithPulse', 'prematureExtubation'];
@@ -1143,7 +1145,7 @@ function bsa(heightCm, weightKg) {
 }
 
 /** Version der Engine (für Feedback und Debriefing). */
-const ENGINE_VERSION = '0.7.0';
+const ENGINE_VERSION = '0.7.1';
 
 class Simulation {
   constructor(scenarioOrId, level = 1, { seed = 1, warmupSec = 900 } = {}) {
@@ -1254,6 +1256,7 @@ class Simulation {
     this.escalation = { proneSec: 0, proneIndicatedAt: null, proneRequestedAt: null, minPF: null };
     this.errorTimers = {};
     this.history = [];
+    this.crit = { ptx: [], arrests: [], failedIntubations: [] };
     this.warmingUp = true;
 
     this.resp.recruitFrac = this._sustainableFraction(0);
@@ -1330,6 +1333,8 @@ class Simulation {
     const lvl = sev < 0.2 ? 1 : sev < 0.5 ? 2 : sev < 0.85 ? 3 : 4;
     this.ptx.active = true;
     this.ptx.since = this.t;
+    this.crit.ptx.push({ t: this.t, ctx: this._ptxCtx ?? { kind: 'trainer' }, decompressAt: null });
+    this._ptxCtx = null;
     // Dauer bis zum Vollbild (s) und max. intrathorakaler Druckanstieg (mmHg). Ergebnis ohne Entlastung bei
     // behandelter Blutung: Kreislaufstillstand nach ca. 8 (Stufe 2), 6 (Stufe 3), 4–5 min (Stufe 4) – Kalibrierung.
     this.ptx.dur = { 1: 480, 2: 480, 3: 360, 4: 360 }[lvl];
@@ -2186,10 +2191,18 @@ class Simulation {
         if (this.niv) f.push('NIV-Maske sitzt, geringe Leckage');
       }
       if (g.sao2 < 0.85) f.push('Zentrale Zyanose (Lippen, Zunge)');
+      // Spannungspneumothorax: eigener, vorangestellter Befund (Inspektion, Perkussion, Auskultation, Palpation)
+      const side = this.p.ptxSide ?? 'rechts';
+      if (this.ptx.active) {
+        const pr = this._ptxProg();
+        const items = [`Thorax ${side} gebläht, bewegt sich kaum mit (asymmetrische Thoraxexkursion)`, `Atemgeräusch ${side} aufgehoben`, `hypersonorer Klopfschall ${side}`];
+        if (this.ventilated || this.niv) items.push(`Hautemphysem ${side} thorakal (Knistern bei Palpation)`);
+        if (pr > 0.5) items.push(`Trachea zur Gegenseite verlagert (Spätzeichen)`);
+        f.unshift(`Seitendifferenz: ${items.join('; ')}`);
+      }
       // Auskultation
       const aus = [];
-      const side = this.p.ptxSide ?? 'rechts';
-      if (this.ptx.active) aus.push(`${side} deutlich abgeschwächtes bis aufgehobenes Atemgeräusch, hypersonorer Klopfschall ${side}; asymmetrische Thoraxexkursion`);
+      if (this.ptx.active) aus.push(`${side} kein Atemgeräusch`);
       const rRev = (this.p.rReversible ?? 0) * (1 - this.bronchodilation) * this.p.rExp;
       const lowFlow = !this.ventilated && r.spont && r.spont.ve < 4;
       if (this.p.rExp >= 15) {
@@ -2217,7 +2230,10 @@ class Simulation {
         f.push(skin);
         const crt = ci < 2.0 || m.lactate > 4 || c.map < 55 ? 'deutlich verlängert (> 3 s)' : ci < 2.5 || m.lactate > 2.5 ? 'grenzwertig (ca. 3 s)' : 'unter 2 s';
         f.push(`Rekapillarisierungszeit ${crt}`);
-        if (c.rap > 12) f.push('Halsvenen gestaut');
+        // Spannungspneumothorax: Halsvenenstauung durch den erhöhten intrathorakalen Druck (bei ausgeprägter Hypovolämie kann sie fehlen)
+        if (this.ptx.active && this._ptxProg() > 0.15 && c.msfp >= 6) f.push('Halsvenen gestaut');
+        else if (this.ptx.active && this._ptxProg() > 0.15) f.push('Halsvenen trotz Schock nicht kollabiert');
+        else if (c.rap > 12) f.push('Halsvenen gestaut');
         else if (c.rap < 3) f.push('Halsvenen nicht gefüllt (im Liegen)');
         else f.push('Halsvenen unauffällig gefüllt');
       }
@@ -2355,7 +2371,9 @@ class Simulation {
     if (!comp) return;
     this._slowDt = dt;
     if (!this.history.length || this.t - this.history[this.history.length - 1].t >= 10) {
-      this.history.push({ t: this.t, lactate: this.met.lactate, paco2: this.gas.paco2, fatigue: this.met.fatigue, spo2: this.gas.sao2 * 100, map: this.circ.map, hr: this.circ.hr, fio2: this.fio2 });
+      const lb = this.resp.last ?? {};
+      this.history.push({ t: this.t, lactate: this.met.lactate, paco2: this.gas.paco2, fatigue: this.met.fatigue, spo2: this.gas.sao2 * 100, map: this.circ.map, hr: this.circ.hr, fio2: this.fio2,
+        ph: this.met.ph, va: this.gas.va, ve: this.resp.spont?.ve ?? null, autoPeep: lb.autoPeep ?? 0, palv: lb.palvMax ?? 0, tube: this.airway === 'tube', niv: !!this.niv, arrest: this.arrest.active });
       if (this.history.length > 400) this.history.shift();
     }
     // Eskalation: schweres ARDS nach PROSEVA-Kriterien (P/F < 150 bei FiO2 ≥ 0,6, PEEP ≥ 5, intubiert)
@@ -2596,6 +2614,10 @@ class Simulation {
       this.firedEvents.add(ev.id);
       const eff = ev.effect;
       if (eff.tensionPneumothorax) {
+        const l = this.resp.last ?? {}, st = this.settings;
+        this._ptxCtx = tr.type === 'condition'
+          ? { kind: 'barotrauma', seconds: tr.seconds, autoPeep: l.autoPeep ?? 0, palv: l.palvMax ?? 0, mode: st.mode, rr: st.rr, ti: st.ti, vt: st.vt, peep: st.peep, pinsp: st.pinsp }
+          : { kind: 'trauma' };
         this._startPtx();
       }
       if (eff.rAdd) this.resp.rAdd += eff.rAdd;
@@ -2642,8 +2664,9 @@ class Simulation {
     if ((this.resp.last?.autoPeep ?? 0) > 12 && (this.ventilated || this.niv)) return 'hyperinflation';
     if (this.circ.msfp < 5 || this.circ.bloodVolume < 0.055 * this.patient.weightKg) return 'hypovolemia';
     if (this.circ.svr < 0.6 * K.svrBase) return 'vasoplegia';
+    if (this.gas.paco2 > 90 && this.met.ph < 7.15) return 'hypercapnia';
     if (this.met.ph < 6.9) return 'acidosis';
-    return 'hypoxia';
+    return this.gas.sao2 < 0.8 ? 'hypoxia' : 'circulatory';
   }
 
   _startArrest(rhythm, cause, opts = {}) {
@@ -2653,6 +2676,7 @@ class Simulation {
     a.rhythm = rhythm;
     a.cause = cause;
     a.events++;
+    this.crit.arrests.push({ t: this.t, cause, rhythm, trainer: !!opts.trainer, v: { sao2: this.gas.sao2, map: this.circ.map, ph: this.met.ph, paco2: this.gas.paco2, autoPeep: this.resp.last?.autoPeep ?? 0, hr: this.circ.hr, va: this.gas.va, fio2: this.fio2 } });
     this.als.episodes++;
     if (this.als.firstArrestAt === undefined) this.als.firstArrestAt = this.t;
     this.als.vfNoFlowSec = 0;
@@ -2665,6 +2689,8 @@ class Simulation {
   _causeResolved() {
     switch (this.arrest.cause) {
       case 'tension': return !this.ptx.active;
+      case 'hypercapnia': return (this.ventilated || this.airway === 'tube') && this.gas.va > 2;
+      case 'circulatory': return this.circ.msfp >= 6;
       case 'hypoxia': return this.ventilated && this.fio2 >= 0.5 && this.gas.pao2Alv > 150;
       case 'hyperinflation': return (this.resp.last?.autoPeep ?? 0) < 5;
       case 'hypovolemia': return this.circ.msfp >= 6 && (this.p.bleeding <= 0 || (this.bleedingControlAt >= 0 && this.t >= this.bleedingControlAt));
@@ -2979,10 +3005,11 @@ class Simulation {
       case 'intubate': {
         if (this.airway === 'tube') return fail('Patient ist bereits intubiert');
         if (this.intubation.inProgress) return fail('Intubation läuft bereits');
-        if (!this.paralyzed || this.hypnosis < 0.4)
+        // Im Kreislaufstillstand (bewusstlos, ohne Schutzreflexe) keine Narkose/Relaxierung erforderlich
+        if (!this.arrest.active && (!this.paralyzed || this.hypnosis < 0.4))
           return fail('Intubation nicht möglich: Patient nicht ausreichend narkotisiert/relaxiert');
-        // Präoxygenierung: ≥ 2 min FiO2 ≥ 0,9 unmittelbar vorher oder alveolärer PO2 ≥ 300 mmHg
-        if ((this.errorTimers._preoxSec ?? 0) < 120 && this.gas.pao2Alv < 300)
+        // Präoxygenierung: ≥ 2 min FiO2 ≥ 0,9 unmittelbar vorher oder alveolärer PO2 ≥ 300 mmHg (nicht im Kreislaufstillstand)
+        if (!this.arrest.active && (this.errorTimers._preoxSec ?? 0) < 120 && this.gas.pao2Alv < 300)
           this._recordError('intubationWithoutPreox', `FiO2 ≥ 0,9 nur ${Math.round(this.errorTimers._preoxSec ?? 0)} s, alveolärer PO2 ${Math.round(this.gas.pao2Alv)} mmHg`);
         this.intubation.inProgress = true;
         this.intubation.attempts++;
@@ -3167,6 +3194,8 @@ class Simulation {
       case 'decompress': {
         if (!this.ptx.active) return ok('Entlastung durchgeführt – kein Spannungspneumothorax nachweisbar');
         this.ptx.decompressing = this.t + 10;
+        const pe = this.crit.ptx[this.crit.ptx.length - 1];
+        if (pe && pe.decompressAt === null) pe.decompressAt = this.t;
         return ok('Thoraxentlastung begonnen');
       }
       case 'bleedingControl': {
@@ -3219,6 +3248,7 @@ class Simulation {
       this.resp.cycleT = 999;
       this._log('action', 'Intubation erfolgreich – Beatmungsgerät startet mit Standardeinstellung (VC, VT 500 ml, AF 14, PEEP 5, FiO2 1,0)');
     } else {
+      this.crit.failedIntubations.push(this.t);
       this._log('warning', 'Intubationsversuch erfolglos – Oxygenierung sichern, erneuter Versuch möglich');
     }
   }
@@ -3455,7 +3485,158 @@ class Simulation {
       items,
       events,
       actions: this.log.filter((l) => l.type === 'action'),
+      critical: this._criticalAnalysis(),
     };
+  }
+
+  /**
+   * Aufschlüsselung kritischer Ereignisse für das Debriefing: Auslöser, Verlauf mit Modellwerten, erkennbare
+   * Warnzeichen, eigene Reaktion und Lernpunkt. Texte sind didaktische Zusammenfassungen des Modells.
+   */
+  _criticalAnalysis() {
+    const H = this.history;
+    const mm = (t) => `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, '0')}`;
+    const at = (t) => H.reduce((b, h) => (Math.abs(h.t - t) < Math.abs(b.t - t) ? h : b), H[0] ?? { t: 0 });
+    const between = (a, b) => H.filter((h) => h.t >= a && h.t <= b);
+    const firstAfter = (a, b, f) => between(a, b).find(f);
+    const r0 = (x) => Math.round(x);
+    const exams = (region, a, b) => this.log.filter((l) => l.type === 'exam' && l.data?.action?.region === region && l.t >= a && l.t <= b).map((l) => l.t);
+    const acts = (pred, a, b) => this.log.filter((l) => l.type === 'action' && l.t >= a && l.t <= b && l.data?.action && pred(l.data.action));
+    const side = this.p.ptxSide ?? 'rechts';
+    const out = [];
+    const end = this.t;
+
+    // 1) Spannungspneumothorax
+    for (const p of this.crit.ptx) {
+      const arr = this.crit.arrests.find((a) => a.t >= p.t && a.cause === 'tension');
+      const stop = p.decompressAt ?? arr?.t ?? end;
+      const chain = [];
+      if (p.ctx.kind === 'barotrauma') {
+        const c = p.ctx;
+        const set = c.mode === 'VC' ? `VC, VT ${r0((c.vt < 5 ? c.vt * 1000 : c.vt))} ml, AF ${c.rr}, Ti ${c.ti} s, PEEP ${c.peep}` : `${c.mode}, Pinsp ${c.pinsp}, AF ${c.rr}, Ti ${c.ti} s, PEEP ${c.peep}`;
+        chain.push(`${mm(p.t - c.seconds)}–${mm(p.t)}: Beatmung ${set}. Bei AF ${c.rr} bleibt pro Atemzug nur ca. ${(60 / c.rr - c.ti).toFixed(1)} s Exspiration – zu kurz für die obstruktive Lunge. Die Luft staut sich (dynamische Überblähung): intrinsischer PEEP ${c.autoPeep.toFixed(0)} cmH2O, Alveolardruck ${r0(c.palv)} cmH2O.`);
+        chain.push(`${mm(p.t)}: Die überdehnte Lunge reißt ein – Spannungspneumothorax ${side} (Barotrauma).`);
+      } else if (p.ctx.kind === 'trauma') chain.push(`${mm(p.t)}: Spannungspneumothorax ${side} als Verletzungsfolge.`);
+      else chain.push(`${mm(p.t)}: Spannungspneumothorax ${side} (vom Trainer ausgelöst).`);
+      const h0 = at(p.t), h2 = at(Math.min(p.t + 120, stop));
+      chain.push(`Der Druck im Thorax steigt, das Blut kommt nicht mehr zum Herzen zurück: MAP ${r0(h0.map)} → ${r0(h2.map)} mmHg, HF ${r0(h0.hr)} → ${r0(h2.hr)}/min innerhalb von ${mm(Math.min(120, stop - p.t))} min.`);
+      if (p.decompressAt !== null) chain.push(`${mm(p.decompressAt)}: Entlastung – ${mm(p.decompressAt - p.t)} min nach Beginn.`);
+      if (arr) chain.push(`${mm(arr.t)}: Kreislaufstillstand (PEA) – ${mm(arr.t - p.t)} min nach Beginn, ohne Entlastung.`);
+      const ex = exams('B', p.t, stop);
+      const signs = [
+        `Untersuchung Atmung (B): Seitendifferenz – Atemgeräusch ${side} aufgehoben, hypersonorer Klopfschall, asymmetrische Thoraxbewegung${p.ctx.kind === 'barotrauma' ? ', Hautemphysem' : ''}; spät Trachealverlagerung.`,
+        'Untersuchung Kreislauf (C): gestaute Halsvenen, Tachykardie, fallender Blutdruck.',
+        ...(p.ctx.kind === 'barotrauma' ? ['Beatmung: Spitzendruck steigt sprunghaft, VTe und etCO2 fallen.'] : []),
+      ];
+      const own = ex.length ? `Atmung untersucht um ${ex.map(mm).join(', ')} – der Befund war dort sichtbar.` : 'Die Atmung (B) wurde nach Beginn nicht untersucht – dort stand der Befund.';
+      const lesson = p.ctx.kind === 'barotrauma'
+        ? 'Obstruktive Lunge beatmen: niedrige Frequenz (ca. 10–14/min), kurze Inspiration, lange Exspiration (I:E 1:3 bis 1:4), intrinsischen PEEP mit dem Exspirationshalt messen. Ein erhöhter PaCO2 wird toleriert (Ziel ist der Ausgangswert des Patienten, nicht 40 mmHg). Bei plötzlichem Druckanstieg und Kreislaufeinbruch unter Beatmung an den Spannungspneu denken und sofort entlasten.'
+        : 'Der Spannungspneumothorax ist eine klinische Diagnose: Atemgeräusch, Klopfschall, Halsvenen und Kreislauf genügen. Sofort entlasten, nicht auf Bildgebung warten.';
+      out.push({ t: p.t, title: `Spannungspneumothorax ${side}`, chain, signs, own, lesson });
+    }
+
+    // 2) Fehlgeschlagene Intubation mit Desaturierung
+    for (const tf of this.crit.failedIntubations) {
+      const w = between(tf, tf + 240);
+      if (!w.length) continue;
+      const min = w.reduce((b, h) => (h.spo2 < b.spo2 ? h : b), w[0]);
+      if (min.spo2 >= 90) continue;
+      const bvm = acts((a) => a.type === 'setVentilator' && ['BVM', 'NIV'].includes(a.mode), tf, min.t);
+      const retry = acts((a) => a.type === 'intubate', tf, tf + 600)[0];
+      out.push({
+        t: tf,
+        title: 'Misslungener Intubationsversuch mit Sättigungsabfall',
+        chain: [`${mm(tf)}: Intubationsversuch erfolglos. Der Patient ist relaxiert und atmet nicht – Sauerstoff kommt nur, wenn jemand beatmet.`,
+          `Der Sauerstoffspeicher der Lunge reicht nur begrenzt; danach fällt die Sättigung auf dem steilen Teil der Bindungskurve sehr schnell: tiefster Wert SpO2 ${r0(min.spo2)} % um ${mm(min.t)}.`],
+        signs: ['Meldung „Intubationsversuch erfolglos“', 'SpO2 bleibt erst stabil und fällt dann innerhalb von 1–2 min stark ab'],
+        own: bvm.length ? `Zwischenbeatmung begonnen um ${mm(bvm[0].t)}.` : `Keine Masken- oder NIV-Beatmung zwischen den Versuchen${retry ? ` (nächster Versuch ${mm(retry.t)})` : ''}.`,
+        lesson: 'Nach einem misslungenen Versuch sofort oxygenieren (Beutel-Maske mit PEEP, ggf. Larynxmaske), erst dann erneut versuchen. Gut präoxygenieren und Versuchsanzahl begrenzen.',
+      });
+    }
+
+    // 3) Kreislaufabfall nach Narkoseeinleitung
+    const hyp = ['propofol', 'ketamine', 'etomidate', 'midazolam', 'thiopental', 'esketamine'];
+    for (const l of acts((a) => a.type === 'drug' && hyp.includes(a.id), 0, end)) {
+      // Nur die ersten 3 min nach Gabe; überlagernde Ursachen (Spannungspneu, Stillstand, Fehlintubation) ausschließen
+      const before = at(l.t - 10), w = between(l.t, l.t + 180);
+      const confound = this.crit.ptx.some((p) => p.t > l.t - 60 && p.t < l.t + 180) || this.crit.arrests.some((a) => a.t > l.t && a.t < l.t + 180) || w.some((h) => h.spo2 < 80);
+      if (!w.length || confound) continue;
+      const min = w.reduce((b, h) => (h.map < b.map ? h : b), w[0]);
+      if (!(min.map < 55 || min.map < before.map * 0.7)) continue;
+      const vaso = acts((a) => (a.type === 'bolus' || a.type === 'infusion') && /nor|epi|akrinor|cafedrin|phenyl/i.test(a.id ?? ''), l.t - 120, min.t);
+      out.push({
+        t: l.t,
+        title: 'Blutdruckabfall nach Narkoseeinleitung',
+        chain: [`${mm(l.t)}: ${l.text.replace(/\.$/, '')}.`, `Das Hypnotikum senkt Gefäßtonus und Sympathikusaktivität; dazu kommen Überdruckbeatmung (weniger venöser Rückstrom) und ggf. Volumenmangel. MAP ${r0(before.map)} → ${r0(min.map)} mmHg um ${mm(min.t)}.`],
+        signs: ['Ausgangslage vorher: Schockindex, Tachykardie, Volumenstatus, Sepsis/Blutung'],
+        own: vaso.length ? `Vasopressor gegeben um ${mm(vaso[0].t)}.` : 'Kein Vasopressor vor oder unmittelbar nach der Einleitung.',
+        lesson: 'Bei instabilem Kreislauf: kreislaufschonendes Hypnotikum in reduzierter Dosis, Vasopressor vorbereitet bzw. laufend, Volumen nach Bedarf, Beatmung nach Intubation mit moderatem Druck beginnen.',
+      });
+    }
+
+    // 4) Ventilatorisches Versagen ohne Atemwegssicherung (Hyperkapnie)
+    {
+      const spont = H.filter((h) => !h.tube && !h.arrest);
+      if (spont.length > 6) {
+        let minI = 0, onset = null;
+        for (let i = 0; i < spont.length; i++) {
+          if (spont[i].paco2 < spont[minI].paco2) minI = i;
+          if (spont[i].paco2 - spont[minI].paco2 >= 15 && spont[i].ph < 7.25) { onset = { lo: spont[minI], hi: spont[i] }; break; }
+        }
+        if (onset) {
+          const lo = onset.lo, last = spont[spont.length - 1];
+          const peakVe = Math.max(...between(lo.t, last.t).map((h) => h.ve ?? 0));
+          const hiFio2 = between(lo.t, last.t).filter((h) => h.fio2 >= 0.5 && h.spo2 > 96).length * 10;
+          const chain = [`Ab ${mm(lo.t)} steigt der PaCO2 trotz Therapie: ${r0(lo.paco2)} → ${r0(onset.hi.paco2)} mmHg um ${mm(onset.hi.t)} (pH ${onset.hi.ph.toFixed(2)})${last.t > onset.hi.t ? `, zuletzt ${r0(last.paco2)} mmHg (pH ${last.ph.toFixed(2)})` : ''}.`,
+            `Ursache: Die Atemmuskulatur erschöpft sich. Atemzüge werden flacher, ein immer größerer Teil ist Totraum – die alveoläre Ventilation sinkt von ${lo.va.toFixed(1)} auf ${last.va.toFixed(1)} l/min${peakVe > 0 && last.ve !== null ? ` (Atemminutenvolumen ${peakVe.toFixed(1)} → ${last.ve.toFixed(1)} l/min)` : ''}. Steigendes CO2 dämpft zusätzlich Atemantrieb und Bewusstsein (CO2-Narkose).`];
+          if (hiFio2 >= 120) chain.push(`Die Sättigung lag dabei ${mm(hiFio2)} min über 96 % bei FiO2 ≥ 0,5: Sie zeigte eine gute Oxygenierung, sagt aber nichts über die Ventilation. Bei COPD verstärkt hoher Sauerstoff die Hyperkapnie zusätzlich.`);
+          const intub = this.intubation.intubatedAt;
+          out.push({
+            t: lo.t,
+            title: last.niv || H.some((h) => h.niv) ? 'Ventilatorisches Versagen unter NIV' : 'Ventilatorisches Versagen (Hyperkapnie)',
+            chain,
+            signs: ['PaCO2 steigt und pH fällt in der BGA', 'Atemfrequenz und Atemzugvolumen (VTe am NIV-Gerät) fallen, Atemminutenvolumen sinkt', 'Vigilanz nimmt ab (Vigilanzprüfung, Neurologie D)', 'Paradoxe Bauchatmung als Erschöpfungszeichen'],
+            own: intub >= 0 ? `Intubiert um ${mm(intub)}.` : 'Keine Intubation trotz steigendem PaCO2.',
+            lesson: 'NIV-Erfolg an PaCO2, pH, Atemmuster und Vigilanz messen, nicht an der Sättigung. Bessern sich pH und PaCO2 nicht oder verschlechtern sich Vigilanz und Atemzugvolumen: NIV-Versagen erkennen und rechtzeitig intubieren. Sauerstoff bei COPD auf SpO2 88–92 % titrieren.',
+          });
+        }
+      }
+    }
+
+    // 5) Kreislaufstillstand
+    for (const a of this.crit.arrests) {
+      if (a.trainer) continue;
+      const v = a.v, lab = ARREST_CAUSES[a.cause];
+      const chain = [`${mm(a.t)}: ${RHYTHMS[a.rhythm]}. Werte unmittelbar davor: SaO2 ${r0(v.sao2 * 100)} %, MAP ${r0(v.map)} mmHg, pH ${v.ph.toFixed(2)}, PaCO2 ${r0(v.paco2)} mmHg${v.autoPeep > 3 ? `, intrinsischer PEEP ${v.autoPeep.toFixed(0)} cmH2O` : ''}.`];
+      const ago = between(Math.max(0, a.t - 900), a.t);
+      if (a.cause === 'tension') chain.push('Auslöser: Spannungspneumothorax (siehe dort).');
+      else if (a.cause === 'hypoxia') {
+        const ok90 = [...ago].reverse().find((h) => h.spo2 >= 90), lo80 = firstAfter(ok90?.t ?? 0, a.t, (h) => h.spo2 < 80);
+        chain.push(`Auslöser: Sauerstoffmangel. SpO2 ≥ 90 % bis ${ok90 ? mm(ok90.t) : '–'}${lo80 ? `, unter 80 % ab ${mm(lo80.t)}` : ''}; Sauerstoffmangel des Herzmuskels führt zu Bradykardie und Stillstand.`);
+        if (v.va < 1) chain.push(`Die alveoläre Ventilation war praktisch null (${v.va.toFixed(1)} l/min): Apnoe bzw. nur Totraumventilation.`);
+      } else if (a.cause === 'hypercapnia') chain.push(`Auslöser: Hypoventilation mit schwerer respiratorischer Azidose (PaCO2 ${r0(v.paco2)} mmHg, pH ${v.ph.toFixed(2)}) – siehe „Ventilatorisches Versagen“.`);
+      else if (a.cause === 'hyperinflation') chain.push(`Auslöser: dynamische Überblähung – der hohe intrinsische PEEP drückt auf Herz und Hohlvenen, der venöse Rückstrom bricht ein. Sofortmaßnahme: Beatmung kurz diskonnektieren, Thorax ausatmen lassen, danach mit niedriger Frequenz weiter.`);
+      else if (a.cause === 'hypovolemia') chain.push('Auslöser: zu wenig zirkulierendes Blutvolumen (Blutung/Volumenmangel) – das Herz kann nicht mehr füllen.');
+      else if (a.cause === 'vasoplegia') chain.push('Auslöser: ausgeprägte Gefäßweitstellung (distributiver Schock) trotz Therapie.');
+      else if (a.cause === 'acidosis') chain.push('Auslöser: schwere metabolische Azidose – Herz und Gefäße sprechen kaum noch auf Katecholamine an.');
+      else chain.push('Auslöser: Kreislaufversagen aus mehreren Faktoren ohne führende Einzelursache.');
+      const warn = [];
+      const f = (pred, txt) => { const h = ago.find(pred); if (h) warn.push({ t: h.t, s: `${mm(h.t)}: ${txt(h)}` }); };
+      f((h) => h.map < 65, (h) => `MAP unter 65 mmHg (${r0(h.map)})`);
+      f((h) => h.hr > 120, (h) => `Herzfrequenz über 120/min (${r0(h.hr)})`);
+      f((h) => h.spo2 < 90, (h) => `SpO2 unter 90 % (${r0(h.spo2)})`);
+      f((h) => h.ph < 7.2, (h) => `pH unter 7,20 (${h.ph.toFixed(2)})`);
+      f((h) => h.autoPeep > 8 && h.tube, (h) => `intrinsischer PEEP über 8 cmH2O (${h.autoPeep.toFixed(0)})`);
+      out.push({
+        t: a.t,
+        title: `Kreislaufstillstand – Ursache im Modell: ${lab}`,
+        chain,
+        signs: warn.length ? warn.sort((x, y) => x.t - y.t).map((w) => w.s) : ['Keine Warnwerte in den 15 min davor erfasst'],
+        own: this.als.firstCprAt !== undefined && this.als.firstCprAt !== null && this.als.firstCprAt >= a.t ? `Herzdruckmassage nach ${r0(this.als.firstCprAt - a.t)} s.` : 'Keine Herzdruckmassage erfasst.',
+        lesson: 'Reversible Ursachen (4 H / HITS) gezielt suchen und behandeln; die Warnzeichen oben zeigen, wo der Verlauf noch abzufangen gewesen wäre.',
+      });
+    }
+    return out.sort((x, y) => x.t - y.t);
   }
 }
 
@@ -3491,7 +3672,7 @@ function start() {
     $('scen').innerHTML = d.showGoalsLive
       ? `<span><b>${esc(sc.title)}</b> · ${esc(sc.summary)}</span><span class="sub">Stufe ${d.id}: ${esc(d.description)}</span>`
       : `<span><b>${esc(sc.caseTitle || 'Unbekannter Fall')}</b> · Diagnose und Zielkriterien werden im Debriefing aufgelöst.</span><span class="sub">Stufe ${d.id}: ${esc(d.description)}</span>`;
-    refLoop = null; lastExam = null; $('examOut').innerHTML = '';
+    refLoop = null; lastExam = null; examAt = null; $('examOut').innerHTML = '';
     const idx = Object.keys(E.SCENARIOS).indexOf(sc.id);
     $('curCase').textContent = `Fall ${String.fromCharCode(65 + idx)} · Stufe ${d.id}`;
     $('curCase').title = d.showGoalsLive ? sc.title : sc.caseTitle;
@@ -3533,6 +3714,7 @@ function act(a) {
 if ('ResizeObserver' in window && $('station')) new ResizeObserver(() => { const st = $('station'); if (st) document.documentElement.style.setProperty('--stH', st.offsetHeight + 'px'); }).observe($('station'));
 // ---- Bereiche (Tabs)
 let currentTab = 'exam';
+let examAt = null;
 function showTab(id) {
   currentTab = id;
   const cards = document.querySelector('.cards');
@@ -3694,7 +3876,7 @@ $('suction').addEventListener('click', () => act({ type: 'suction', system: 'clo
 $('suctionOpen').addEventListener('click', () => act({ type: 'suction', system: 'open' }));
 document.querySelectorAll('[data-exam]').forEach((b) => b.addEventListener('click', () => {
   const r = act({ type: 'examine', region: b.dataset.exam });
-  if (r && r.findings) $('examOut').innerHTML = `<b>${esc(b.textContent)}</b> <span class="sub">(${mmss(sim.t)})</span><ul>${r.findings.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
+  if (r && r.findings) { examAt = sim.t; $('examOut').classList.remove('stale'); $('examOut').innerHTML = `<b>${esc(b.textContent)}</b> <span class="sub" id="examAge">(${mmss(sim.t)})</span><ul>${r.findings.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`; }
 }));
 $('prone').addEventListener('click', () => act({ type: 'requestProne' }));
 $('supine').addEventListener('click', () => act({ type: 'supine' }));
@@ -3802,6 +3984,11 @@ function showDebrief() {
     `<p>Diagnose: <b>${esc(d.diagnosis)}</b></p>` +
     `<p><b class="${oc.status === 'solved' ? 'ok' : 'bad'}">${ocTxt}</b></p>` + scoreHtml +
     `<h2>Verlauf SpO2 und MAP</h2>${trendSvg(d)}` +
+    (d.critical?.length ? `<h2>Kritische Ereignisse – wie es dazu kam</h2>` + d.critical.map((c) => `<div class="crit"><h3>${mmss(c.t)} · ${esc(c.title)}</h3>
+      <p class="ch">Was passiert ist</p><ol>${c.chain.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>
+      <p class="ch">Woran man es erkennen konnte</p><ul>${c.signs.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+      <p class="ch">Deine Reaktion</p><p>${esc(c.own)}</p>
+      <p class="ch">Lernpunkt</p><p class="lp">${esc(c.lesson)}</p></div>`).join('') + '<p class="hint">Zahlen stammen aus dem Simulationsmodell; Abläufe sind didaktisch vereinfacht.</p>' : '') +
     `<h2>Zielkriterien (aktueller Stand)</h2><ol style="padding-left:18px">${d.criteria.map((c) => `<li><span class="${c.met ? 'ok' : 'bad'}">${c.met ? '✓' : '✗'}</span> ${esc(c.label)}${c.na ? ' <span class="sub">(nicht anwendbar)</span>' : typeof c.value === 'number' ? ` <span class="sub">(${c.value})</span>` : ''}</li>`).join('')}</ol>` +
     `<h2>Zentrale Maßnahmen</h2><ol style="padding-left:18px">${d.checklist.filter((c) => c.applicable).map((c) => `<li><span class="${c.done ? 'ok' : 'bad'}">${c.done ? '✓' : '✗'}</span> ${esc(c.label)}${c.done ? ` <span class="sub">(${mmss(c.t)})</span>` : ''}</li>`).join('')}</ol>` +
     `<h2>Schwere Fehler</h2><ol style="padding-left:18px">${d.errors.map((e) => `<li><span class="bad">✗</span> ${mmss(e.t)} <b>${esc(e.label)}</b>${e.detail ? ` <span class="sub">(${esc(e.detail)})</span>` : ''}${e.why ? `<br><span class="sub">${esc(e.why)}</span>` : ''}</li>`).join('') || '<li><span class="ok">✓</span> keine</li>'}</ol>` +
@@ -3892,6 +4079,7 @@ function renderNumbers() {
     : '';
   tile('tSp', m.spo2 !== null && m.spo2 < 88);
   tile('tBp', s.arrest || map < 60);
+  if (examAt !== null && sim.t - examAt > 60 && $('examAge')) { $('examOut').classList.add('stale'); $('examAge').textContent = `(${mmss(examAt)} – vor ${Math.floor((sim.t - examAt) / 60)} min, ggf. erneut untersuchen)`; }
   const v = s.ventilator, st = s.settings;
   // Beatmungsstatus in der Reanimationskarte
   $('alsVent').innerHTML = st.mode === 'BVM' ? `Beatmung: <b>Beutel-Maske</b>, AF ${v?.rrMeasured ?? '–'}/min, VTe ${v?.vte ?? '–'} ml` : sim.airway === 'tube' && ['VC', 'PC'].includes(st.mode) ? `Beatmung: <b>Respirator über Tubus</b> (${st.mode})` : st.mode === 'NIV' ? `<span class="bad">NIV beatmet im Kreislaufstillstand nicht</span>` : 'Beatmung: <b>keine</b>';

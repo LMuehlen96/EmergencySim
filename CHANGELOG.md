@@ -1,5 +1,11 @@
 # Änderungsprotokoll
 
+## 0.7.1 – 03.12.2026
+- Debriefing: neuer Abschnitt „Kritische Ereignisse – wie es dazu kam“. Er schlüsselt jedes Ereignis mit Modellwerten auf: was passiert ist, woran man es erkennen konnte, die eigene Reaktion und den Lernpunkt. Abgedeckt sind Spannungspneu (Trauma oder Barotrauma mit Beatmungseinstellung, intrinsischem PEEP und Alveolardruck), ventilatorisches Versagen unter NIV, misslungene Intubation mit Desaturierung, Blutdruckabfall nach Einleitung und Kreislaufstillstand mit den Warnwerten davor.
+- Untersuchung: Der Spannungspneu steht jetzt als erster Befund unter B („Seitendifferenz“: Thoraxbewegung, aufgehobenes Atemgeräusch, Klopfschall, unter Beatmung Hautemphysem, spät Trachealverlagerung). Unter C sind die Halsvenen gestaut, bzw. bei Volumenmangel „trotz Schock nicht kollabiert“. Ein älterer Befund (> 1 min) wird als veraltet markiert.
+- Intubation im Kreislaufstillstand ohne Narkose und Relaxierung möglich; dabei kein Präoxygenierungsfehler.
+- Stillstandsursache: neu „Hyperkapnie mit respiratorischer Azidose“ und „Kreislaufversagen ohne eindeutige Einzelursache“. „Hypoxie“ nur noch bei SaO2 < 80 %.
+
 ## 0.7.0 – 03.12.2026
 - Beatmung unter Reanimation korrigiert: Beutel-Masken-Beatmung jetzt direkt in der Reanimationskarte (10/min, FiO2 1,0) mit Statusanzeige; wird in Checkliste und Debriefing gewertet.
 - Beutelhub auf ca. 6,5 ml/kg PBW (max. 600 ml) begrenzt; vorher bis > 1 l durch die vereinfachte Druckvorgabe.

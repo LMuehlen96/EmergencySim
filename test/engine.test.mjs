@@ -446,7 +446,7 @@ test('Untersuchung liefert passende Befunde (Spannungspneumothorax, Giemen)', ()
   const t = new Simulation('polytrauma_shock', 2, { seed: 4 });
   t.advance(330);
   assert.ok(t.ptx.active);
-  assert.match(t.examine('B').join(' '), /abgeschwächt/);
+  assert.match(t.examine('B').join(' '), /Atemgeräusch \w+ aufgehoben/);
   const c = new Simulation('copd_hypercapnia', 2, { seed: 4 });
   assert.match(c.examine('B').join(' '), /Giemen|Exspirium/);
 });
@@ -574,7 +574,7 @@ test('Szenario Kammerflimmern: Stillstand tritt ein, nach Reanimation ROSC mit V
 test('Untersuchung: Pneumothorax-Seite passt zur Fallvignette (Trauma links)', () => {
   const t = new Simulation('polytrauma_shock', 2, { seed: 4 });
   t.advance(330);
-  assert.match(t.examine('B').join(' '), /links deutlich abgeschwächt/);
+  assert.match(t.examine('B').join(' '), /Atemgeräusch links aufgehoben/);
 });
 
 test('Pmax-Begrenzung: Tubusverlegung führt zu Druckalarm und kleinerem Tidalvolumen', () => {
@@ -739,4 +739,19 @@ test('Reanimation: Beutel-Masken-Beatmung ventiliert und zählt, NIV nicht (kein
   assert.equal(niv.snapshot().ventilator.vte, 0);
   const cl = (s) => s._checklist().find((c) => c.id === 'airway').done;
   assert.equal(cl(bvm), true); assert.equal(cl(niv), false);
+});
+
+test('Debriefing schlüsselt Barotrauma-Spannungspneu und Stillstand auf; Intubation im Stillstand ohne Narkose', () => {
+  const s = new Simulation('copd_hypercapnia', 3, { seed: 1 });
+  intubate(s);
+  s.apply({ type: 'setVentilator', mode: 'VC', vt: 450, rr: 30, peep: 5, fio2: 0.4, ti: 1.2 });
+  s.advance(400);
+  const c = s.debrief().critical;
+  const p = c.find((x) => /Spannungspneumothorax/.test(x.title));
+  assert.ok(p && p.chain.some((x) => /AF 30/.test(x) && /intrinsischer PEEP/.test(x)), 'Auslöser mit Beatmungseinstellung');
+  assert.match(s.examine('B')[0], /^Seitendifferenz/);
+  assert.ok(c.some((x) => /Kreislaufstillstand/.test(x.title)));
+  const v = new Simulation('vf_acs', 2, { seed: 1 });
+  while (!v.arrest.active) v.advance(5);
+  assert.ok(v.apply({ type: 'intubate' }).ok);
 });

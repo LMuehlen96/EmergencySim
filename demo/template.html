@@ -96,7 +96,8 @@ button.danger{background:#c62f26;color:#fff;border-color:#c62f26}
 .abc{display:inline-block;min-width:1.9em;padding:0 5px;margin-right:6px;border-radius:5px;background:var(--acc);color:light-dark(#fff,#04121a);font-size:12px;text-align:center}
 .sub2{font-size:12px;font-weight:600;color:var(--mut);margin:10px 0 4px;text-transform:uppercase;letter-spacing:.04em}
 .row{align-items:flex-end}
-.exam{font-size:13px;margin:0 0 8px}.exam ul{margin:4px 0;padding-left:18px}.exam:empty{display:none}
+.crit{border:1px solid var(--line,#ccc);border-left:4px solid #c0392b;border-radius:8px;padding:8px 12px;margin:10px 0}.crit h3{margin:0 0 4px;font-size:15px}.crit .ch{margin:8px 0 2px;font-weight:600;font-size:13px}.crit ol,.crit ul{margin:2px 0;padding-left:18px}.crit .lp{background:rgba(46,125,50,.08);padding:6px 8px;border-radius:6px}
+.exam.stale{opacity:.55}.exam{font-size:13px;margin:0 0 8px}.exam ul{margin:4px 0;padding-left:18px}.exam:empty{display:none}
 .mech{background:#0a1116;color:#cfd8de;border-top:1px solid #16212a;padding:4px max(3vw,14px) 10px}
 .mech summary{cursor:pointer;font-size:13px;padding:6px 0;color:#9fb0bb}
 .mechgrid{display:grid;grid-template-columns:repeat(2,minmax(0,260px)) minmax(0,1fr);gap:14px;align-items:start}
@@ -403,7 +404,7 @@ function start() {
     $('scen').innerHTML = d.showGoalsLive
       ? `<span><b>${esc(sc.title)}</b> · ${esc(sc.summary)}</span><span class="sub">Stufe ${d.id}: ${esc(d.description)}</span>`
       : `<span><b>${esc(sc.caseTitle || 'Unbekannter Fall')}</b> · Diagnose und Zielkriterien werden im Debriefing aufgelöst.</span><span class="sub">Stufe ${d.id}: ${esc(d.description)}</span>`;
-    refLoop = null; lastExam = null; $('examOut').innerHTML = '';
+    refLoop = null; lastExam = null; examAt = null; $('examOut').innerHTML = '';
     const idx = Object.keys(E.SCENARIOS).indexOf(sc.id);
     $('curCase').textContent = `Fall ${String.fromCharCode(65 + idx)} · Stufe ${d.id}`;
     $('curCase').title = d.showGoalsLive ? sc.title : sc.caseTitle;
@@ -445,6 +446,7 @@ function act(a) {
 if ('ResizeObserver' in window && $('station')) new ResizeObserver(() => { const st = $('station'); if (st) document.documentElement.style.setProperty('--stH', st.offsetHeight + 'px'); }).observe($('station'));
 // ---- Bereiche (Tabs)
 let currentTab = 'exam';
+let examAt = null;
 function showTab(id) {
   currentTab = id;
   const cards = document.querySelector('.cards');
@@ -606,7 +608,7 @@ $('suction').addEventListener('click', () => act({ type: 'suction', system: 'clo
 $('suctionOpen').addEventListener('click', () => act({ type: 'suction', system: 'open' }));
 document.querySelectorAll('[data-exam]').forEach((b) => b.addEventListener('click', () => {
   const r = act({ type: 'examine', region: b.dataset.exam });
-  if (r && r.findings) $('examOut').innerHTML = `<b>${esc(b.textContent)}</b> <span class="sub">(${mmss(sim.t)})</span><ul>${r.findings.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
+  if (r && r.findings) { examAt = sim.t; $('examOut').classList.remove('stale'); $('examOut').innerHTML = `<b>${esc(b.textContent)}</b> <span class="sub" id="examAge">(${mmss(sim.t)})</span><ul>${r.findings.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`; }
 }));
 $('prone').addEventListener('click', () => act({ type: 'requestProne' }));
 $('supine').addEventListener('click', () => act({ type: 'supine' }));
@@ -714,6 +716,11 @@ function showDebrief() {
     `<p>Diagnose: <b>${esc(d.diagnosis)}</b></p>` +
     `<p><b class="${oc.status === 'solved' ? 'ok' : 'bad'}">${ocTxt}</b></p>` + scoreHtml +
     `<h2>Verlauf SpO2 und MAP</h2>${trendSvg(d)}` +
+    (d.critical?.length ? `<h2>Kritische Ereignisse – wie es dazu kam</h2>` + d.critical.map((c) => `<div class="crit"><h3>${mmss(c.t)} · ${esc(c.title)}</h3>
+      <p class="ch">Was passiert ist</p><ol>${c.chain.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>
+      <p class="ch">Woran man es erkennen konnte</p><ul>${c.signs.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+      <p class="ch">Deine Reaktion</p><p>${esc(c.own)}</p>
+      <p class="ch">Lernpunkt</p><p class="lp">${esc(c.lesson)}</p></div>`).join('') + '<p class="hint">Zahlen stammen aus dem Simulationsmodell; Abläufe sind didaktisch vereinfacht.</p>' : '') +
     `<h2>Zielkriterien (aktueller Stand)</h2><ol style="padding-left:18px">${d.criteria.map((c) => `<li><span class="${c.met ? 'ok' : 'bad'}">${c.met ? '✓' : '✗'}</span> ${esc(c.label)}${c.na ? ' <span class="sub">(nicht anwendbar)</span>' : typeof c.value === 'number' ? ` <span class="sub">(${c.value})</span>` : ''}</li>`).join('')}</ol>` +
     `<h2>Zentrale Maßnahmen</h2><ol style="padding-left:18px">${d.checklist.filter((c) => c.applicable).map((c) => `<li><span class="${c.done ? 'ok' : 'bad'}">${c.done ? '✓' : '✗'}</span> ${esc(c.label)}${c.done ? ` <span class="sub">(${mmss(c.t)})</span>` : ''}</li>`).join('')}</ol>` +
     `<h2>Schwere Fehler</h2><ol style="padding-left:18px">${d.errors.map((e) => `<li><span class="bad">✗</span> ${mmss(e.t)} <b>${esc(e.label)}</b>${e.detail ? ` <span class="sub">(${esc(e.detail)})</span>` : ''}${e.why ? `<br><span class="sub">${esc(e.why)}</span>` : ''}</li>`).join('') || '<li><span class="ok">✓</span> keine</li>'}</ol>` +
@@ -804,6 +811,7 @@ function renderNumbers() {
     : '';
   tile('tSp', m.spo2 !== null && m.spo2 < 88);
   tile('tBp', s.arrest || map < 60);
+  if (examAt !== null && sim.t - examAt > 60 && $('examAge')) { $('examOut').classList.add('stale'); $('examAge').textContent = `(${mmss(examAt)} – vor ${Math.floor((sim.t - examAt) / 60)} min, ggf. erneut untersuchen)`; }
   const v = s.ventilator, st = s.settings;
   // Beatmungsstatus in der Reanimationskarte
   $('alsVent').innerHTML = st.mode === 'BVM' ? `Beatmung: <b>Beutel-Maske</b>, AF ${v?.rrMeasured ?? '–'}/min, VTe ${v?.vte ?? '–'} ml` : sim.airway === 'tube' && ['VC', 'PC'].includes(st.mode) ? `Beatmung: <b>Respirator über Tubus</b> (${st.mode})` : st.mode === 'NIV' ? `<span class="bad">NIV beatmet im Kreislaufstillstand nicht</span>` : 'Beatmung: <b>keine</b>';
