@@ -3536,7 +3536,7 @@ document.addEventListener('keydown', (e) => {
 });
 $('helpBtn').addEventListener('click', () => $('helpOv').classList.add('show'));
 // Feedback: GitHub-Issue (Formular .github/ISSUE_TEMPLATE/feedback.yml) oder Text zum Kopieren
-const FEEDBACK_REPO = 'LMuehlen96/EmergencyMasters'; // nach Anlegen des Repositorys ggf. anpassen
+const FEEDBACK_REPO = 'LMuehlen96/EmergencySim';
 function fbContext() {
   if (!sim) return `Version ${E.ENGINE_VERSION} · kein Fall gestartet`;
   const s = sim.snapshot(), m = s.monitor, v = s.ventilator;

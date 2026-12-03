@@ -1,6 +1,6 @@
 # Testanleitung für Kolleginnen und Kollegen
 
-**Testversion:** _Link wird nach dem Anlegen eingetragen_ · Dauer: ca. 60–90 min (gern verteilt)
+**Testversion:** im Repository [`dist/index.html`](dist/index.html) → „Download raw file“ → Datei im Browser öffnen (offline, keine Installation) · Dauer: ca. 60–90 min (gern verteilt)
 
 ## Was wir wissen wollen
 1. **Ist der Verlauf medizinisch glaubhaft?** Reagiert der Patient so, wie du es aus der Praxis erwartest (Zeitpunkte, Ausmaß, Reihenfolge)?
@@ -8,7 +8,7 @@
 3. **Ist die Bedienung verständlich?** Findest du die Maßnahmen ohne Erklärung?
 
 ## Vorgehen
-1. Link öffnen (Desktop-Browser empfohlen; Tablet geht).
+1. Datei öffnen (Desktop-Browser empfohlen; Tablet geht). Bei neuer Version Datei neu herunterladen – die Version steht im Feedback-Fenster.
 2. Jeden der vier Fälle mindestens einmal auf **Stufe 2** spielen, wenn Zeit bleibt einen auf **Stufe 4**.
 3. Behandeln wie im echten Dienst. Bewusst auch einmal Fehler machen (z. B. nicht entlasten, zu viel Volumen) und schauen, ob die Folgen plausibel sind.
 4. Am Ende das **Debriefing** lesen: Passt die Bewertung?
