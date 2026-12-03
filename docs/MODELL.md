@@ -1,6 +1,6 @@
 # Physiologie-Engine Beatmung & Kreislauf – Modellbeschreibung
 
-Stand: 03.12.2026 · Version 0.8.1 (Prototyp)
+Stand: 03.12.2026 · Version 0.9.0 (Prototyp)
 
 > Lehr- und Forschungsmodell. Keine Medizinprodukt-Software, nicht für klinische Entscheidungen oder Dosierungen. Alle Werte mit dem Vermerk **Kalibrierung** sind Annahmen des Modells, die so gewählt wurden, dass sich das Verhalten qualitativ plausibel ergibt. Sie sind **keine** Literaturwerte und müssen vor einem Produkteinsatz fachlich geprüft werden.
 
@@ -152,7 +152,8 @@ Die Engine ist eine eigenständige Neuentwicklung aus Lehrbuchphysiologie (kein 
 
 **Push-dose (Bolus) Noradrenalin/Adrenalin:**
 - 1–100 µg i. v.
-- Der Bolus wird als infusionsäquivalente Konzentration modelliert: `2 · Dosis / (kg · 2,5 min)`, Abbau τ 2,5 min, Wirkeintritt über das Effektkompartiment (τ 1 min). Faktor 2 und Zeitkonstanten sind **Kalibrierung**.
+- Der Bolus wird als infusionsäquivalente Konzentration modelliert: `2 · Dosis / (kg · 2,5 min)`. Er gelangt mit τ 0,4 min (Zuleitung, Kreislaufzeit) in den Plasmaspiegel, wird mit τ 2,5 min abgebaut und wirkt über das Effektkompartiment (τ 0,7 min). Faktor 2 und Zeitkonstanten sind **Kalibrierung** (seit 0.9.0; vorher Wirkeintritt praktisch sofort).
+- Ergebnis seit 0.9.0 (Sepsis Stufe 3, Noradrenalin 20 µg): MAP +4 nach 15 s, Maximum ca. +25 nach 1,5 min, abklingend über ca. 5 min.
 - Ergebnis in der Sepsis (Stufe 2): Noradrenalin 10 µg hebt den MAP um ca. 10 mmHg, 20 µg um ca. 15 mmHg, abklingend über ca. 5–8 min. Adrenalin 10 µg: MAP ca. +6 mmHg, HF ca. +6/min.
 - Wirkt additiv zu einem laufenden Perfusor.
 - Reanimationsdosen sind nicht abgebildet.
@@ -162,6 +163,9 @@ Die Engine ist eine eigenständige Neuentwicklung aus Lehrbuchphysiologie (kein 
 - Umrechnung: `µg/kg/min = ml/h · mg/ml · 1000 / 60 / kg`.
 - Die Voreinstellung 0,1 mg/ml (5 mg/50 ml) ist nur ein Ausgangswert und an den lokalen Standard anzupassen.
 - Alle Einheiten werden parallel angezeigt.
+- Kinetik (seit 0.9.0): Der Plasmaspiegel folgt der Laufrate mit τ 2,5 min (Halbwertszeit der Katecholamine ca. 2–3 min), die Wirkung folgt mit τ 0,7 min. Nach Start oder Änderung der Laufrate ist ca. 2/3 der Wirkung nach 2–3 min erreicht (**Kalibrierung**).
+
+**Infusionen (seit 0.9.0):** Kristalloid oder EK mit Volumen (ml) und Laufrate (10–6000 ml/h); laufende Infusionen lassen sich in der Rate ändern oder stoppen. Ab ca. 3000 ml/h wird das als Druckinfusion angezeigt.
 
 Nach erfolgreicher Intubation wird eine laufende Analgosedierung als Mindest-Propofoleffekt von 0,5 angenommen.
 

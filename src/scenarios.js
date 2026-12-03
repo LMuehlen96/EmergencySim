@@ -61,7 +61,7 @@ export const SCENARIOS = {
     summary:
       '62-jähriger Patient mit Pneumonie, zunehmender Atemnot, Hypotonie und Hypoxämie trotz O2-Gabe.',
     // Fokus und Lernziele nur für Trainer-Fenster und Debriefing (verraten sonst den Lösungsweg)
-    focus: 'Stabilisierung, angemessene Atemunterstützung (NIV oder Intubation je nach Verlauf), lungenprotektive Beatmung.',
+    focus: 'Stabilisierung. Atemunterstützung nur so viel wie nötig: O2, NIV oder Intubation je nach Verlauf; falls beatmet, lungenprotektiv.',
     patient: { sex: 'm', heightCm: 178, weightKg: 85, age: 62 },
     vignette: {
       setting: 'Zentrale Notaufnahme, Übergabe durch den Rettungsdienst',
@@ -125,7 +125,7 @@ export const SCENARIOS = {
       stableSeconds: 300,
       timeLimitSec: 5400, // 90 min, nur Stufe 3–4
       criteria: [
-        { id: 'airway', label: 'Atmung gesichert: intubiert ODER stabil unter NIV (AF ≤ 30, VTe ≤ 9,5 ml/kg PBW bei P/F ≤ 200, keine zunehmende Erschöpfung, GCS ≥ 13)', metric: 'airwayOrNivStable', equals: true },
+        { id: 'airway', label: 'Atmung stabil – spontan (O2/NIV) ohne Versagenszeichen oder intubiert', hint: 'Versagenszeichen: AF > 30, VTe > 9,5 ml/kg PBW bei P/F ≤ 200, zunehmende Erschöpfung, GCS < 13, SpO2 < 88 %', metric: 'respStable', equals: true },
         { id: 'spo2', label: 'SpO2 ≥ 88 %', metric: 'spo2', min: 88,
           byLevel: { 4: { when: 'proneNonResponder', min: 84, label: 'SpO2 ≥ 84 % (refraktäre Hypoxämie)', reason: 'Trotz FiO2 1,0, angepasstem PEEP, lungenprotektiver Beatmung und Bauchlage bessert sich die Oxygenierung bei diesem Patienten nicht (Bauchlage-Non-Responder). Mehr ist konventionell nicht erreichbar. Klinisch wäre jetzt eine ECMO zu prüfen (Kontakt zum ECMO-Zentrum; Kriterien z. B. nach EOLIA), die im Simulator nicht zur Verfügung steht.' } } },
         { id: 'map', label: 'MAP ≥ 65 mmHg', metric: 'map', min: 65 },
@@ -139,7 +139,7 @@ export const SCENARIOS = {
         { id: 'fluid', label: 'Volumengabe', action: 'fluid' },
         { id: 'vaso', label: 'Vasopressor (Perfusor oder Push-dose)', action: ['infusion', 'bolus'] },
         { id: 'art', label: 'Arterielle Druckmessung', action: 'arterialLine' },
-        { id: 'resp', label: 'Atemunterstützung (NIV oder Intubation)', action: ['setVentilator', 'intubate'], anyMode: ['NIV', 'VC', 'PC', 'BVM'] },
+        { id: 'resp', label: 'Atemunterstützung (NIV oder Intubation), weil die Basistherapie nicht stabilisiert hat', action: ['setVentilator', 'intubate'], anyMode: ['NIV', 'VC', 'PC', 'BVM'], onlyIfIndication: 'respSupport' },
         { id: 'preox', label: 'Präoxygenierung vor Intubation (nur wenn intubiert)', action: 'setVentilator', mode: 'NIV', onlyIfIntubated: true },
         { id: 'prone', label: 'Indikation zur Bauchlage erkannt (nur bei schwerem ARDS)', action: 'requestProne', onlyIfIndication: 'prone' },
       ],
@@ -147,7 +147,7 @@ export const SCENARIOS = {
     },
     goals: [
       'Hypoxämie und Schock erkennen und priorisieren',
-      'Atemunterstützung nach Verlauf wählen: NIV, wenn sie trägt; Intubation bei NIV-Versagen – dann Kreislauf bei der Einleitung stabilisieren',
+      'Atemunterstützung nach Verlauf wählen: so wenig wie möglich, so viel wie nötig (O2 → NIV → Intubation); bei Intubation Kreislauf bei der Einleitung stabilisieren',
       'Lungenprotektive Beatmung: VT 6 ml/kg PBW, Pplat ≤ 30, Driving Pressure ≤ 15 cmH2O',
       'PEEP-Wirkung auf Oxygenierung und Kreislauf verstehen',
     ],
@@ -166,7 +166,7 @@ export const SCENARIOS = {
     ],
     summary:
       '71-jähriger Patient mit bekannter COPD, zunehmender Dyspnoe und Somnolenz.',
-    focus: 'Kontrollierte O2-Gabe, NIV, Erschöpfung erkennen, ggf. Beatmung ohne dynamische Überblähung.',
+    focus: 'Stabilisierung: kontrollierte O2-Gabe und Bronchodilatation; NIV, wenn das nicht reicht; Erschöpfung erkennen, ggf. Beatmung ohne dynamische Überblähung.',
     patient: { sex: 'm', heightCm: 172, weightKg: 68, age: 71 },
     vignette: {
       setting: 'Zentrale Notaufnahme, Voranmeldung als „Atemnot, COPD“',
@@ -238,7 +238,7 @@ export const SCENARIOS = {
         { id: 'abg', label: 'BGA abgenommen', action: 'abg' },
         { id: 'o2', label: 'O2-Gabe titriert (Nasenbrille/Raumluft oder FiO2-Einstellung)', action: 'setO2Device' },
         { id: 'neb', label: 'Inhalative Bronchodilatation', action: 'nebulize' },
-        { id: 'niv', label: 'NIV begonnen', action: 'setVentilator', mode: 'NIV' },
+        { id: 'niv', label: 'NIV, weil Inhalation und O2 allein nicht stabilisiert haben', action: 'setVentilator', mode: 'NIV', onlyIfIndication: 'respSupport' },
       ],
       criticalErrors: ['hyperoxiaCopd', 'overinflationHypotension', 'intubationWithoutPreox', 'paralysisWithoutHypnosis', 'apneaUnventilated', 'severeHypoxemia', 'injuriousVentilation'],
     },

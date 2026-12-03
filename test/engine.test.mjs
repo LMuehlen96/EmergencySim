@@ -819,3 +819,26 @@ test('Bestmögliche Therapie löst jeden Fall auf jeder Stufe; unerreichbare Zie
   const n = play('sepsis_ards', 4, 2);
   assert.ok(n.debrief().adjustedTargets.some((a) => /refraktäre Hypoxämie/.test(a.label) && /ECMO/.test(a.reason)));
 });
+
+test('Infusion mit Laufrate (ml/h), Rate ändern und stoppen; I:E statt Ti; Push-dose mit realistischem Wirkbeginn', () => {
+  const s = new Simulation('sepsis_ards', 1, { seed: 1 });
+  assert.ok(s.apply({ type: 'fluid', fluid: 'crystalloid', volumeMl: 1000, rateMlH: 500 }).ok);
+  let f = s.snapshot().infusions[0];
+  assert.equal(f.rateMlH, 500); assert.ok(Math.abs(f.remainingSec - 7200) < 2);
+  s.advance(600);
+  assert.ok(Math.abs(s.snapshot().infusions[0].remainingMl - (1000 - 500 / 6)) < 3);
+  assert.ok(s.apply({ type: 'fluidRate', id: f.id, rateMlH: 2000 }).ok);
+  assert.equal(s.snapshot().infusions[0].rateMlH, 2000);
+  assert.ok(s.apply({ type: 'fluidStop', id: f.id }).ok);
+  assert.equal(s.snapshot().infusions.length, 0);
+  const v = new Simulation('copd_hypercapnia', 1, { seed: 1 });
+  intubate(v);
+  assert.ok(v.apply({ type: 'setVentilator', mode: 'VC', vtMl: 450, rr: 12, peep: 5, fio2: 0.4, ie: 3 }).ok);
+  assert.ok(Math.abs(v.settings.ti - 60 / 12 / 4) < 0.02, `Ti ${v.settings.ti}`);
+  v.apply({ type: 'setVentilator', rr: 15 });
+  assert.ok(Math.abs(v.settings.ti - 60 / 15 / 4) < 0.02, 'Ti folgt der AF bei I:E');
+  const p = new Simulation('sepsis_ards', 3, { seed: 1 }); p.advance(300);
+  const m0 = p.circ.map; p.apply({ type: 'bolus', id: 'norepinephrine', doseUg: 20 });
+  p.advance(15); const m15 = p.circ.map; p.advance(75); const m90 = p.circ.map;
+  assert.ok(m15 - m0 < 8 && m90 - m0 > 15, `MAP ${m0.toFixed(0)} → 15 s ${m15.toFixed(0)} → 90 s ${m90.toFixed(0)}`);
+});

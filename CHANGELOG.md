@@ -1,5 +1,25 @@
 # Änderungsprotokoll
 
+## 0.9.0 – 03.12.2026
+Bedienung:
+- **BGA:**
+  - Einheiten und Referenzbereiche; auffällige Werte rot mit ↑/↓, Trend ▲/▼ zur vorherigen BGA.
+  - Neues BGA-Feld über den Fallzielen; die BGA-Taste zeigt den Countdown bis zum Ergebnis.
+  - Bei fertigem Ergebnis erscheint ein auffälliges Ergebnisfenster oben in der Mitte (OK oder Esc), und das BGA-Feld blinkt.
+- **Infusionen:**
+  - Volumen und Laufrate in ml/h frei wählbar, mit Anzeige der Dauer; Schnellwahl für Bolus, Erhaltung, EK und Druckinfusion.
+  - Laufende Infusionen mit Restvolumen, „Rate ändern“ und „stoppen“ (neue Aktionen `fluidRate`, `fluidStop`).
+- **Beatmung:** Zeitsteuerung wahlweise über Ti oder über das I:E-Verhältnis. Bei I:E folgt Ti der Atemfrequenz; die Gegengröße wird angezeigt.
+- **Monitor-Töne (Taste T):** Pulston mit SpO2-abhängiger Tonhöhe (ca. 1 Halbton je %-Punkt) und Alarmton bei SpO2 < 85 %, HF < 40 oder > 150, MAP < 55 sowie im Kreislaufstillstand.
+- **NIBP:** Das Alter der Messung steht jetzt auch in der kompakten Leiste (Handy). Ab 90 s wird die Messung als „veraltet“ gekennzeichnet.
+
+Physiologie und Didaktik:
+- **Stabilisierung ist das Ziel:** Das Kriterium „Atmung stabil“ ist auch ohne NIV/Intubation erfüllt, wenn keine Versagenszeichen bestehen.
+- **Checkliste Atemunterstützung:** Der Punkt „Atemunterstützung/NIV“ zählt nur, wenn die Basistherapie ≥ 3 min nicht stabilisiert hat. Beispiel: Sepsis Stufe 1–2 ist mit Volumen, Noradrenalin und Reservoirmaske lösbar.
+- **Katecholamine wirken realistischer verzögert:** Perfusor mit Plasma-τ 2,5 min (vorher volle Wirkung nach ca. 30 s). Push-dose mit Wirkbeginn nach 15–30 s, Maximum nach ca. 1,5 min und Abklingen über ca. 5 min.
+- **EKG:** wird mit 250 Hz und zeitbasierten Wellen gezeichnet. Die scheinbar schwankende R-Zacken-Höhe war ein Abtastfehler und ist behoben.
+- **Intubation:** Folgeversuche gelingen häufiger (Fehlversuchswahrscheinlichkeit halbiert sich je Versuch).
+
 ## 0.8.1 – 03.12.2026
 - **Erreichbare Zielwerte je Stufe:** Ist ein Ziel auch mit bestmöglicher Therapie nicht erreichbar, wird es auf das Erreichbare gesenkt und begründet.
   - COPD Stufe 4 intubiert: pH ≥ 7,15 (permissive Hyperkapnie), Auto-PEEP ≤ 10 cmH2O.

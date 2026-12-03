@@ -7,8 +7,11 @@ import { SCENARIOS } from '../src/scenarios.js';
 const preoxRsi = (s, hyp = 'ketamine', dose = 1, peep = 5) => {
   s.apply({ type: 'setVentilator', mode: 'NIV', nivMode: 'ST', peep, pinsp: 8, fio2: 1, backupRate: 12 }); s.advance(180);
   s.apply({ type: 'drug', id: hyp, doseMgPerKg: dose }); s.apply({ type: 'drug', id: 'rocuronium', doseMgPerKg: 1.2 }); s.advance(50);
-  s.apply({ type: 'intubate' }); s.advance(s.difficulty.intubation.durationSec + 2);
-  if (s.airway !== 'tube') { s.apply({ type: 'setVentilator', mode: 'BVM', peep: 5, pinsp: 15, rr: 10, fio2: 1 }); s.advance(75); s.apply({ type: 'intubate' }); s.advance(s.difficulty.intubation.durationSec + 2); }
+  for (let attempt = 0; attempt < 3 && s.airway !== 'tube'; attempt++) {
+    if (attempt > 0) { s.apply({ type: 'setVentilator', mode: 'BVM', peep, pinsp: 15, rr: 10, fio2: 1 }); s.advance(75); for (let k = 0; k < 7 && s.gas.sao2 < 0.9; k++) s.advance(15); }
+    s.apply({ type: 'intubate' }); s.advance(s.difficulty.intubation.durationSec + 2);
+  }
+  if (s.airway !== 'tube') s.apply({ type: 'setVentilator', mode: 'BVM', peep, pinsp: 15, rr: 10, fio2: 1 });
 };
 const titrateFio2 = (s, lo, hi, min = 0.21) => {
   const sp = s.gas.sao2 * 100, f = s.settings.mode !== 'OFF' || s.airway === 'tube' ? s.settings.fio2 : null;

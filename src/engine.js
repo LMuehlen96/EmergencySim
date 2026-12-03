@@ -147,7 +147,7 @@ function bsa(heightCm, weightKg) {
 }
 
 /** Version der Engine (für Feedback und Debriefing). */
-export const ENGINE_VERSION = '0.8.1';
+export const ENGINE_VERSION = '0.9.0';
 
 export class Simulation {
   constructor(scenarioOrId, level = 1, { seed = 1, warmupSec = 900 } = {}) {
@@ -256,7 +256,7 @@ export class Simulation {
     this.errors = [];
     this.sedationLevel = 0.5;
     this.prone = { on: false, turningUntil: 0, since: null, effect: 0, responder: null, turns: 0 };
-    this.escalation = { proneSec: 0, proneIndicatedAt: null, proneRequestedAt: null, minPF: null };
+    this.escalation = { proneSec: 0, proneIndicatedAt: null, proneRequestedAt: null, minPF: null, respSec: 0, respIndicatedAt: null };
     this.errorTimers = {};
     this.history = [];
     this.crit = { ptx: [], arrests: [], failedIntubations: [] };
@@ -862,9 +862,14 @@ export class Simulation {
     if (this.airway === 'tube' && d.propofol.cp < this.sedationLevel) d.propofol.cp = this.sedationLevel;
     for (const id of ['norepinephrine', 'epinephrine']) {
       const x = d[id];
-      // Bolus (Push-dose) als infusionsäquivalente Konzentration, Abbau τ 2,5 min (Kalibrierung)
-      x.bolus *= Math.exp(-dtMin / 2.5);
-      x.ce += (x.rate + x.bolus - x.ce) * (1 - Math.exp(-dtMin / 1));
+      // Perfusor: Plasmaspiegel folgt der Laufrate mit τ ca. 2,5 min (HWZ Katecholamine ca. 2–3 min); Wirkort mit τ ca. 0,7 min.
+      // Push-dose als infusionsäquivalente Konzentration, Abbau τ 2,5 min; Wirkbeginn ca. 30–60 s, Maximum nach ca. 1,5–2 min (Kalibrierung)
+      x.cpI = (x.cpI ?? 0) + (x.rate - (x.cpI ?? 0)) * (1 - Math.exp(-dtMin / 2.5));
+      // Push-dose gelangt über Zuleitung und Kreislaufzeit verzögert in den Plasmaspiegel (τ ca. 0,4 min)
+      const tr = (x.bolusIn ?? 0) * (1 - Math.exp(-dtMin / 0.4));
+      x.bolusIn = (x.bolusIn ?? 0) - tr;
+      x.bolus = x.bolus * Math.exp(-dtMin / 2.5) + tr;
+      x.ce += (x.cpI + x.bolus - x.ce) * (1 - Math.exp(-dtMin / 0.7));
     }
   }
 
@@ -1359,9 +1364,11 @@ export class Simulation {
         const tr = this._trend('fatigue', 180);
         return tr !== null && tr >= -0.01;
       }
-      case 'airwayOrNivStable': {
+      case 'airwayOrNivStable':
+      case 'respStable': {
+        // Ziel ist die Stabilisierung: spontan (mit O2, HFNC oder NIV) ohne Versagenszeichen ist ebenso gut wie intubiert
         if (this.airway === 'tube') return true;
-        return this.niv && this._nivFailureSigns().length === 0;
+        return this._nivFailureSigns().length === 0;
       }
       case 'gcsOrIntubated': return this.airway === 'tube' || this._vigilance().gcs >= 13;
       case 'bleedingControlled': return this.p.bleeding <= 0 || (this.bleedingControlAt >= 0 && this.t >= this.bleedingControlAt);
@@ -1441,6 +1448,17 @@ export class Simulation {
       this.history.push({ t: this.t, lactate: this.met.lactate, paco2: this.gas.paco2, fatigue: this.met.fatigue, spo2: this.gas.sao2 * 100, map: this.circ.map, hr: this.circ.hr, fio2: this.fio2,
         ph: this.met.ph, va: this.gas.va, ve: this.resp.spont?.ve ?? null, autoPeep: lb.autoPeep ?? 0, palv: lb.palvMax ?? 0, tube: this.airway === 'tube', niv: !!this.niv, arrest: this.arrest.active });
       if (this.history.length > 400) this.history.shift();
+    }
+    // Indikation zur Atemunterstützung (NIV/Intubation): Versagenszeichen halten unter konventioneller Therapie ≥ 3 min an
+    // (oder Atemunterstützung wurde bereits begonnen – dann gilt die Entscheidung als getroffen, aber nicht als Pflicht)
+    {
+      const es = this.escalation;
+      if (es.respIndicatedAt === null && this.airway !== 'tube' && !this.niv && !this.arrest.active) {
+        const signs = this._nivFailureSigns().filter((x) => x !== 'keine Messung');
+        const hyperc = this.met.ph < 7.3 && this.gas.paco2 > (this.p.co2Setpoint ?? 40) + 8;
+        es.respSec = signs.length || hyperc ? es.respSec + dt : Math.max(0, es.respSec - dt);
+        if (es.respSec >= 180) es.respIndicatedAt = this.t;
+      }
     }
     // Eskalation: schweres ARDS nach PROSEVA-Kriterien (P/F < 150 bei FiO2 ≥ 0,6, PEEP ≥ 5, intubiert)
     if (this.airway === 'tube' && ['VC', 'PC'].includes(this.settings.mode)) {
@@ -1532,6 +1550,8 @@ export class Simulation {
     return comp.checklist.map((c) => {
       if (c.onlyIfEvent && !this.firedEvents.has(c.onlyIfEvent)) return { id: c.id, label: c.label, applicable: false, done: false };
       if (c.onlyIfIndication === 'prone' && this.escalation.proneIndicatedAt === null) return { id: c.id, label: c.label, applicable: false, done: false };
+      // Atemunterstützung nur gefordert, wenn die Basistherapie (O2, Inhalation, Volumen …) nicht stabilisiert hat
+      if (c.onlyIfIndication === 'respSupport' && this.escalation.respIndicatedAt === null) return { id: c.id, label: c.label, applicable: false, done: false };
       if (c.onlyIfIntubated && this.intubation.intubatedAt < 0) return { id: c.id, label: c.label, applicable: false, done: false };
       const types = Array.isArray(c.action) ? c.action : [c.action];
       const hit = done.find(
@@ -1588,7 +1608,8 @@ export class Simulation {
     if (kind === 'copd') {
       const broncho = clamp(this.bronchodilation / 0.7, 0, 1);
       const unload = this.airway === 'tube' && ['VC', 'PC', 'PSV'].includes(this.settings.mode) ? 1 : this.niv && this.settings.nivMode !== 'CPAP' ? clamp(this.settings.pinsp / 10, 0, 1) : 0;
-      return 0.4 * broncho + 0.6 * unload;
+      // Bronchodilatation allein bremst deutlich, Atemunterstützung (NIV/Beatmung) entlastet zusätzlich (Kalibrierung)
+      return 1 - (1 - 0.75 * broncho) * (1 - unload);
     }
     return 0;
   }
@@ -1994,6 +2015,13 @@ export class Simulation {
           else if (k === 'vtMl') s.vt = v / 1000;
           else s[k] = v;
         }
+        // Alternativ zur Ti: I:E-Verhältnis (ie = E-Anteil je 1 I, z. B. 2 für 1:2). Ti folgt dann der Atemfrequenz.
+        if (a.ie !== undefined) {
+          const ie = Number(a.ie);
+          if (!Number.isFinite(ie) || ie < 0.5 || ie > 6) invalid.push('ie');
+          else { s.ie = ie; s.timing = 'ie'; }
+        } else if (a.ti !== undefined) s.timing = 'ti';
+        if (s.timing === 'ie' && Number.isFinite(s.ie)) s.ti = +(60 / clamp(s.rr, 4, 40) / (1 + s.ie) - (s.pause ?? 0)).toFixed(2);
         if (invalid.length) return fail(`Ungültige Eingabe (${invalid.join(', ')}) – Einstellungen nicht geändert`);
         if ((s.mode === 'VC' || s.mode === 'PC') && this.airway !== 'tube') return fail('Kontrollierte Beatmung erfordert einen gesicherten Atemweg');
         if (s.mode === 'BVM' && this.airway === 'tube') s.mode = 'PC';
@@ -2022,7 +2050,7 @@ export class Simulation {
             ? s.mode === 'NIV'
               ? `NIV ${{ CPAP: 'CPAP', S: 'S (spontan)', ST: 'S/T', T: 'T (zeitgesteuert)' }[s.nivMode]}: ${s.nivMode === 'CPAP' ? `CPAP ${s.peep}` : `IPAP ${s.peep + s.pinsp} / EPAP ${s.peep} cmH2O`}${s.nivMode === 'CPAP' ? '' : `, Rampe ${s.rise} s, Insp.-Trigger ${s.trigger} l/min, Exsp.-Trigger ${s.cycle} %`}${s.nivMode === 'ST' || s.nivMode === 'T' ? `, Backup ${s.backupRate}/min, Ti ${s.tiBackup} s` : ''}, FiO2 ${s.fio2.toFixed(2)}`
               : `PSV/CPAP über Tubus: PEEP ${s.peep}, Druckunterstützung ${s.pinsp}, Rampe ${s.rise} s, Exsp.-Trigger ${s.cycle} %, FiO2 ${s.fio2.toFixed(2)}`
-            : `${s.mode}: ${s.mode === 'VC' ? `VT ${Math.round(s.vt * 1000)} ml` : `Pinsp ${s.pinsp} über PEEP`}, AF ${s.rr}, PEEP ${s.peep}, FiO2 ${s.fio2.toFixed(2)}, Ti ${s.ti} s`;
+            : `${s.mode}: ${s.mode === 'VC' ? `VT ${Math.round(s.vt * 1000)} ml` : `Pinsp ${s.pinsp} über PEEP`}, AF ${s.rr}, PEEP ${s.peep}, FiO2 ${s.fio2.toFixed(2)}, ${s.timing === 'ie' ? `I:E 1:${s.ie} (Ti ${s.ti} s)` : `Ti ${s.ti} s (I:E 1:${(60 / s.rr / (s.ti + (s.pause ?? 0)) - 1).toFixed(1)})`}`;
         return ok(desc);
       }
       case 'drug': {
@@ -2074,7 +2102,7 @@ export class Simulation {
         if (!(ug > 0)) return fail('Ungültige Dosis');
         if (ug > 100) return fail('Push-dose über 100 µg ist in der Simulation nicht vorgesehen (Reanimationsdosen nicht abgebildet)');
         // Menge im Plasma ≙ Infusionsrate · kg · τ; Faktor 2 für das kleine initiale Verteilungsvolumen (Kalibrierung)
-        this.drugs[a.id].bolus += (2 * ug) / (kg * 2.5);
+        this.drugs[a.id].bolusIn = (this.drugs[a.id].bolusIn ?? 0) + (2 * ug) / (kg * 2.5);
         return ok(`Push-dose ${PERFUSORS[a.id].label} ${ug} µg i. v.`);
       }
       case 'infusion': {
@@ -2095,10 +2123,27 @@ export class Simulation {
       }
       case 'fluid': {
         const vol = (Number(a.volumeMl) || 0) / 1000;
-        const dur = Math.max(Number(a.durationMin) || 10, 1);
-        if (vol <= 0) return fail('Ungültiges Volumen');
-        this.drugs.fluids.push({ type: a.fluid === 'prbc' ? 'prbc' : 'crystalloid', remaining: vol, rate: vol / dur });
-        return ok(`${a.fluid === 'prbc' ? 'Erythrozytenkonzentrat' : 'Kristalloid'} ${a.volumeMl} ml über ${dur} min`);
+        if (vol <= 0 || vol > 5) return fail('Ungültiges Volumen (1–5000 ml)');
+        // Laufrate in ml/h (bevorzugt) oder Dauer in min; Druckinfusion max. ca. 6000 ml/h (Modellgrenze)
+        const rateMlH = Number(a.rateMlH) > 0 ? clamp(Number(a.rateMlH), 10, 6000) : (vol * 1000 * 60) / Math.max(Number(a.durationMin) || 10, 1);
+        const type = a.fluid === 'prbc' ? 'prbc' : 'crystalloid';
+        const id = (this.drugs.fluidSeq = (this.drugs.fluidSeq ?? 0) + 1);
+        this.drugs.fluids.push({ id, type, volume: vol, remaining: vol, rate: rateMlH / 1000 / 60, startedAt: this.t });
+        const name = type === 'prbc' ? 'Erythrozytenkonzentrat' : 'Kristalloid';
+        return ok(`${name} ${Math.round(vol * 1000)} ml mit ${Math.round(rateMlH)} ml/h (Dauer ca. ${Math.round((vol * 1000 * 60) / rateMlH)} min)`);
+      }
+      case 'fluidRate': {
+        const f = this.drugs.fluids.find((x) => x.id === Number(a.id));
+        if (!f) return fail('Infusion läuft nicht mehr');
+        const rateMlH = clamp(Number(a.rateMlH) || 0, 10, 6000);
+        f.rate = rateMlH / 1000 / 60;
+        return ok(`${f.type === 'prbc' ? 'EK' : 'Kristalloid'}: Laufrate ${Math.round(rateMlH)} ml/h (Rest ${Math.round(f.remaining * 1000)} ml)`);
+      }
+      case 'fluidStop': {
+        const f = this.drugs.fluids.find((x) => x.id === Number(a.id));
+        if (!f) return fail('Infusion läuft nicht mehr');
+        this.drugs.fluids = this.drugs.fluids.filter((x) => x !== f);
+        return ok(`${f.type === 'prbc' ? 'EK' : 'Kristalloid'} gestoppt (${Math.round((f.volume - f.remaining) * 1000)} von ${Math.round(f.volume * 1000)} ml gelaufen)`);
       }
       case 'intubate': {
         if (this.airway === 'tube') return fail('Patient ist bereits intubiert');
@@ -2115,7 +2160,8 @@ export class Simulation {
         this.intubation.attempts++;
         this.intubation.endsAt = this.t + this.difficulty.intubation.durationSec;
         this.settings.mode = 'OFF';
-        const success = this.rng() >= this.difficulty.intubation.failProbability;
+        // Folgeversuche gelingen häufiger (Optimierung von Lagerung/Hilfsmitteln, erfahrenere Person; Kalibrierung)
+        const success = this.rng() >= this.difficulty.intubation.failProbability * Math.pow(0.5, this.intubation.attempts - 1);
         this._pendingIntubation = success;
         return ok(`Intubationsversuch ${this.intubation.attempts} begonnen (Apnoe)`);
       }
@@ -2460,10 +2506,14 @@ export class Simulation {
       labs: this.labs.results,
       labsPending: this.labs.pending.length,
       infusions: this.drugs.fluids.map((f) => ({
+        id: f.id,
         type: f.type,
+        volumeMl: Math.round((f.volume ?? f.remaining) * 1000),
+        rateMlH: Math.round(f.rate * 1000 * 60),
         remainingMl: Math.round(f.remaining * 1000),
         remainingSec: Math.round((f.remaining / f.rate) * 60),
       })),
+      labsPendingSec: this.labs.pending.length ? Math.max(0, Math.round(Math.min(...this.labs.pending.map((l) => l.readyAt)) - this.t)) : null,
       perfusors: Object.keys(PERFUSORS)
         .filter((id) => this.drugs[id].rate > 0)
         .map((id) => ({
