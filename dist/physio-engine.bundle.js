@@ -280,8 +280,9 @@ const SCENARIOS = {
       'Bei schwerem ARDS (P/F < 150) wäre Bauchlage indiziert – in diesem Prototyp noch nicht modelliert.',
     ],
     summary:
-      '62-jähriger Patient mit Pneumonie, zunehmender Atemnot, Hypotonie und Hypoxämie trotz O2-Gabe. ' +
-      'Stabilisierung, Narkoseeinleitung/Intubation und lungenprotektive Beatmung.',
+      '62-jähriger Patient mit Pneumonie, zunehmender Atemnot, Hypotonie und Hypoxämie trotz O2-Gabe.',
+    // Fokus und Lernziele nur für Trainer-Fenster und Debriefing (verraten sonst den Lösungsweg)
+    focus: 'Stabilisierung, angemessene Atemunterstützung (NIV oder Intubation je nach Verlauf), lungenprotektive Beatmung.',
     patient: { sex: 'm', heightCm: 178, weightKg: 85, age: 62 },
     vignette: {
       setting: 'Zentrale Notaufnahme, Übergabe durch den Rettungsdienst',
@@ -366,7 +367,7 @@ const SCENARIOS = {
     },
     goals: [
       'Hypoxämie und Schock erkennen und priorisieren',
-      'Kreislauf vor/nach Narkoseeinleitung stabilisieren',
+      'Atemunterstützung nach Verlauf wählen: NIV, wenn sie trägt; Intubation bei NIV-Versagen – dann Kreislauf bei der Einleitung stabilisieren',
       'Lungenprotektive Beatmung: VT 6 ml/kg PBW, Pplat ≤ 30, Driving Pressure ≤ 15 cmH2O',
       'PEEP-Wirkung auf Oxygenierung und Kreislauf verstehen',
     ],
@@ -384,8 +385,8 @@ const SCENARIOS = {
       'Flow-Kurve: erreicht der exspiratorische Fluss vor dem nächsten Atemzug nicht die Nulllinie, ist die Exspiration unvollständig.',
     ],
     summary:
-      '71-jähriger Patient mit bekannter COPD, zunehmender Dyspnoe und Somnolenz. ' +
-      'Kontrollierte O2-Gabe, Erschöpfung erkennen, Beatmung ohne dynamische Überblähung.',
+      '71-jähriger Patient mit bekannter COPD, zunehmender Dyspnoe und Somnolenz.',
+    focus: 'Kontrollierte O2-Gabe, NIV, Erschöpfung erkennen, ggf. Beatmung ohne dynamische Überblähung.',
     patient: { sex: 'm', heightCm: 172, weightKg: 68, age: 71 },
     vignette: {
       setting: 'Zentrale Notaufnahme, Voranmeldung als „Atemnot, COPD“',
@@ -476,8 +477,8 @@ const SCENARIOS = {
       'Narkose und Überdruckbeatmung können einen hypovolämen Kreislauf dekompensieren.',
     ],
     summary:
-      '34-jähriger Motorradfahrer, Thoraxtrauma und Beckenverletzung, Tachykardie und Hypotonie. ' +
-      'Blutungskontrolle, Volumen-/Blutprodukte, Erkennen eines Spannungspneumothorax.',
+      '34-jähriger Motorradfahrer, Thoraxtrauma und Beckenverletzung, Tachykardie und Hypotonie.',
+    focus: 'Blutungskontrolle, permissive Hypotension, Blutprodukte, Erkennen eines Spannungspneumothorax.',
     patient: { sex: 'm', heightCm: 180, weightKg: 80, age: 34 },
     vignette: {
       setting: 'Schockraum, Voranmeldung über die Leitstelle',
@@ -569,8 +570,8 @@ const SCENARIOS = {
       'Nach ROSC: SpO2 94–98 %, Normokapnie, MAP ≥ 65 mmHg, 12-Kanal-EKG und Koronarangiographie erwägen.',
     ],
     summary:
-      '58-jähriger Patient mit akutem Brustschmerz in der Notaufnahme, plötzlicher Kreislaufstillstand. ' +
-      'Erweiterte Reanimation nach ERC, Postreanimationsbehandlung.',
+      '58-jähriger Patient mit akutem Brustschmerz in der Notaufnahme.',
+    focus: 'Erweiterte Reanimation nach ERC, Postreanimationsbehandlung.',
     patient: { sex: 'm', heightCm: 176, weightKg: 88, age: 58 },
     vignette: {
       setting: 'Notaufnahme, Behandlungsraum 3',
@@ -764,7 +765,7 @@ function bsa(heightCm, weightKg) {
 }
 
 /** Version der Engine (für Feedback und Debriefing). */
-const ENGINE_VERSION = '0.6.6';
+const ENGINE_VERSION = '0.6.7';
 
 class Simulation {
   constructor(scenarioOrId, level = 1, { seed = 1, warmupSec = 900 } = {}) {

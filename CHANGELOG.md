@@ -1,5 +1,8 @@
 # Änderungsprotokoll
 
+## 0.6.7 – 03.12.2026
+- Lernziele und Lösungsfokus nicht mehr in der Fallanzeige (verrieten z. B. die Intubation); jetzt im Trainer-Fenster und im Debriefing. Fallbeschreibungen nur noch mit Patientenschilderung.
+
 ## 0.6.6 – 03.12.2026
 - Logo (Richtung „Herz-Lunge“) im Kopf und als Favicon; SVG-Dateien in `assets/logo/`.
 - Feedback-Knopf im Simulator (GitHub-Formular mit Fallkontext oder Text zum Kopieren); Testanleitung.

@@ -657,8 +657,9 @@ const SCENARIOS = {
       'Bei schwerem ARDS (P/F < 150) wäre Bauchlage indiziert – in diesem Prototyp noch nicht modelliert.',
     ],
     summary:
-      '62-jähriger Patient mit Pneumonie, zunehmender Atemnot, Hypotonie und Hypoxämie trotz O2-Gabe. ' +
-      'Stabilisierung, Narkoseeinleitung/Intubation und lungenprotektive Beatmung.',
+      '62-jähriger Patient mit Pneumonie, zunehmender Atemnot, Hypotonie und Hypoxämie trotz O2-Gabe.',
+    // Fokus und Lernziele nur für Trainer-Fenster und Debriefing (verraten sonst den Lösungsweg)
+    focus: 'Stabilisierung, angemessene Atemunterstützung (NIV oder Intubation je nach Verlauf), lungenprotektive Beatmung.',
     patient: { sex: 'm', heightCm: 178, weightKg: 85, age: 62 },
     vignette: {
       setting: 'Zentrale Notaufnahme, Übergabe durch den Rettungsdienst',
@@ -743,7 +744,7 @@ const SCENARIOS = {
     },
     goals: [
       'Hypoxämie und Schock erkennen und priorisieren',
-      'Kreislauf vor/nach Narkoseeinleitung stabilisieren',
+      'Atemunterstützung nach Verlauf wählen: NIV, wenn sie trägt; Intubation bei NIV-Versagen – dann Kreislauf bei der Einleitung stabilisieren',
       'Lungenprotektive Beatmung: VT 6 ml/kg PBW, Pplat ≤ 30, Driving Pressure ≤ 15 cmH2O',
       'PEEP-Wirkung auf Oxygenierung und Kreislauf verstehen',
     ],
@@ -761,8 +762,8 @@ const SCENARIOS = {
       'Flow-Kurve: erreicht der exspiratorische Fluss vor dem nächsten Atemzug nicht die Nulllinie, ist die Exspiration unvollständig.',
     ],
     summary:
-      '71-jähriger Patient mit bekannter COPD, zunehmender Dyspnoe und Somnolenz. ' +
-      'Kontrollierte O2-Gabe, Erschöpfung erkennen, Beatmung ohne dynamische Überblähung.',
+      '71-jähriger Patient mit bekannter COPD, zunehmender Dyspnoe und Somnolenz.',
+    focus: 'Kontrollierte O2-Gabe, NIV, Erschöpfung erkennen, ggf. Beatmung ohne dynamische Überblähung.',
     patient: { sex: 'm', heightCm: 172, weightKg: 68, age: 71 },
     vignette: {
       setting: 'Zentrale Notaufnahme, Voranmeldung als „Atemnot, COPD“',
@@ -853,8 +854,8 @@ const SCENARIOS = {
       'Narkose und Überdruckbeatmung können einen hypovolämen Kreislauf dekompensieren.',
     ],
     summary:
-      '34-jähriger Motorradfahrer, Thoraxtrauma und Beckenverletzung, Tachykardie und Hypotonie. ' +
-      'Blutungskontrolle, Volumen-/Blutprodukte, Erkennen eines Spannungspneumothorax.',
+      '34-jähriger Motorradfahrer, Thoraxtrauma und Beckenverletzung, Tachykardie und Hypotonie.',
+    focus: 'Blutungskontrolle, permissive Hypotension, Blutprodukte, Erkennen eines Spannungspneumothorax.',
     patient: { sex: 'm', heightCm: 180, weightKg: 80, age: 34 },
     vignette: {
       setting: 'Schockraum, Voranmeldung über die Leitstelle',
@@ -946,8 +947,8 @@ const SCENARIOS = {
       'Nach ROSC: SpO2 94–98 %, Normokapnie, MAP ≥ 65 mmHg, 12-Kanal-EKG und Koronarangiographie erwägen.',
     ],
     summary:
-      '58-jähriger Patient mit akutem Brustschmerz in der Notaufnahme, plötzlicher Kreislaufstillstand. ' +
-      'Erweiterte Reanimation nach ERC, Postreanimationsbehandlung.',
+      '58-jähriger Patient mit akutem Brustschmerz in der Notaufnahme.',
+    focus: 'Erweiterte Reanimation nach ERC, Postreanimationsbehandlung.',
     patient: { sex: 'm', heightCm: 176, weightKg: 88, age: 58 },
     vignette: {
       setting: 'Notaufnahme, Behandlungsraum 3',
@@ -1141,7 +1142,7 @@ function bsa(heightCm, weightKg) {
 }
 
 /** Version der Engine (für Feedback und Debriefing). */
-const ENGINE_VERSION = '0.6.6';
+const ENGINE_VERSION = '0.6.7';
 
 class Simulation {
   constructor(scenarioOrId, level = 1, { seed = 1, warmupSec = 900 } = {}) {
@@ -3441,10 +3442,10 @@ function start() {
     sim = new E.Simulation($('scSel').value, +$('lvSel').value, { seed: (Date.now() % 100000) + 1 });
     logCount = 0; $('log').innerHTML = ''; artBuf = []; artT = 0; ecgBuf = []; shownOutcome = null;
     const sc = sim.scenario, d = sim.difficulty, p = sim.patient;
-    // Informationsfreigabe nach Stufe: auf Stufe 1–2 Diagnose und Lernziele vorab, auf Stufe 3–4 erst im Debriefing
+    // Informationsfreigabe: auf Stufe 1–2 Diagnose vorab, auf Stufe 3–4 erst im Debriefing; Lernziele nie vorab (Trainer-Fenster, Debriefing)
     $('scen').innerHTML = d.showGoalsLive
-      ? `<span><b>${esc(sc.title)}</b> · ${esc(sc.summary)}</span><span class="sub">Stufe ${d.id}: ${esc(d.description)}</span><span class="sub">Lernziele: ${sc.goals.map(esc).join(' · ')}</span>`
-      : `<span><b>${esc(sc.caseTitle || 'Unbekannter Fall')}</b> · Diagnose, Lernziele und Zielkriterien werden im Debriefing aufgelöst.</span><span class="sub">Stufe ${d.id}: ${esc(d.description)}</span>`;
+      ? `<span><b>${esc(sc.title)}</b> · ${esc(sc.summary)}</span><span class="sub">Stufe ${d.id}: ${esc(d.description)}</span>`
+      : `<span><b>${esc(sc.caseTitle || 'Unbekannter Fall')}</b> · Diagnose und Zielkriterien werden im Debriefing aufgelöst.</span><span class="sub">Stufe ${d.id}: ${esc(d.description)}</span>`;
     refLoop = null; lastExam = null; $('examOut').innerHTML = '';
     const idx = Object.keys(E.SCENARIOS).indexOf(sc.id);
     $('curCase').textContent = `Fall ${String.fromCharCode(65 + idx)} · Stufe ${d.id}`;
@@ -3667,7 +3668,7 @@ if (bc) bc.onmessage = (ev) => {
 setInterval(() => {
   if (!bc || !sim) return;
   const s = sim.snapshot(), t = s.truth;
-  bc.postMessage({ state: { t: s.t, scenario: sim.scenario.title, level: sim.difficulty.id, speed, arrest: s.arrest, rhythm: sim.arrest.rhythm, hr: s.monitor.hr, spo2: s.monitor.spo2, map: Math.round(sim.circ.map), paco2: Math.round(t.paco2), pao2: Math.round(t.pao2), lactate: +t.lactate.toFixed(1), status: s.completion?.status, errors: sim.errors.map((e) => `${mmss(e.t)} ${e.label}`), lastActions: sim.log.filter((l) => l.type === 'action').slice(-6).map((l) => `${mmss(l.t)} ${l.text}`) } });
+  bc.postMessage({ state: { t: s.t, scenario: sim.scenario.title, focus: sim.scenario.focus, goals: sim.scenario.goals, level: sim.difficulty.id, speed, arrest: s.arrest, rhythm: sim.arrest.rhythm, hr: s.monitor.hr, spo2: s.monitor.spo2, map: Math.round(sim.circ.map), paco2: Math.round(t.paco2), pao2: Math.round(t.pao2), lactate: +t.lactate.toFixed(1), status: s.completion?.status, errors: sim.errors.map((e) => `${mmss(e.t)} ${e.label}`), lastActions: sim.log.filter((l) => l.type === 'action').slice(-6).map((l) => `${mmss(l.t)} ${l.text}`) } });
 }, 1000);
 // Vigilanz auf Stufe 3–4 nur auf Abruf für 10 s sichtbar (wie eine kurze klinische Prüfung)
 let vigUntil = 0;
@@ -3758,6 +3759,7 @@ function showDebrief() {
       <li>ROSC: ${d.als.rosc.length ? d.als.rosc.map(mmss).join(', ') : 'nein'} · Dauer im Stillstand ${mmss(d.als.arrestSec)}</li></ul>
       <p class="hint">Ablauf nach ERC-Leitlinien 2025 (Adult ALS): hochwertige Kompressionen mit minimalen Pausen, frühe Defibrillation bei VF/pVT, Adrenalin 1 mg bei nicht defibrillierbarem Rhythmus so früh wie möglich bzw. nach dem 3. Schock, Amiodaron nach dem 3. Schock, reversible Ursachen behandeln.</p>` : '') +
     (d.escalation.indicated ? `<h2>Eskalation</h2><p><b>${esc(d.escalation.text)}</b></p><p>Kriterien erfüllt ab ${mmss(d.escalation.at)}${d.escalation.minPF ? ` · niedrigster P/F ca. ${d.escalation.minPF} mmHg` : ''} · ${d.escalation.requestedAt !== null ? `<span class="ok">✓ Bauchlage angefordert (${mmss(d.escalation.requestedAt)})</span>` : '<span class="bad">✗ nicht angefordert</span>'}</p><p class="hint">Quelle: PROSEVA, Guérin et al., N Engl J Med 2013. Dort nach 12–24 h Stabilisierung; im Simulator auf 5 min verdichtet.</p>` : '') +
+    (sim.scenario.goals?.length ? `<h2>Lernziele</h2>${sim.scenario.focus ? `<p class="sub">${esc(sim.scenario.focus)}</p>` : ''}<ul style="padding-left:18px">${sim.scenario.goals.map((g) => `<li>${esc(g)}</li>`).join('')}</ul>` : '') +
     (d.teaching.length ? `<h2>Kernaussagen zum Fall</h2><ul style="padding-left:18px">${d.teaching.map((t) => `<li>${esc(t)}</li>`).join('')}</ul><p class="hint">Inhalte vor Einsatz in der Lehre fachlich prüfen.</p>` : '') +
     `<h2>Verlaufskennzahlen</h2>` +
     `<ol style="padding-left:18px">${d.items.map((i) => `<li><span class="${i.ok ? 'ok' : 'bad'}">${i.ok ? '✓' : '✗'}</span> ${esc(i.label)}: <b>${esc(i.value)}</b></li>`).join('')}</ol>` +
@@ -4082,7 +4084,8 @@ function renderTrainer() {
     if (!st) return;
     $('trState').innerHTML = `<b>${esc(st.scenario)}</b> · Stufe ${st.level} · ${mmss(st.t)} · Tempo ${st.speed}×<br>` +
       `HF ${st.hr ?? '---'} · SpO2 ${st.spo2 ?? '?'} · MAP ${st.map} · PaO2 ${st.pao2} · PaCO2 ${st.paco2} · Laktat ${st.lactate}` +
-      (st.arrest ? `<br><b class="bad">Kreislaufstillstand: ${esc(st.rhythm)}</b>` : '') + `<br>Status: ${esc(st.status ?? '–')}`;
+      (st.arrest ? `<br><b class="bad">Kreislaufstillstand: ${esc(st.rhythm)}</b>` : '') + `<br>Status: ${esc(st.status ?? '–')}` +
+      (st.goals?.length ? `<details style="margin-top:6px"><summary>Fokus und Lernziele</summary>${st.focus ? `<div class="sub">${esc(st.focus)}</div>` : ''}<ul style="margin:4px 0;padding-left:18px">${st.goals.map((g) => `<li>${esc(g)}</li>`).join('')}</ul></details>` : '');
     $('trAct').innerHTML = st.lastActions.map(esc).join('<br>') || '–';
     $('trErr').innerHTML = st.errors.map(esc).join('<br>') || 'keine';
   };
