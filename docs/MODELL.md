@@ -1,6 +1,6 @@
 # Physiologie-Engine Beatmung & Kreislauf – Modellbeschreibung
 
-Stand: 03.12.2026 · Version 0.8.0 (Prototyp)
+Stand: 03.12.2026 · Version 0.8.1 (Prototyp)
 
 > Lehr- und Forschungsmodell. Keine Medizinprodukt-Software, nicht für klinische Entscheidungen oder Dosierungen. Alle Werte mit dem Vermerk **Kalibrierung** sind Annahmen des Modells, die so gewählt wurden, dass sich das Verhalten qualitativ plausibel ergibt. Sie sind **keine** Literaturwerte und müssen vor einem Produkteinsatz fachlich geprüft werden.
 
@@ -330,6 +330,20 @@ Das Debriefing zeigt: Diagnose, Ergebnis, Punkte, Verlaufsgrafik SpO2/MAP mit Ma
 **Eskalation Bauchlage:** Intubiert, P/F < 150 mmHg bei FiO2 ≥ 0,6 und PEEP ≥ 5 cmH2O kumulativ 5 min (PROSEVA-Kriterien [15]; dort nach 12–24 h Stabilisierung, hier verdichtet – **Kalibrierung**) → Indikation zur Bauchlage. Die Aktion „Bauchlage anfordern“ wird gewertet (Checkliste), die Lagerung selbst ist noch nicht physiologisch modelliert. Endet ein Fall mit Zeitlimit, erfüllter Indikation, angeforderter Bauchlage und ohne schwere Fehler, lautet die Bewertung „nicht stabilisierbar – Eskalation richtig erkannt“. Für Sepsis Stufe 4 ist das der vorgesehene Lernpunkt: Die Grenzen der konventionellen Beatmung erkennen und eskalieren.
 
 **Lösbarkeit (automatisierte Ablaufskizzen, Seed 4):** Alle drei Szenarien sind auf Stufe 1–3 mit leitliniennahem Vorgehen lösbar, COPD und Trauma auch auf Stufe 4 (COPD 4 nur mit rechtzeitiger Intubation). **Sepsis Stufe 4 ist konventionell nicht lösbar (gewollt, s. Eskalation):** Bei einer Compliance um 20 ml/cmH2O widersprechen sich SpO2 ≥ 88 %, Pplat ≤ 30 und Driving Pressure ≤ 15. Klinisch wäre hier Bauchlage indiziert. Entscheidung (01.12.2026): bleibt so; das Nicht-Lösen ist der Lernpunkt (Bauchlage-Indikation). Über 90 min bleibt der Patient hypoxämisch (SpO2 um 72 %), ohne Kreislaufstillstand.
+
+### 5.1 Erreichbare Zielwerte je Stufe (neu in 0.8.1)
+- Jedes Zielkriterium kann je Stufe einen angepassten Grenzwert mit Begründung haben (`byLevel` in `src/scenarios.js`), optional nur unter einer Bedingung (z. B. intubiert, Bauchlage-Non-Responder).
+- **Grundsatz:** Ein Fall muss mit bestmöglicher, leitliniengerechter Therapie auf jeder Stufe lösbar sein. Wo das physiologisch nicht geht, wird das Ziel auf das Erreichbare gesenkt, statt die Lernenden scheitern zu lassen.
+- **Prüfung:** `node tools/expert.mjs` spielt für jeden Fall, jede Stufe und drei Seeds eine Expertenstrategie (`tools/expert-lib.mjs`). Ein Regressionstest stellt sicher, dass alle Fälle so gelöst werden.
+- **Stand 0.8.1:**
+  - COPD Stufe 4 (intubiert): pH ≥ 7,15 statt 7,25 (permissive Hyperkapnie) und Auto-PEEP ≤ 10 statt 5 cmH2O.
+  - Sepsis/ARDS Stufe 4 bei fehlendem Ansprechen auf die Bauchlage: SpO2 ≥ 84 % statt 88 %, mit Hinweis auf die ECMO-Indikation.
+- **Debriefing:** Die angepassten Ziele erscheinen mit Original, neuem Wert und Begründung. Bei Lösung ohne schwere Fehler steht dort „Bestmögliches Ergebnis“; bei angepassten Zielen zusätzlich, dass mehr nicht erreichbar war.
+- **Therapieabhängige Progression:** Bei der COPD bremsen Bronchodilatation und Atemunterstützung das Fortschreiten der Atempumpenschwäche. Auf Stufe 1–3 trägt gut eingestellte NIV, auf Stufe 4 bleibt ein Rest; dort ist ein NIV-Versagen mit nachfolgender Intubation das Lernziel.
+- **Fehlerwertung präzisiert:**
+  - „Anhaltende schwere Hypoxämie“ zählt nicht während eines Intubationsversuchs oder kurz nach einem misslungenen Versuch, wenn sofort mit Beutel/NIV und FiO2 ≥ 0,9 oxygeniert wird.
+  - „Anhaltende Hypotonie“ zählt nicht während eines Kreislaufstillstands.
+  - Bei Folgeversuchen der Intubation genügen 60 s Zwischenoxygenierung.
 
 ## 5a. Debriefing-Metriken
 

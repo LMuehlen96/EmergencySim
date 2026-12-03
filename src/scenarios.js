@@ -126,7 +126,8 @@ export const SCENARIOS = {
       timeLimitSec: 5400, // 90 min, nur Stufe 3–4
       criteria: [
         { id: 'airway', label: 'Atmung gesichert: intubiert ODER stabil unter NIV (AF ≤ 30, VTe ≤ 9,5 ml/kg PBW bei P/F ≤ 200, keine zunehmende Erschöpfung, GCS ≥ 13)', metric: 'airwayOrNivStable', equals: true },
-        { id: 'spo2', label: 'SpO2 ≥ 88 %', metric: 'spo2', min: 88 },
+        { id: 'spo2', label: 'SpO2 ≥ 88 %', metric: 'spo2', min: 88,
+          byLevel: { 4: { when: 'proneNonResponder', min: 84, label: 'SpO2 ≥ 84 % (refraktäre Hypoxämie)', reason: 'Trotz FiO2 1,0, angepasstem PEEP, lungenprotektiver Beatmung und Bauchlage bessert sich die Oxygenierung bei diesem Patienten nicht (Bauchlage-Non-Responder). Mehr ist konventionell nicht erreichbar. Klinisch wäre jetzt eine ECMO zu prüfen (Kontakt zum ECMO-Zentrum; Kriterien z. B. nach EOLIA), die im Simulator nicht zur Verfügung steht.' } } },
         { id: 'map', label: 'MAP ≥ 65 mmHg', metric: 'map', min: 65 },
         { id: 'vt', label: 'VT ≤ 8 ml/kg PBW', metric: 'vtPerKg', max: 8 },
         { id: 'pplat', label: 'Pplat ≤ 30 cmH2O', metric: 'pplat', max: 30 },
@@ -205,7 +206,9 @@ export const SCENARIOS = {
       paco2Initial: [62, 72],
     },
     progression: {
-      veMax: { perMin: -0.05, limit: 6 },
+      // Erschöpfung der Atempumpe schreitet fort; Bronchodilatation und Atemunterstützung bremsen sie. Auf Stufe 4 bleibt
+      // auch unter optimaler NIV ein Rest (NIV-Versagen → Intubation), auf Stufe 1–3 trägt gut eingestellte NIV (Kalibrierung).
+      veMax: { perMin: -0.05, limit: 6, haltedBy: 'copd', residual: { 1: 0, 2: 0, 3: 0.05, 4: 0.6 } },
     },
     events: [
       {
@@ -223,11 +226,13 @@ export const SCENARIOS = {
       timeLimitSec: 5400, // 90 min, nur Stufe 3–4
       criteria: [
         { id: 'spo2', label: 'SpO2 88–92 % (höher nur ohne zusätzlichen O2)', metric: 'spo2CopdTarget', equals: true },
-        { id: 'ph', label: 'pH ≥ 7,25', metric: 'ph', min: 7.25 },
+        { id: 'ph', label: 'pH ≥ 7,25', metric: 'ph', min: 7.25,
+          byLevel: { 4: { when: 'intubated', min: 7.15, label: 'pH ≥ 7,15 (permissive Hyperkapnie)', reason: 'Bei dieser schweren Obstruktion begrenzt die nötige lange Exspiration die Ventilation. Ein pH von 7,25 wäre nur mit Überblähung und Barotrauma-Risiko erreichbar. Leitliniengerecht wird eine permissive Hyperkapnie mit pH über ca. 7,15–7,20 akzeptiert (Expertenkonsens, z. B. Leatherman 2015).' } } },
         { id: 'paco2', label: 'PaCO2 fallend', metric: 'paco2Improving', equals: true },
         { id: 'gcs', label: 'GCS ≥ 13 oder Atemweg gesichert', metric: 'gcsOrIntubated', equals: true },
         { id: 'wob', label: 'Atemarbeit tragfähig (keine zunehmende Erschöpfung) oder kontrolliert beatmet', metric: 'breathingSustainable', equals: true },
-        { id: 'autopeep', label: 'Auto-PEEP ≤ 5 cmH2O', metric: 'autoPeep', max: 5 },
+        { id: 'autopeep', label: 'Auto-PEEP ≤ 5 cmH2O', metric: 'autoPeep', max: 5,
+          byLevel: { 4: { when: 'intubated', max: 10, label: 'Auto-PEEP ≤ 10 cmH2O', reason: 'Bei schwerster Obstruktion lässt sich der intrinsische PEEP auch mit niedriger Frequenz und langer Exspiration nicht unter 5 cmH2O senken. Als Grenze gelten in der Literatur < 10–15 cmH2O (Expertenkonsens).' } } },
       ],
       checklist: [
         { id: 'abg', label: 'BGA abgenommen', action: 'abg' },

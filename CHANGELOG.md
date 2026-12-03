@@ -1,5 +1,17 @@
 # Änderungsprotokoll
 
+## 0.8.1 – 03.12.2026
+- **Erreichbare Zielwerte je Stufe:** Ist ein Ziel auch mit bestmöglicher Therapie nicht erreichbar, wird es auf das Erreichbare gesenkt und begründet.
+  - COPD Stufe 4 intubiert: pH ≥ 7,15 (permissive Hyperkapnie), Auto-PEEP ≤ 10 cmH2O.
+  - Sepsis Stufe 4 bei Bauchlage-Non-Respondern: SpO2 ≥ 84 %, mit Hinweis auf ECMO.
+- **Debriefing:** neuer Abschnitt „An den Schweregrad angepasste Zielwerte“ (Original → angepasst, Begründung) und Hinweis „Bestmögliches Ergebnis – du hast alles Mögliche richtig gemacht“.
+- **Expertenstrategien** (`tools/expert.mjs`, `tools/expert-lib.mjs`): Alle 4 Fälle × 4 Stufen × 3 Seeds sind lösbar, als Regressionstest abgesichert.
+- **COPD:** Bronchodilatation und Atemunterstützung bremsen das Fortschreiten der Erschöpfung. Auf Stufe 3 trägt gut eingestellte NIV jetzt; vorher war der Fall unter NIV nicht lösbar.
+- **Fehlerwertung fairer:**
+  - Keine „schwere Hypoxämie“ bei sofortiger Oxygenierung nach einem zufällig misslungenen Intubationsversuch.
+  - Keine „anhaltende Hypotonie“ während des Kreislaufstillstands.
+  - Folgeversuch der Intubation nach 60 s Zwischenoxygenierung ohne Präoxygenierungsfehler.
+
 ## 0.8.0 – 03.12.2026
 Physiologie, nach Literaturrecherche neu kalibriert (Quellen 32–43 in docs/MODELL.md):
 - **CO2:** zwei Speicher (Blut/Lunge und Gewebe). In der Apnoe steigt der PaCO2 in der ersten Minute um ca. 10 mmHg, danach um 3–5 mmHg/min. Beim Abatmen halbiert sich die Abweichung nach ca. 3,3 min (vorher über 10 min), beim Hypoventilieren nach ca. 8 min.

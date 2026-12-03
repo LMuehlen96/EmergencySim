@@ -804,3 +804,18 @@ test('Mehrfaches Klicken auf Thoraxentlastung verzögert die Entlastung nicht; A
   c.apply({ type: 'airwayManeuver' });
   assert.ok(before > 0.3 && c._upperAirwayObstruction() < before / 3, `Verlegung ${before.toFixed(2)} → ${c._upperAirwayObstruction().toFixed(2)}`);
 });
+
+test('Bestmögliche Therapie löst jeden Fall auf jeder Stufe; unerreichbare Ziele sind angepasst und im Debriefing begründet', async () => {
+  const { EXPERT } = await import('../tools/expert-lib.mjs');
+  const play = (sc, lv, seed = 1) => { const s = new Simulation(sc, lv, { seed }); const st = EXPERT[sc](s); while (s.outcome.status === 'running' && s.t < 5400) { s.advance(30); st(); } return s; };
+  for (const sc of ['copd_hypercapnia', 'sepsis_ards', 'polytrauma_shock']) for (const lv of [1, 2, 3, 4]) {
+    const s = play(sc, lv);
+    assert.equal(s.outcome.status, 'solved', `${sc} Stufe ${lv}: ${s.outcome.reason}`);
+  }
+  const c = play('copd_hypercapnia', 4);
+  const d = c.debrief();
+  assert.ok(d.adjustedTargets.some((a) => /permissive Hyperkapnie/.test(a.label)) && d.adjustedTargets.every((a) => a.reason.length > 40));
+  assert.equal(d.bestPossible, true);
+  const n = play('sepsis_ards', 4, 2);
+  assert.ok(n.debrief().adjustedTargets.some((a) => /refraktäre Hypoxämie/.test(a.label) && /ECMO/.test(a.reason)));
+});

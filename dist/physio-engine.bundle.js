@@ -347,7 +347,8 @@ const SCENARIOS = {
       timeLimitSec: 5400, // 90 min, nur Stufe 3–4
       criteria: [
         { id: 'airway', label: 'Atmung gesichert: intubiert ODER stabil unter NIV (AF ≤ 30, VTe ≤ 9,5 ml/kg PBW bei P/F ≤ 200, keine zunehmende Erschöpfung, GCS ≥ 13)', metric: 'airwayOrNivStable', equals: true },
-        { id: 'spo2', label: 'SpO2 ≥ 88 %', metric: 'spo2', min: 88 },
+        { id: 'spo2', label: 'SpO2 ≥ 88 %', metric: 'spo2', min: 88,
+          byLevel: { 4: { when: 'proneNonResponder', min: 84, label: 'SpO2 ≥ 84 % (refraktäre Hypoxämie)', reason: 'Trotz FiO2 1,0, angepasstem PEEP, lungenprotektiver Beatmung und Bauchlage bessert sich die Oxygenierung bei diesem Patienten nicht (Bauchlage-Non-Responder). Mehr ist konventionell nicht erreichbar. Klinisch wäre jetzt eine ECMO zu prüfen (Kontakt zum ECMO-Zentrum; Kriterien z. B. nach EOLIA), die im Simulator nicht zur Verfügung steht.' } } },
         { id: 'map', label: 'MAP ≥ 65 mmHg', metric: 'map', min: 65 },
         { id: 'vt', label: 'VT ≤ 8 ml/kg PBW', metric: 'vtPerKg', max: 8 },
         { id: 'pplat', label: 'Pplat ≤ 30 cmH2O', metric: 'pplat', max: 30 },
@@ -426,7 +427,9 @@ const SCENARIOS = {
       paco2Initial: [62, 72],
     },
     progression: {
-      veMax: { perMin: -0.05, limit: 6 },
+      // Erschöpfung der Atempumpe schreitet fort; Bronchodilatation und Atemunterstützung bremsen sie. Auf Stufe 4 bleibt
+      // auch unter optimaler NIV ein Rest (NIV-Versagen → Intubation), auf Stufe 1–3 trägt gut eingestellte NIV (Kalibrierung).
+      veMax: { perMin: -0.05, limit: 6, haltedBy: 'copd', residual: { 1: 0, 2: 0, 3: 0.05, 4: 0.6 } },
     },
     events: [
       {
@@ -444,11 +447,13 @@ const SCENARIOS = {
       timeLimitSec: 5400, // 90 min, nur Stufe 3–4
       criteria: [
         { id: 'spo2', label: 'SpO2 88–92 % (höher nur ohne zusätzlichen O2)', metric: 'spo2CopdTarget', equals: true },
-        { id: 'ph', label: 'pH ≥ 7,25', metric: 'ph', min: 7.25 },
+        { id: 'ph', label: 'pH ≥ 7,25', metric: 'ph', min: 7.25,
+          byLevel: { 4: { when: 'intubated', min: 7.15, label: 'pH ≥ 7,15 (permissive Hyperkapnie)', reason: 'Bei dieser schweren Obstruktion begrenzt die nötige lange Exspiration die Ventilation. Ein pH von 7,25 wäre nur mit Überblähung und Barotrauma-Risiko erreichbar. Leitliniengerecht wird eine permissive Hyperkapnie mit pH über ca. 7,15–7,20 akzeptiert (Expertenkonsens, z. B. Leatherman 2015).' } } },
         { id: 'paco2', label: 'PaCO2 fallend', metric: 'paco2Improving', equals: true },
         { id: 'gcs', label: 'GCS ≥ 13 oder Atemweg gesichert', metric: 'gcsOrIntubated', equals: true },
         { id: 'wob', label: 'Atemarbeit tragfähig (keine zunehmende Erschöpfung) oder kontrolliert beatmet', metric: 'breathingSustainable', equals: true },
-        { id: 'autopeep', label: 'Auto-PEEP ≤ 5 cmH2O', metric: 'autoPeep', max: 5 },
+        { id: 'autopeep', label: 'Auto-PEEP ≤ 5 cmH2O', metric: 'autoPeep', max: 5,
+          byLevel: { 4: { when: 'intubated', max: 10, label: 'Auto-PEEP ≤ 10 cmH2O', reason: 'Bei schwerster Obstruktion lässt sich der intrinsische PEEP auch mit niedriger Frequenz und langer Exspiration nicht unter 5 cmH2O senken. Als Grenze gelten in der Literatur < 10–15 cmH2O (Expertenkonsens).' } } },
       ],
       checklist: [
         { id: 'abg', label: 'BGA abgenommen', action: 'abg' },
@@ -782,7 +787,7 @@ function bsa(heightCm, weightKg) {
 }
 
 /** Version der Engine (für Feedback und Debriefing). */
-const ENGINE_VERSION = '0.8.0';
+const ENGINE_VERSION = '0.8.1';
 
 class Simulation {
   constructor(scenarioOrId, level = 1, { seed = 1, warmupSec = 900 } = {}) {
@@ -2007,15 +2012,27 @@ class Simulation {
     }
   }
 
+  /**
+   * Zielkriterium für die aktuelle Stufe. Ist ein Ziel auf einer Stufe auch mit bestmöglicher Therapie nicht erreichbar,
+   * enthält das Szenario unter `byLevel[stufe]` einen angepassten Grenzwert, eine neue Beschriftung und die Begründung
+   * (geprüft mit tools/expert.mjs). Optional `when`: Anpassung nur, wenn die Bedingung erfüllt ist (z. B. intubiert).
+   */
+  _criterionFor(c) {
+    const adj = c.byLevel?.[this.difficulty.id];
+    const cond = { intubated: () => this.airway === 'tube', proneNonResponder: () => this.prone.turns > 0 && this.prone.responder === false };
+    if (!adj || (adj.when && !cond[adj.when]?.())) return { ...c, adjusted: null };
+    return { ...c, ...adj, adjusted: { reason: adj.reason, originalLabel: c.label } };
+  }
+
   _evaluateCriteria() {
-    const crit = this.scenario.completion?.criteria ?? [];
+    const crit = (this.scenario.completion?.criteria ?? []).map((c) => this._criterionFor(c));
     return crit.map((c) => {
       const value = this._metric(c.metric);
       let met;
       if (value === null) met = true;
       else if (c.equals !== undefined) met = value === c.equals;
       else met = (c.min === undefined || value >= c.min) && (c.max === undefined || value <= c.max);
-      return { id: c.id, label: c.label, met, na: value === null, value: typeof value === 'number' ? +value.toFixed(c.metric === 'ph' ? 2 : 1) : value };
+      return { id: c.id, label: c.label, met, na: value === null, value: typeof value === 'number' ? +value.toFixed(c.metric === 'ph' ? 2 : 1) : value, adjusted: c.adjusted };
     });
   }
 
@@ -2087,8 +2104,12 @@ class Simulation {
     const last = this.resp.last;
     const ctrl = ['VC', 'PC'].includes(this.settings.mode);
     const tol = this.difficulty.errorTolerance ?? 1;
-    this._errorTimer('severeHypoxemia', this.gas.sao2 < 0.8, 60, 'SaO2 < 80 %');
-    this._errorTimer('sustainedHypotension', this.circ.map < 50, 180, 'MAP < 50 mmHg');
+    // Nicht als Fehler werten: Desaturierung während eines Intubationsversuchs oder kurz nach einem (zufällig) misslungenen
+    // Versuch, sofern sofort mit hoher FiO2 über Beutel/NIV oxygeniert wird – das ist die richtige Reaktion.
+    const lastFail = this.crit.failedIntubations[this.crit.failedIntubations.length - 1] ?? -1e9;
+    const rescue = this.intubation.inProgress || (this.t - lastFail < 150 && (this.settings.mode === 'BVM' || this.niv) && this.fio2 >= 0.9);
+    this._errorTimer('severeHypoxemia', this.gas.sao2 < 0.8 && !rescue, 60, 'SaO2 < 80 %');
+    this._errorTimer('sustainedHypotension', this.circ.map < 50 && !this.arrest.active, 180, 'MAP < 50 mmHg');
     this._errorTimer('injuriousVentilation', ctrl && last && ((last.vtOut * 1000) / this.pbw > 10 || last.palvMax > 35), 120, 'VT > 10 ml/kg PBW oder Pplat > 35 cmH2O');
     this._errorTimer('paralysisWithoutHypnosis', this.paralyzed && this.hypnosis < 0.3, 30, 'Wachheit unter Relaxierung');
     // Apnoephase der RSI ist normal; Fehler erst, wenn der relaxierte Patient ohne Beatmung desaturiert
@@ -2127,7 +2148,8 @@ class Simulation {
     if (criteria.every((c) => c.met) && settled) {
       if (this.completionState.stableSince === null) this.completionState.stableSince = this.t;
       if (this.t - this.completionState.stableSince >= comp.stableSeconds) {
-        this.outcome = { status: 'solved', at: this.t, reason: `Alle Ziele ${comp.stableSeconds / 60} min stabil erreicht` };
+        const adjusted = this._evaluateCriteria().filter((c) => c.adjusted).map((c) => ({ label: c.label, originalLabel: c.adjusted.originalLabel, reason: c.adjusted.reason }));
+        this.outcome = { status: 'solved', at: this.t, reason: `Alle Ziele ${comp.stableSeconds / 60} min stabil erreicht`, adjusted };
         this._log('outcome', `Fall gelöst – alle Ziele ${comp.stableSeconds / 60} Minuten stabil erreicht`);
       }
     } else {
@@ -2201,10 +2223,24 @@ class Simulation {
     };
   }
 
+  /** Wie weit bremst die aktuelle Therapie das Fortschreiten der Erkrankung? 0 = gar nicht, 1 = vollständig. */
+  _therapyEffect(kind) {
+    if (kind === 'copd') {
+      const broncho = clamp(this.bronchodilation / 0.7, 0, 1);
+      const unload = this.airway === 'tube' && ['VC', 'PC', 'PSV'].includes(this.settings.mode) ? 1 : this.niv && this.settings.nivMode !== 'CPAP' ? clamp(this.settings.pinsp / 10, 0, 1) : 0;
+      return 0.4 * broncho + 0.6 * unload;
+    }
+    return 0;
+  }
+
   _progression(dtMin) {
     const rate = this.difficulty.progression;
     for (const [key, rule] of Object.entries(this.scenario.progression ?? {})) {
-      const next = this.p[key] + rule.perMin * rate * dtMin;
+      // Therapie bremst das Fortschreiten; je Stufe bleibt ein Rest (rule.residual), der auch optimale Therapie überdauert (Kalibrierung)
+      const residual = rule.residual?.[this.difficulty.id] ?? 1;
+      const eff = rule.haltedBy ? this._therapyEffect(rule.haltedBy) : 0;
+      const factor = 1 - eff * (1 - residual);
+      const next = this.p[key] + rule.perMin * rate * factor * dtMin;
       this.p[key] = rule.perMin > 0 ? Math.min(next, rule.limit) : Math.max(next, rule.limit);
     }
   }
@@ -2711,7 +2747,9 @@ class Simulation {
         if (!this.arrest.active && (!this.paralyzed || this.hypnosis < 0.4))
           return fail('Intubation nicht möglich: Patient nicht ausreichend narkotisiert/relaxiert');
         // Präoxygenierung: ≥ 2 min FiO2 ≥ 0,9 unmittelbar vorher oder alveolärer PO2 ≥ 300 mmHg (nicht im Kreislaufstillstand)
-        if (!this.arrest.active && (this.errorTimers._preoxSec ?? 0) < 120 && this.gas.pao2Alv < 300)
+        // Folgeversuch: Zwischenoxygenierung ≥ 60 s mit FiO2 ≥ 0,9 genügt (Erstversuch: 120 s)
+        const preoxNeed = this.intubation.attempts > 0 ? 60 : 120;
+        if (!this.arrest.active && (this.errorTimers._preoxSec ?? 0) < preoxNeed && this.gas.pao2Alv < 300)
           this._recordError('intubationWithoutPreox', `FiO2 ≥ 0,9 nur ${Math.round(this.errorTimers._preoxSec ?? 0)} s, alveolärer PO2 ${Math.round(this.gas.pao2Alv)} mmHg`);
         this.intubation.inProgress = true;
         this.intubation.attempts++;
@@ -3194,6 +3232,8 @@ class Simulation {
       events,
       actions: this.log.filter((l) => l.type === 'action'),
       critical: this._criticalAnalysis(),
+      adjustedTargets: this.outcome.adjusted ?? this._evaluateCriteria().filter((c) => c.adjusted).map((c) => ({ label: c.label, originalLabel: c.adjusted.originalLabel, reason: c.adjusted.reason })),
+      bestPossible: this.outcome.status === 'solved' && !this.errors.length,
     };
   }
 

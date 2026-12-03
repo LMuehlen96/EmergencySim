@@ -96,6 +96,7 @@ button.danger{background:#c62f26;color:#fff;border-color:#c62f26}
 .abc{display:inline-block;min-width:1.9em;padding:0 5px;margin-right:6px;border-radius:5px;background:var(--acc);color:light-dark(#fff,#04121a);font-size:12px;text-align:center}
 .sub2{font-size:12px;font-weight:600;color:var(--mut);margin:10px 0 4px;text-transform:uppercase;letter-spacing:.04em}
 .row{align-items:flex-end}
+.best{background:rgba(46,125,50,.12);border-left:4px solid #2e7d32;padding:8px 12px;border-radius:6px;font-weight:600}
 .crit{border:1px solid var(--line,#ccc);border-left:4px solid #c0392b;border-radius:8px;padding:8px 12px;margin:10px 0}.crit h3{margin:0 0 4px;font-size:15px}.crit .ch{margin:8px 0 2px;font-weight:600;font-size:13px}.crit ol,.crit ul{margin:2px 0;padding-left:18px}.crit .lp{background:rgba(46,125,50,.08);padding:6px 8px;border-radius:6px}
 .exam.stale{opacity:.55}.exam{font-size:13px;margin:0 0 8px}.exam ul{margin:4px 0;padding-left:18px}.exam:empty{display:none}
 .mech{background:#0a1116;color:#cfd8de;border-top:1px solid #16212a;padding:4px max(3vw,14px) 10px}
@@ -715,7 +716,10 @@ function showDebrief() {
   $('dbBody').innerHTML =
     `<p class="sub">Dauer ${esc(d.duration)} · Stufe ${sim.difficulty.id}</p>` +
     `<p>Diagnose: <b>${esc(d.diagnosis)}</b></p>` +
-    `<p><b class="${oc.status === 'solved' ? 'ok' : 'bad'}">${ocTxt}</b></p>` + scoreHtml +
+    `<p><b class="${oc.status === 'solved' ? 'ok' : 'bad'}">${ocTxt}</b></p>` +
+    (d.bestPossible ? `<p class="best">✓ Bestmögliches Ergebnis: alle Ziele erreicht, keine schweren Fehler.${d.adjustedTargets.length ? ' Mehr ist bei diesem Schweregrad physiologisch nicht erreichbar – du hast alles Mögliche richtig gemacht.' : ''}</p>` : '') +
+    (d.adjustedTargets?.length ? `<h2>An den Schweregrad angepasste Zielwerte</h2><p class="sub">Diese Ziele sind bei diesem Patienten auch mit optimaler, leitliniengerechter Therapie nicht erreichbar. Sie wurden deshalb auf das bestmöglich Erreichbare gesetzt (geprüft mit Expertenstrategien im Simulator).</p><ul style="padding-left:18px">${d.adjustedTargets.map((a) => `<li><s class="sub">${esc(a.originalLabel)}</s> → <b>${esc(a.label)}</b><br><span class="sub">${esc(a.reason)}</span></li>`).join('')}</ul>` : '') +
+    scoreHtml +
     `<h2>Verlauf SpO2 und MAP</h2>${trendSvg(d)}` +
     (d.critical?.length ? `<h2>Kritische Ereignisse – wie es dazu kam</h2>` + d.critical.map((c) => `<div class="crit"><h3>${mmss(c.t)} · ${esc(c.title)}</h3>
       <p class="ch">Was passiert ist</p><ol>${c.chain.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>
