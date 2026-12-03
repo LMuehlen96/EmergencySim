@@ -1,6 +1,6 @@
 # Physiologie-Engine Beatmung & Kreislauf – Modellbeschreibung
 
-Stand: 03.12.2026 · Version 0.7.1 (Prototyp)
+Stand: 03.12.2026 · Version 0.8.0 (Prototyp)
 
 > Lehr- und Forschungsmodell. Keine Medizinprodukt-Software, nicht für klinische Entscheidungen oder Dosierungen. Alle Werte mit dem Vermerk **Kalibrierung** sind Annahmen des Modells, die so gewählt wurden, dass sich das Verhalten qualitativ plausibel ergibt. Sie sind **keine** Literaturwerte und müssen vor einem Produkteinsatz fachlich geprüft werden.
 
@@ -48,17 +48,21 @@ Die Engine ist eine eigenständige Neuentwicklung aus Lehrbuchphysiologie (kein 
 - PBW nach ARDSNet: Männer 50 + 0,91·(Größe − 152,4), Frauen 45,5 + 0,91·(Größe − 152,4) [1].
 
 ### 2.3 CO2
-- Massenbilanz: `dPaCO2/dt = (V̇CO2 − V̇A·PaCO2/0,863) / K`.
+- **Zwei Speicher (neu in 0.8):** schnelles Kompartiment (Blut/Lunge, 0,4 ml/mmHg/kg) und langsames Kompartiment (Gewebe, 0,6 ml/mmHg/kg), die mit τ 10 min austauschen. Der metabolische CO2-Anfall geht ins schnelle Kompartiment; der PaCO2 ist dessen Druck. Bilanz: `Cf·dPaCO2/dt = V̇CO2 + k·(Ps − PaCO2) − V̇A·PaCO2/0,863`, `Cs·dPs/dt = −k·(Ps − PaCO2)`. Alle Werte sind **Modellannahmen**, gewählt so, dass die Simulation folgende Literaturwerte trifft [32–35]:
+  - Apnoe: +10 mmHg in der ersten Minute, danach ca. 3–5 mmHg/min (Literatur: +10–12, danach 3,4 mmHg/min).
+  - Verdopplung der Ventilation: PaCO2-Halbwertszeit ca. 3,3 min (Literatur ca. 3 min; Schweinemodell 3,3 ± 1,0 min).
+  - Halbierung der Ventilation: Halbwertszeit ca. 8 min (Schweinemodell 8,2 ± 1,3 min; beim Menschen eher länger, bis ca. 15 min).
   - Die Konstante 0,863 folgt aus der Gleichung der alveolären Ventilation (PaCO2 = 0,863 · V̇CO2 / V̇A) [2].
-  - K = 60 ml/mmHg ist der effektive CO2-Speicher (**Kalibrierung**). Daraus ergibt sich ein PaCO2-Anstieg von ca. 3,3 mmHg/min bei Apnoe.
-  - Schnelle Komponente (neu in 0.6): Fällt die Ventilation abrupt weg, gleicht sich der PaCO2 mit τ 0,5 min um bis zu 7 mmHg dem gemischt-venösen Wert an (**Kalibrierung**). Ergebnis: ca. +7 mmHg in der ersten Apnoeminute.
+  - Schnelle Komponente: Fällt die Ventilation abrupt weg, gleicht sich der PaCO2 mit τ 0,5 min um bis zu 7 mmHg dem gemischt-venösen Wert an (**Kalibrierung**).
   - Im Kreislaufstillstand begrenzt die Lungendurchblutung den CO2-Abtransport (Faktor HZV/4, **Kalibrierung**).
+  - Obergrenze PaCO2 300 mmHg (numerische Begrenzung).
 - V̇CO2 und V̇O2 werden laufend aus dem Stoffwechselmodell berechnet (siehe 2.9).
 
 ### 2.4 Sauerstoff
 - Alveolärer PO2 als Massenbilanz über das endexspiratorische Lungenvolumen: `dPAO2/dt = [V̇A·(PIO2 − PAO2) − 0,863·V̇O2] / EELV`, mit `PIO2 = FiO2·(760 − 47)`.
   - Im Gleichgewicht entspricht das näherungsweise der Alveolargasgleichung [2].
   - Bei Apnoe ergibt sich ein Abfall, der umgekehrt proportional zur FRC ist. Das bildet die schnelle Entsättigung beim ARDS ab.
+  - **Massenfluss (neu in 0.8):** Die Lunge nimmt mehr O2 auf, als sie CO2 in die Alveolen abgibt; die Differenz `q = (0,863·V̇O2 − V̇A·PaCO2)/713` (l/min BTPS) strömt bei offenem Atemweg mit inspiratorischer Zusammensetzung nach (Prinzip der apnoischen Oxygenierung [36]). Bilanz: `EELV·dPAO2/dt = (V̇A + q)·PIO2 − V̇A·PAO2 − 0,863·V̇O2`. Offen gilt der Atemweg bei Tubus, Spontanatmung und Beutel-Masken-Beatmung; beim relaxierten Patienten unter der Maske ohne Beatmung gilt er als verlegt (wie in den Modellen von Benumof [37]). Folge: Unter Sauerstoff bleibt die Sättigung bei Hypoventilation lange gut, die Hyperkapnie steht im Vordergrund. Prüfwert: gesunder Erwachsener nach Präoxygenierung, relaxiert, ohne Beatmung: SaO2 < 90 % nach 7,5 min (Literatur 6,1 gemessen [38] bzw. ca. 8 min modelliert [37]).
 - O2-Bindungskurve nach Severinghaus [3]. O2-Gehalt: `1,34·Hb·SO2 + 0,003·PO2`.
 - Arterieller Gehalt als Mischung aus normal belüfteten Einheiten, Low-V/Q-Einheiten (PO2 zwischen gemischtvenösem und alveolärem Wert) und Shunt; der gemischtvenöse Gehalt ergibt sich aus der Fick-Gleichung (iterativ gelöst).
 - Der Shunt besteht aus einem fixen und einem rekrutierbaren Anteil; ein Spannungspneumothorax kommt additiv hinzu.
@@ -123,7 +127,10 @@ Die Engine ist eine eigenständige Neuentwicklung aus Lehrbuchphysiologie (kein 
   - führende Ursache;
   - Hinweis, wenn die Vigilanz klinisch nicht beurteilbar ist (relaxiert, intubiert, sediert).
 - Die Zuordnung von GCS zu Vigilanzstufe ist eine didaktische Näherung, keine validierte Umrechnung.
-- **Rückkopplung:** Die CO2-Narkose dämpft den Atemantrieb um bis zu 30 %, das schließt den Teufelskreis bei der hyperkapnischen COPD.
+- **CO2-Narkose über den pH (neu in 0.8):** Die Vigilanz korreliert besser mit dem pH als mit dem PaCO2 [39, 40]. Stützstellen (pH → Störung): 7,30 → 0; 7,25 → 0,1; 7,20 → 0,25; 7,13 → 0,58 (≈ GCS 8); 7,05 → 0,85; ≤ 6,98 → 1. Angelehnt an Díaz 2005 (hyperkapnisches Koma GCS ≤ 8 bei pH 7,13 ± 0,06, PaCO2 99 ± 19 mmHg) und Scala 2005 (Kelly-Score > 3 bei pH ≈ 7,22). Chronisch kompensierte Patienten bleiben dadurch trotz hohem PaCO2 wach. Die Streuung der Literatur ist groß (PaCO2 60–166 mmHg bei Koma); die Stützstellen sind **Modellannahmen**.
+- **Erholung langsamer als Verschlechterung:** τ 30 s bei Verschlechterung, 150 s bei Erholung (klinisch Stunden, z. B. ca. 4 h bis GCS 15 unter NIV [39]; hier zeitlich verdichtet).
+- **Rückkopplung auf den Atemantrieb:** Jenseits des maximalen Antriebs dämpft die Azidose die Atmung bis zur Apnoe (pH 7,15 → 0; 7,05 → 0,35; 6,95 → 0,8; 6,9 → 1; **Modellannahme**, keine belastbaren Primärdaten).
+- **Atemwegsverlegung im Koma (neu in 0.8):** Ohne Tubus verlegen sich die oberen Atemwege ab GCS ≤ 8 zunehmend (zusätzlicher Widerstand bis 25 cmH2O/l/s, **Modellannahme**). Unter NIV/Beutel halbiert, mit „Atemweg freimachen“ (Esmarch, Guedel/Wendl) auf 15 %. Ablauf des hyperkapnischen Stillstands damit: Hypoventilation → CO2-Narkose → Koma mit Verlegung/Apnoe → Hypoxie. Ohne O2 tritt die Hypoxie früher ein, unter O2 später.
 - **Hinweise:** bei GCS ≤ 8 ohne gesicherten Atemweg sowie bei abnehmender Vigilanz unter NIV.
 
 ### 2.11 Pharmakologie (nur Simulation)
@@ -188,7 +195,8 @@ Befunde werden auf Anforderung aus dem Modellzustand abgeleitet (B Atmung, C Kre
 - **RSBI** (f/VT) wird unter Spontanatmung angezeigt; Schwelle 105 nach Yang & Tobin [20].
 - **Extubation:** Kriterien wach (nicht sediert/relaxiert), Spontanatmungsversuch mit RSBI < 105, P/F ≥ 150 bei PEEP ≤ 8 und FiO2 ≤ 0,5, Kreislauf stabil, kein Sekret. Nicht erfüllte Kriterien = Fehler mit Begründung. Danach entscheidet die Physiologie (Erschöpfung, Hyperkapnie), ob eine Reintubation oder NIV nötig wird.
 
-### 2.16 Respiratoralarme (neu in 0.6)
+### 2.16 Respiratoralarme (neu in 0.6, erweitert in 0.8)
+- Neu in 0.8: „Spitzendruck hoch“ (> 40 cmH2O); „Exspiration unvollständig – Air-Trapping?“ unter VC/PC bei intrinsischem PEEP > 5 cmH2O (am realen Gerät an der nicht auf null zurückkehrenden Flusskurve erkennbar); unter NIV S/S-T/T „VTe niedrig“ (< 5 ml/kg PBW) und „Atemminutenvolumen niedrig“ (< 5 l/min), gemittelt über 30 s. Schwellen sind didaktische Festlegungen.
 Pmax (Standard 40 cmH2O, einstellbar): Bei Erreichen bricht der Respirator die VC-Inspiration ab – das VT sinkt (z. B. bei Tubusverlegung). Weitere Alarme: VTe niedrig, Atemminutenvolumen niedrig, Atemfrequenz hoch, Apnoe (NIV/PSV), Diskonnektion.
 
 ### 2.17 Trainer-Fenster (neu in 0.6)
@@ -435,6 +443,21 @@ Der exspiratorische Spitzenfluss war im Modell doppelt so hoch wie gemessen (pas
 
 **Folgen fürs Polytrauma-Szenario:** Die Vorlaufzeit (15 min) zieht keinen Blutverlust mehr vom gestressten Volumen ab; der Ausgangszustand wird über `stressedVolume` [0,65; 0,55] l festgelegt. Start Stufe 1: HF 95, MAP 94; Stufe 4: HF 110, MAP 91, danach rasche Verschlechterung. Unbehandelt (0.6.5) Kreislaufstillstand nach ca. 9,7 (Stufe 2), 7,6 (Stufe 3) bzw. 6,0 min (Stufe 4); mit Blutungskontrolle + EK bis Minute 3–7 und Entlastung bis Minute 4–8 auf allen Stufen lösbar (Ablaufskizzen, Seed 4).
 
+### 6.5 Befund- und Verlaufsprüfung (neu in 0.8)
+- `node tools/examaudit.mjs`: Alle vier Fälle auf allen Stufen mit mehreren Behandlungsstrategien. Alle 30 s werden die Befunde B–E und der Monitor gegen den Modellzustand geprüft:
+  - Zyanose passend zur Sättigung
+  - GCS steigt nicht bei fallendem pH
+  - Koma ohne gesicherten Atemweg nur mit Atemwegszeichen
+  - Atemmuster passend zu pH und Sättigung
+  - keine „Apnoe“ unter Beatmung
+  - Pulsqualität und Rekapillarisierung passend zum MAP
+  - Halsvenen und Seitendifferenz passend zum Pneu
+  - Unruhe nur bei erhaltenem Bewusstsein
+  
+  Stand 0.8.0: Es bleiben nur Abweichungen der SpO2-Anzeige von > 12 Prozentpunkten bei sehr schneller Desaturierung (Messverzögerung des Pulsoxymeters von 12 s, gewollt).
+- `node tools/courses.mjs`: Zeit bis zum Stillstand, Ursache und Endwerte, jeweils unbehandelt und mit einer Standardtherapie. Dabei gefunden und behoben: Wiederholtes Auslösen der Thoraxentlastung setzte den Entlastungs-Timer zurück, sodass der Pneu bei mehrfachem Klicken nie entlastet wurde.
+- Sauerstoffinduzierte Hyperkapnie (COPD): FiO2 0,28 vs. 0,8 über 15 min ergibt +10 bis +15 mmHg PaCO2 (Stufen 1–3). Literatur: +23 ± 5 mmHg unter FiO2 1,0 gegenüber Raumluft [41]. Robinson zeigt, dass nicht alle Patienten so reagieren („Retainer“) [42]. Die Größenordnung stimmt, eher etwas schwächer.
+
 ## 7. Bekannte Grenzen
 
 - Einkompartiment-Lunge: keine regionale Inhomogenität, keine Pendelluft, kein patientengetriggerter Atemzug unter VC/PC (Asynchronien nur indirekt über verzögerten NIV-Trigger).
@@ -505,3 +528,17 @@ sim.debrief();                   // Auswertung
 29. American College of Surgeons. Advanced Trauma Life Support (ATLS), 10. Aufl. 2018 – Klassifikation des hämorrhagischen Schocks.
 30. Rossaint R, Afshari A, Bouillon B et al. The European guideline on management of major bleeding and coagulopathy following trauma: sixth edition. Crit Care 2023;27:80. doi:10.1186/s13054-023-04327-7
 31. Greenwald SD. Development and analysis of a ventricular fibrillation detector. M.S. thesis, MIT 1986. Datenbank: MIT-BIH Malignant Ventricular Ectopy Database, PhysioNet, ODC-By 1.0.
+32. Stock MC, Schisler JQ, McSweeney TD. The PaCO2 rate of rise in anesthetized patients with airway obstruction. J Clin Anesth 1989;1:328–32. (Werte laut Recherchebericht 12/2026, Volltext nicht selbst geprüft)
+33. Eger EI, Severinghaus JW. The rate of rise of PaCO2 in the apneic anesthetized patient. Anesthesiology 1961;22:419–25. (laut Recherchebericht)
+34. Giosa L et al. Mobilizing Carbon Dioxide Stores: An Experimental Study. Am J Respir Crit Care Med 2021. doi:10.1164/rccm.202005-1687OC (laut Recherchebericht)
+35. Farhi LE, Rahn H. Dynamics of changes in carbon dioxide stores. Anesthesiology 1960;21:604–14; zitiert nach ATS-Übersicht zur Volumenkapnographie 2018 (Sekundärquelle).
+36. Weingart SD, Levitan RM. Preoxygenation and prevention of desaturation during emergency airway management. Ann Emerg Med 2012;59:165–75. doi:10.1016/j.annemergmed.2011.10.002
+37. Benumof JL, Dagg R, Benumof R. Critical hemoglobin desaturation will occur before return to an unparalyzed state following 1 mg/kg intravenous succinylcholine. Anesthesiology 1997;87:979–82.
+38. Jense HG, Dubin SA, Silverstein PI, O'Leary-Escolas U. Effect of obesity on safe duration of apnea in anesthetized humans. Anesth Analg 1991;72:89–93.
+39. Díaz GG, Alcaraz AC, Talavera JCP et al. Noninvasive positive-pressure ventilation to treat hypercapnic coma secondary to respiratory failure. Chest 2005;127:952–60.
+40. Scala R, Naldi M, Archinucci I et al. Noninvasive positive pressure ventilation in patients with acute exacerbations of COPD and varying levels of consciousness. Chest 2005;128:1657–66.
+41. Aubier M, Murciano D, Milic-Emili J et al. Effects of the administration of O2 on ventilation and blood gases in patients with chronic obstructive pulmonary disease during acute respiratory failure. Am Rev Respir Dis 1980;122:747–54.
+42. Robinson TD, Freiberg DB, Regnis JA, Young IH. The role of hypoventilation and ventilation-perfusion redistribution in oxygen-induced hypercapnia during acute exacerbations of COPD. Am J Respir Crit Care Med 2000;161:1524–9.
+43. Tuxen DV, Lane S. The effects of ventilatory pattern on hyperinflation, airway pressures, and circulation in mechanical ventilation of patients with severe air-flow obstruction. Am Rev Respir Dis 1987;136:872–9.
+
+Hinweis zu 32–43: Bibliografische Angaben und Kennwerte stammen aus einer KI-gestützten Literaturrecherche (12/2026). Vor einer Veröffentlichung sind sie gegen die Originalarbeiten zu prüfen.

@@ -48,14 +48,14 @@ test('Gesunder Erwachsener: Normalwerte in Raumluft', () => {
   assert.ok(t.sao2 > 0.95, `SaO2 ${t.sao2}`);
 });
 
-test('Alveoläre Ventilation bestimmt PaCO2 (Verdopplung der AF ≈ Halbierung)', () => {
+test('Alveoläre Ventilation bestimmt PaCO2 (Verdopplung der AF ≈ Halbierung; nach 70 min, Hypoventilations-t½ ca. 15 min)', () => {
   const sim = new Simulation(HEALTHY, 1);
   intubate(sim);
   sim.apply({ type: 'setVentilator', mode: 'VC', vtMl: 500, rr: 8, peep: 5, fio2: 0.3 });
-  sim.advance(1800);
+  sim.advance(4200);
   const slow = sim.snapshot().truth;
   sim.apply({ type: 'setVentilator', rr: 16 });
-  sim.advance(1800);
+  sim.advance(4200);
   const fast = sim.snapshot().truth;
   const ratio = slow.paco2 / fast.paco2;
   assert.ok(ratio > 1.7 && ratio < 2.3, `PaCO2 ${slow.paco2.toFixed(1)} → ${fast.paco2.toFixed(1)}`);
@@ -754,4 +754,53 @@ test('Debriefing schlüsselt Barotrauma-Spannungspneu und Stillstand auf; Intuba
   const v = new Simulation('vf_acs', 2, { seed: 1 });
   while (!v.arrest.active) v.advance(5);
   assert.ok(v.apply({ type: 'intubate' }).ok);
+});
+
+test('CO2-Kinetik (Literatur): Apnoe ca. +10 mmHg in min 1, danach 3–5 mmHg/min; Hyperventilation t½ ca. 3 min', () => {
+  const s = new Simulation(HEALTHY, 1, { seed: 1 });
+  intubate(s);
+  s.apply({ type: 'setVentilator', mode: 'VC', vtMl: 500, rr: 12, peep: 5, fio2: 1 });
+  s.advance(1800);
+  s.apply({ type: 'drug', id: 'rocuronium', doseMgPerKg: 1 }); s.advance(60);
+  const p0 = s.gas.paco2;
+  s.apply({ type: 'setVentilator', mode: 'OFF' });
+  s.advance(60); const d1 = s.gas.paco2 - p0;
+  s.advance(240); const slope = (s.gas.paco2 - p0 - d1) / 4;
+  assert.ok(d1 > 7 && d1 < 14, `1. min +${d1.toFixed(1)}`);
+  assert.ok(slope > 2.5 && slope < 5.5, `danach ${slope.toFixed(1)} mmHg/min`);
+  const h = new Simulation(HEALTHY, 1, { seed: 1 });
+  intubate(h);
+  h.apply({ type: 'setVentilator', mode: 'VC', vtMl: 500, rr: 12, peep: 5, fio2: 0.4 }); h.advance(4200);
+  const a = h.gas.paco2; h.apply({ type: 'setVentilator', rr: 24 });
+  const tr = []; for (let i = 0; i < 360; i++) { h.advance(10); tr.push(h.gas.paco2); }
+  const half = (tr.findIndex((x) => x <= a - (a - tr[tr.length - 1]) / 2) + 1) * 10;
+  assert.ok(half > 120 && half < 280, `t½ ${half} s`);
+});
+
+test('COPD unter NIV mit O2: Sättigung bleibt bis zum hyperkapnischen Koma gut, GCS fällt nie bei fallendem pH', () => {
+  const s = new Simulation('copd_hypercapnia', 3, { seed: 1 });
+  s.apply({ type: 'setVentilator', mode: 'NIV', nivMode: 'ST', peep: 5, pinsp: 10, fio2: 0.6, backupRate: 14 });
+  let prev = null, alarmAt = null, comaAt = null;
+  while (s.t < 2400 && !s.arrest.active) {
+    s.advance(30);
+    const gcs = s._vigilance().gcs, ph = s.met.ph;
+    if (gcs > 8) assert.ok(s.gas.sao2 > 0.9, `SaO2 ${(s.gas.sao2 * 100).toFixed(0)} % bei GCS ${gcs}`);
+    if (prev && ph < prev.ph - 0.01) assert.ok(gcs <= prev.gcs, `pH ${prev.ph.toFixed(2)}→${ph.toFixed(2)}, GCS ${prev.gcs}→${gcs}`);
+    if (alarmAt === null && s.snapshot().alarms.some((a) => /VTe niedrig|Atemminutenvolumen/.test(a))) alarmAt = s.t;
+    if (comaAt === null && gcs <= 8) comaAt = s.t;
+    prev = { gcs, ph };
+  }
+  assert.ok(alarmAt !== null && comaAt !== null && alarmAt < comaAt, `NIV-Alarm ${alarmAt} s vor Koma ${comaAt} s`);
+});
+
+test('Mehrfaches Klicken auf Thoraxentlastung verzögert die Entlastung nicht; Atemweg freimachen senkt Verlegung', () => {
+  const s = new Simulation('polytrauma_shock', 3, { seed: 1 });
+  while (!s.ptx.active) s.advance(10);
+  s.apply({ type: 'decompress' }); s.advance(5); s.apply({ type: 'decompress' }); s.advance(8);
+  assert.equal(s.ptx.active, false);
+  const c = new Simulation('copd_hypercapnia', 3, { seed: 1 });
+  while (c._vigilance().gcs > 6 && c.t < 1500) c.advance(30);
+  const before = c._upperAirwayObstruction();
+  c.apply({ type: 'airwayManeuver' });
+  assert.ok(before > 0.3 && c._upperAirwayObstruction() < before / 3, `Verlegung ${before.toFixed(2)} → ${c._upperAirwayObstruction().toFixed(2)}`);
 });

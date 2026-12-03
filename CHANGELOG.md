@@ -1,5 +1,34 @@
 # Änderungsprotokoll
 
+## 0.8.0 – 03.12.2026
+Physiologie, nach Literaturrecherche neu kalibriert (Quellen 32–43 in docs/MODELL.md):
+- **CO2:** zwei Speicher (Blut/Lunge und Gewebe). In der Apnoe steigt der PaCO2 in der ersten Minute um ca. 10 mmHg, danach um 3–5 mmHg/min. Beim Abatmen halbiert sich die Abweichung nach ca. 3,3 min (vorher über 10 min), beim Hypoventilieren nach ca. 8 min.
+- **O2:** Massenfluss (apnoische Oxygenierung) ergänzt. Unter Sauerstoff bleibt die Sättigung bei Hypoventilation jetzt realistisch lange gut. Der späte, unrealistisch abrupte Sättigungseinbruch unter NIV mit hoher FiO2 ist behoben.
+- **Vigilanz:** Die CO2-Narkose richtet sich nach dem pH statt nach dem PaCO2 (GCS ≤ 8 um pH 7,13). Der GCS fällt bei fallendem pH, die Erholung braucht länger als die Verschlechterung.
+- **Atemantrieb:** Die Azidose dämpft ihn jenseits des Maximums bis zur Apnoe.
+- **Atemwegsverlegung im Koma:** neu, mit Befund „schnarchende Atmung“ und der neuen Maßnahme „Atemweg freimachen“ (Esmarch/Guedel/Wendl). Ablauf des hyperkapnischen Stillstands: Hypoventilation → CO2-Narkose → Koma mit Verlegung → Hypoxie.
+
+Befunde:
+- Unter Beutel-Maske „Thorax hebt sich“ statt Spontanatemfrequenz; unter NIV-Backup ohne Eigenatmung keine „Apnoe“ mehr.
+- Atemmuster bei Hypoventilation „langsam, flach“ statt „ruhig“; erschöpfte Atmung unter Unterstützung als solche beschrieben.
+- Neu: Zyanose der Haut, Rekapillarisierungszeit grenzwertig ab MAP < 62, Pupillen im Stillstand, Hinweis auf Aspirationsgefahr bei Koma unter NIV.
+
+Alarme:
+- „Exspiration unvollständig – Air-Trapping?“
+- „Spitzendruck hoch“
+- unter NIV „VTe niedrig“ und „Atemminutenvolumen niedrig“ – sie warnen vor dem NIV-Versagen, bevor der Patient komatös wird.
+
+Fehlerbehebung:
+- Mehrfaches Klicken auf „Thoraxentlastung“ setzte den Timer zurück, der Pneu wurde nie entlastet.
+
+Debriefing:
+- Der Stillstand nach einem hyperkapnischen Koma wird als Kette erklärt.
+- Lernpunkt NIV-Versagen ergänzt um die Alarme am NIV-Gerät und das Freihalten des Atemwegs.
+
+Werkzeuge:
+- `tools/examaudit.mjs` (Befund-Plausibilität) und `tools/courses.mjs` (Verläufe aller Fälle).
+- 3 neue Regressionstests (insgesamt 61).
+
 ## 0.7.1 – 03.12.2026
 - Debriefing: neuer Abschnitt „Kritische Ereignisse – wie es dazu kam“. Er schlüsselt jedes Ereignis mit Modellwerten auf: was passiert ist, woran man es erkennen konnte, die eigene Reaktion und den Lernpunkt. Abgedeckt sind Spannungspneu (Trauma oder Barotrauma mit Beatmungseinstellung, intrinsischem PEEP und Alveolardruck), ventilatorisches Versagen unter NIV, misslungene Intubation mit Desaturierung, Blutdruckabfall nach Einleitung und Kreislaufstillstand mit den Warnwerten davor.
 - Untersuchung: Der Spannungspneu steht jetzt als erster Befund unter B („Seitendifferenz“: Thoraxbewegung, aufgehobenes Atemgeräusch, Klopfschall, unter Beatmung Hautemphysem, spät Trachealverlagerung). Unter C sind die Halsvenen gestaut, bzw. bei Volumenmangel „trotz Schock nicht kollabiert“. Ein älterer Befund (> 1 min) wird als veraltet markiert.

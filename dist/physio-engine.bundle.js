@@ -705,6 +705,20 @@ function perfusorEquivalents(ugKgMin, weightKg, concentrationMgPerMl) {
   };
 }
 
+/** Lineare Interpolation über Stützstellen [x, y] (x absteigend oder aufsteigend); außerhalb konstant. */
+function interp(x, pts) {
+  const asc = pts[0][0] < pts[pts.length - 1][0];
+  const P = asc ? pts : [...pts].reverse();
+  if (x <= P[0][0]) return P[0][1];
+  if (x >= P[P.length - 1][0]) return P[P.length - 1][1];
+  for (let i = 1; i < P.length; i++) if (x <= P[i][0]) { const [x0, y0] = P[i - 1], [x1, y1] = P[i]; return y0 + ((y1 - y0) * (x - x0)) / (x1 - x0); }
+  return P[P.length - 1][1];
+}
+// pH → Vigilanzminderung 0..1 (GCS ≈ 15 − 12·x): 7,30 wach; 7,22 ≈ GCS 12; 7,13 ≈ GCS 8; ≤ 6,98 GCS 3 (Modellannahme)
+const CO2_NARCOSIS_VIGILANCE = [[7.3, 0], [7.25, 0.1], [7.2, 0.25], [7.13, 0.58], [7.05, 0.85], [6.98, 1]];
+// pH → Dämpfung des Atemantriebs 0..1 (Apnoe ab ca. pH 6,9; Modellannahme)
+const CO2_NARCOSIS_DRIVE = [[7.15, 0], [7.05, 0.35], [6.95, 0.8], [6.9, 1]];
+
 // Schwere Fehler, die die Bewertung beeinflussen (Zeitfenster werden mit errorTolerance der Stufe skaliert)
 const RHYTHMS = { PEA: 'pulslose elektrische Aktivität', VF: 'Kammerflimmern', pVT: 'pulslose ventrikuläre Tachykardie', ASY: 'Asystolie' };
 const ARREST_CAUSES = {
@@ -749,7 +763,9 @@ const K = {
   gainSVR: 0.9,
   gainVenous: 1.2, // l pro Einheit relativer MAP-Abweichung
   gainFill: 0.8, // Anteil des Füllungssignals am Reflexantrieb (Kalibrierung an LBNP-Mustern)
-  kCO2: 60, // ml CO2/mmHg effektiver Speicher
+  co2CapFast: 0.4, // ml CO2/mmHg/kg, schnelles Kompartiment (Blut/Lunge) – Modellannahme
+  co2CapSlow: 0.6, // ml CO2/mmHg/kg, langsames Kompartiment (Gewebe) – Modellannahme
+  co2TauSlow: 10, // min, Austausch-Zeitkonstante langsames Kompartiment – Modellannahme
   vdAnatPerKg: 0.0022, // l/kg PBW
   vdTube: 0.05,
   vdMask: 0.1,
@@ -766,7 +782,7 @@ function bsa(heightCm, weightKg) {
 }
 
 /** Version der Engine (für Feedback und Debriefing). */
-const ENGINE_VERSION = '0.7.1';
+const ENGINE_VERSION = '0.8.0';
 
 class Simulation {
   constructor(scenarioOrId, level = 1, { seed = 1, warmupSec = 900 } = {}) {
@@ -783,6 +799,7 @@ class Simulation {
     this.stepCount = 0;
     this.airway = 'none';
     this.o2Device = this.scenario.initial?.o2Device ?? 'room';
+    this.airwayAdjunct = false;
     this.settings = { mode: 'OFF', vt: 0.5, rr: 14, peep: 5, fio2: 1.0, ti: 1.0, pause: 0, pinsp: 15, pmax: 40, cycle: 25, rise: 0.15, nivMode: 'S', trigger: 2, backupRate: 12, tiBackup: 1.0 };
 
     this.resp = {
@@ -984,12 +1001,27 @@ class Simulation {
 
   _rInsp() {
     const rev = 1 - (this.p.rReversible ?? 0) * this.bronchodilation;
-    return this.p.rInsp * rev + (this.airway === 'tube' ? K.rTube : 0) + this.resp.rAdd;
+    return this.p.rInsp * rev + (this.airway === 'tube' ? K.rTube : 0) + this.resp.rAdd + this._upperAirwayR();
   }
 
   _rExp() {
     const rev = 1 - (this.p.rReversible ?? 0) * this.bronchodilation;
-    return this.p.rExp * rev + (this.airway === 'tube' ? K.rTube : 0) + this.resp.rAdd;
+    return this.p.rExp * rev + (this.airway === 'tube' ? K.rTube : 0) + this.resp.rAdd + this._upperAirwayR();
+  }
+
+  /** Grad der Verlegung der oberen Atemwege bei Bewusstseinsminderung (0..1): Zurückfallen der Zunge, Schnarchen. */
+  _upperAirwayObstruction() {
+    if (this.airway === 'tube' || this.arrest.active) return 0;
+    const gcs = this._vigilance().gcs;
+    let o = clamp((9 - gcs) / 6, 0, 1);
+    if (this.airwayAdjunct) o *= 0.15; // Esmarch-Handgriff/Guedel-/Wendl-Tubus
+    if (this.niv || this.settings.mode === 'BVM') o *= 0.5; // Überdruck schient die oberen Atemwege teilweise
+    return o;
+  }
+
+  /** Zusätzlicher Widerstand durch Atemwegsverlegung (cmH2O/l/s, Modellannahme). */
+  _upperAirwayR() {
+    return 25 * this._upperAirwayObstruction();
   }
 
   /** Exspiratorischer Fluss mit Flusslimitierung: Gegendruck ist max(Paw, Pcrit) („Wasserfall“). */
@@ -1386,7 +1418,9 @@ class Simulation {
   _spontaneousDrive() {
     if (this.arrest.active) return 0;
     const sedation = clamp(this.drugs.propofol.ce, 0, 1) + 0.3 * clamp(this.drugs.ketamine.ce, 0, 1) + 0.35 * Math.min(this.opioid, 1.5);
-    const co2Narcosis = 0.3 * (this.neuro?.components?.co2 ?? 0);
+    // Jenseits des maximalen Atemantriebs (PaCO2 ca. 60–65 mmHg) dämpft die respiratorische Azidose den Atemantrieb
+    // zunehmend bis zur Apnoe (pathophysiologisch plausibel, Schwellen nicht evidenzbasiert – Modellannahme).
+    const co2Narcosis = interp(this.met.ph, CO2_NARCOSIS_DRIVE);
     return clamp(1 - sedation - co2Narcosis, 0, 1);
   }
 
@@ -1544,7 +1578,17 @@ class Simulation {
     const vco2 = this.met.vco2;
     // Im Kreislaufstillstand begrenzt die Lungendurchblutung den CO2-Abtransport (Kalibrierung)
     const flowLimit = this.arrest.active ? clamp(this.circ.co / 4, 0, 1) : 1;
-    g.paco2 += ((vco2 - (g.va * flowLimit * g.paco2) / 0.863) / K.kCO2) * dtMin;
+    // CO2-Speicher mit zwei Kompartimenten (Modellannahme, kalibriert an Literaturwerten, siehe docs/MODELL.md):
+    // schnell (Blut/Lunge, ca. 0,4 ml/mmHg/kg) und langsam (Gewebe, ca. 0,6 ml/mmHg/kg, Austausch-τ ca. 10 min).
+    // Ergebnis: Apnoe +10 mmHg in der 1. min, danach 3–5 mmHg/min; Hyperventilation t½ ca. 3,3 min; Hypoventilation t½ ca. 8 min.
+    {
+      const W = this.patient.weightKg;
+      const cf = K.co2CapFast * W, cs = K.co2CapSlow * W, kx = cs / K.co2TauSlow;
+      if (g.co2S === undefined) g.co2S = g.paco2 - (g.co2Fast ?? 0);
+      const flux = kx * (g.co2S - g.paco2);
+      g.paco2 += ((vco2 + flux - (g.va * flowLimit * g.paco2) / 0.863) / cf) * dtMin;
+      g.co2S -= (flux / cs) * dtMin;
+    }
     // Schnelle Komponente: Bei abrupt fehlender Ventilation gleicht sich der alveoläre/arterielle PCO2 innerhalb ca. 1 min
     // dem gemischt-venösen Wert an (ca. +6–8 mmHg), danach bestimmt der Ganzkörperspeicher den Anstieg (Kalibrierung).
     {
@@ -1554,8 +1598,16 @@ class Simulation {
       g.co2Fast = prev + (7 * deficit - prev) * (1 - Math.exp(-dtMin / 0.5));
       g.paco2 += g.co2Fast - prev;
     }
-    g.paco2 = clamp(g.paco2, 10, 200);
-    g.pao2Alv += ((g.va * (PIO2 - g.pao2Alv) - 0.863 * g.vo2) / eelv) * dtMin;
+    g.paco2 = clamp(g.paco2, 10, 300);
+    // Massenfluss: Die Lunge nimmt mehr O2 auf, als sie CO2 in die Alveolen abgibt; die Differenz strömt bei offenem
+    // Atemweg mit inspiratorischer Gaszusammensetzung nach (Grundlage der apnoischen Oxygenierung; Weingart & Levitan 2012).
+    // Offener Atemweg: Tubus, Spontanatmung oder Maskenbeatmung; relaxiert unter Maske ohne Beatmung: verlegt (Benumof-Annahme).
+    {
+      const spontOpen = !this.paralyzed && this._spontaneousDrive() > 0.05;
+      const patent = this.airway === 'tube' || spontOpen || (this.ventilated && this.settings.mode === 'BVM') ? 1 : 0;
+      const qNet = patent * Math.max(0, (0.863 * g.vo2 - g.va * g.paco2) / 713); // l/min BTPS
+      g.pao2Alv += (((g.va + qNet) * PIO2 - g.va * g.pao2Alv - 0.863 * g.vo2) / eelv) * dtMin;
+    }
     // Obergrenze ist der maximal mögliche inspiratorische PO2 – nicht der aktuelle: in der Apnoe bleibt der
     // alveoläre O2-Speicher erhalten, auch wenn die O2-Zufuhr wegfällt (kein Ventilationsaustausch).
     g.pao2Alv = clamp(g.pao2Alv, 15, Math.max(PIO2, pio2(1)));
@@ -1737,7 +1789,9 @@ class Simulation {
     const d = this.drugs;
     const setpoint = this.p.co2Setpoint ?? 40;
     const comp = {
-      co2: clamp((g.paco2 - setpoint - 15) / 45, 0, 1) * 0.8 + clamp((7.25 - this.met.ph) / 0.25, 0, 1) * 0.2,
+      // CO2-Narkose über den pH (korreliert besser mit der Vigilanz als der PaCO2; chronisch kompensierte Patienten bleiben wach).
+      // Stützstellen angelehnt an Scala 2005 (Kelly > 3 bei pH ≈ 7,22) und Díaz 2005 (GCS ≤ 8 bei pH 7,13 ± 0,06) – Modellannahme.
+      co2: interp(this.met.ph, CO2_NARCOSIS_VIGILANCE),
       hypoxia: clamp((0.85 - g.sao2) / 0.35, 0, 1),
       perfusion: clamp((60 - this.circ.map) / 30, 0, 1),
       sedation: clamp(1.5 * clamp(d.propofol.ce, 0, 1.2) + 1.2 * clamp(d.ketamine.ce, 0, 1) + 0.35 * Math.min(this.opioid, 1.2), 0, 1),
@@ -1747,7 +1801,8 @@ class Simulation {
     const { sedation, ...phys } = comp;
     const physTarget = this.arrest.active ? 1 : 1 - Object.values(phys).reduce((acc, x) => acc * (1 - x), 1);
     // Kreislaufstillstand: Bewusstlosigkeit innerhalb von ca. 10 s
-    const tau = this.arrest.active ? 3 : physTarget > (this.neuro.phys ?? 0) ? 20 : 40;
+    // Erholung langsamer als Verschlechterung (Hirngewebe/Liquor-pH; klinisch Stunden, hier zeitlich verdichtet – Modellannahme)
+    const tau = this.arrest.active ? 3 : physTarget > (this.neuro.phys ?? 0) ? 30 : 150;
     this.neuro.phys = (this.neuro.phys ?? 0) + (physTarget - (this.neuro.phys ?? 0)) * (1 - Math.exp(-dt / tau));
     this.neuro.impair = 1 - (1 - this.neuro.phys) * (1 - sedation);
     this.neuro.components = comp;
@@ -1799,19 +1854,30 @@ class Simulation {
       const ctrl = this.ventilated && ['VC', 'PC'].includes(this.settings.mode);
       if (this.arrest.active) f.push('Keine suffiziente Spontanatmung');
       else if (ctrl) f.push(this.paralyzed ? 'Kontrolliert beatmet, keine Eigenatmung (relaxiert)' : 'Kontrolliert beatmet');
-      else if (this.paralyzed || this._spontaneousDrive() <= 0.05) f.push('Apnoe – keine Atemexkursionen');
-      else {
+      else if (this.settings.mode === 'BVM') f.push(this._upperAirwayObstruction() > 0.3 ? 'Beutel-Masken-Beatmung: kaum Thoraxhebung, hoher Beatmungsdruck – Atemweg verlegt?' : 'Beutel-Masken-Beatmung: Thorax hebt sich mit jedem Hub');
+      else if (this.paralyzed || this._spontaneousDrive() <= 0.05) {
+        const timed = this.niv && ['ST', 'T'].includes(this.settings.nivMode);
+        f.push(timed ? 'Keine Eigenatmung – Thoraxhebung nur durch die NIV-Backup-Hübe' : 'Apnoe – keine Atemexkursionen');
+      } else {
         const rr = Math.round(r.spont.rr);
         const work = r.pmusAmp;
         let wob = 'ruhige Atmung ohne erkennbare Atemhilfsmuskulatur';
-        if (work > 22) wob = 'schwere Atemarbeit: Einziehungen, Einsatz der Atemhilfsmuskulatur, Sprechen nur in Wortfetzen';
+        const vtKg = (r.spont.vt * 1000) / this.pbw;
+        // Hypoventilation durch CO2-Narkose/Erschöpfung: langsam und flach statt angestrengt
+        if (this._spontaneousDrive() < 0.9 || (vtKg < 4.5 && rr < 14)) wob = 'langsame, flache Atmung (Hypoventilation), kaum noch Atemanstrengung';
+        else if (work > 22) wob = 'schwere Atemarbeit: Einziehungen, Einsatz der Atemhilfsmuskulatur, Sprechen nur in Wortfetzen';
         else if (work > 12) wob = 'deutlich erhöhte Atemarbeit mit Einsatz der Atemhilfsmuskulatur';
         else if (work > 8) wob = 'leicht erhöhte Atemarbeit';
+        else if (m.ph < 7.25) wob = 'flache Atemzüge, wirkt erschöpft – unter Unterstützung kaum sichtbare Atemarbeit';
         f.push(`Atemfrequenz ca. ${rr}/min, ${wob}`);
         if (m.fatigue < 0.45 && work > 12) f.push('Thorakoabdominelle Asynchronie (paradoxe Bauchatmung) – Erschöpfungszeichen');
         if (this.niv) f.push('NIV-Maske sitzt, geringe Leckage');
       }
       if (g.sao2 < 0.85) f.push('Zentrale Zyanose (Lippen, Zunge)');
+      { const ob = this._upperAirwayObstruction();
+        if (ob > 0.5) f.push('Schnarchende, teils stridoröse Atmung – Zunge fällt zurück, obere Atemwege verlegt');
+        else if (ob > 0.1) f.push('Schnarchende Atmung (obere Atemwege teilweise verlegt), Schutzreflexe abgeschwächt');
+        else if (this.niv && this._vigilance().gcs <= 8) f.push('Unter NIV komatös: Schutzreflexe vermindert, Aspirationsgefahr'); }
       // Spannungspneumothorax: eigener, vorangestellter Befund (Inspektion, Perkussion, Auskultation, Palpation)
       const side = this.p.ptxSide ?? 'rechts';
       if (this.ptx.active) {
@@ -1845,11 +1911,12 @@ class Simulation {
         f.push(`Puls ${Math.round(c.hr)}/min, ${pulse}${c.hr > 100 ? ', tachykard' : ''}`);
         const vasodil = c.svr < 0.7 * K.svrBase && ci > 2.5;
         let skin;
-        if (vasodil) skin = 'Haut warm und gerötet, Extremitäten warm (vasodilatiert)';
+        if (g.sao2 < 0.8) skin = 'Haut grau-livide, zyanotisch' + (ci < 2.2 || m.lactate > 4 ? ', kühl, marmoriert' : '');
+        else if (vasodil) skin = 'Haut warm und gerötet, Extremitäten warm (vasodilatiert)';
         else if (ci < 2.2 || m.lactate > 4) skin = 'Haut kühl, blass, an den Knien marmoriert';
         else skin = 'Haut rosig und warm';
         f.push(skin);
-        const crt = ci < 2.0 || m.lactate > 4 || c.map < 55 ? 'deutlich verlängert (> 3 s)' : ci < 2.5 || m.lactate > 2.5 ? 'grenzwertig (ca. 3 s)' : 'unter 2 s';
+        const crt = ci < 2.0 || m.lactate > 4 || c.map < 55 ? 'deutlich verlängert (> 3 s)' : ci < 2.5 || m.lactate > 2.5 || c.map < 62 ? 'grenzwertig (ca. 3 s)' : 'unter 2 s';
         f.push(`Rekapillarisierungszeit ${crt}`);
         // Spannungspneumothorax: Halsvenenstauung durch den erhöhten intrathorakalen Druck (bei ausgeprägter Hypovolämie kann sie fehlen)
         if (this.ptx.active && this._ptxProg() > 0.15 && c.msfp >= 6) f.push('Halsvenen gestaut');
@@ -1869,6 +1936,7 @@ class Simulation {
       if (!this.paralyzed && g.paco2 > 70 && v.gcs >= 9) f.push('Feinschlägiger Tremor/Asterixis (Flapping Tremor)');
       if (!this.paralyzed && this.opioid > 0.6) f.push('Miotische Pupillen');
       if (this.paralyzed) f.push('Pupillen nicht verwertbar beurteilbar unter Narkose');
+      else if (this.arrest.active && this.t - this.arrest.since > 60) f.push('Pupillen weit, lichtstarr');
       if (!this.paralyzed && v.gcs >= 13 && (g.sao2 < 0.88 || c.map < 60)) f.push('Unruhig, ängstlich, zieht an Kabeln');
     } else if (region === 'E') {
       f.push(`Körpertemperatur ${m.temp.toFixed(1)} °C`);
@@ -2177,6 +2245,19 @@ class Simulation {
       const mv = (last.vtOut * 60) / Math.max(last.dur, 0.5);
       if (mv < 3) a.push('Atemminutenvolumen niedrig');
       if (60 / Math.max(last.dur, 0.5) > 35) a.push('Atemfrequenz hoch');
+      if (Number.isFinite(last.ppeak) && last.ppeak > 40 && !last.pmaxHit) a.push(`Spitzendruck hoch (${Math.round(last.ppeak)} cmH2O)`);
+      // Exspirationsfluss erreicht vor dem nächsten Hub nicht null (Flusskurve) – Hinweis auf Air-Trapping
+      if (['VC', 'PC'].includes(s.mode) && (last.autoPeep ?? 0) > 5) a.push('Exspiration unvollständig – Air-Trapping? (Exspirationshalt)');
+    }
+    // NIV: Volumenmonitoring über die Maske (exspiratorisches Volumen der letzten 30 s)
+    if (this.niv && this.settings.nivMode !== 'CPAP' && this.resp.dev && !this.arrest.active) {
+      const dl = this.resp.dev.list.filter((b) => this.t - b.t < 30);
+      if (dl.length >= 2) {
+        const vte = (dl.reduce((x, b) => x + b.vtOut, 0) / dl.length) * 1000;
+        const mv = (dl.reduce((x, b) => x + b.vtOut, 0) * 60) / Math.max(dl.reduce((x, b) => x + b.dur, 0), 1);
+        if (vte < 5 * this.pbw) a.push(`VTe niedrig (${Math.round(vte)} ml)`);
+        if (mv < 5) a.push(`Atemminutenvolumen niedrig (${mv.toFixed(1)} l/min)`);
+      }
     }
     if ((this.psv || this.niv) && this.resp.timeSinceBreath > 15) a.push('Apnoe');
     if ((this.psv || this.niv) && this.resp.lastAsyncT !== undefined && this.t - this.resp.lastAsyncT < 20) a.push('Asynchronie: Doppeltrigger');
@@ -2297,7 +2378,7 @@ class Simulation {
     a.rhythm = rhythm;
     a.cause = cause;
     a.events++;
-    this.crit.arrests.push({ t: this.t, cause, rhythm, trainer: !!opts.trainer, v: { sao2: this.gas.sao2, map: this.circ.map, ph: this.met.ph, paco2: this.gas.paco2, autoPeep: this.resp.last?.autoPeep ?? 0, hr: this.circ.hr, va: this.gas.va, fio2: this.fio2 } });
+    this.crit.arrests.push({ t: this.t, cause, rhythm, trainer: !!opts.trainer, v: { sao2: this.gas.sao2, map: this.circ.map, ph: this.met.ph, paco2: this.gas.paco2, autoPeep: this.resp.last?.autoPeep ?? 0, hr: this.circ.hr, va: this.gas.va, fio2: this.fio2, obstruction: this._upperAirwayObstruction(), tube: this.airway === 'tube' } });
     this.als.episodes++;
     if (this.als.firstArrestAt === undefined) this.als.firstArrestAt = this.t;
     this.als.vfNoFlowSec = 0;
@@ -2752,7 +2833,7 @@ class Simulation {
         if (this.resp.rAdd > 0) problems.push('Sekretverhalt');
         if (pf < 150 || this.settings.peep > 8 || this.fio2 > 0.5) problems.push(`Oxygenierung nicht ausreichend (P/F ${Math.round(pf)}, PEEP ${this.settings.peep}, FiO2 ${this.fio2.toFixed(2)})`);
         if (this.drugs.norepinephrine.rate > 0.2 || this.circ.map < 65) problems.push('Kreislauf instabil');
-        this.airway = 'none';
+        this.airway = 'none'; this.airwayAdjunct = false;
         this.settings = { ...this.settings, mode: 'OFF' };
         this.o2Device = 'mask10';
         this.sedationLevel = 0;
@@ -2773,7 +2854,7 @@ class Simulation {
         if (pr.responder === null) pr.responder = this.rng() < 0.75; // nicht jeder Patient verbessert die Oxygenierung (Kalibrierung)
         // Risiko beim Drehen: Tubusdislokation (Kalibrierung, abhängig von der Stufe)
         if (this.rng() < 0.01 * this.difficulty.id) {
-          this.airway = 'none';
+          this.airway = 'none'; this.airwayAdjunct = false;
           this.settings.mode = 'OFF';
           this._log('event', 'Beim Drehen: Tubus disloziert – keine Beatmung möglich');
         }
@@ -2812,8 +2893,14 @@ class Simulation {
         const side = lossFrac > 0 ? (open ? '; Diskonnektion mit PEEP-Verlust → Derekrutierung möglich' : '; leichte Derekrutierung möglich') : '';
         return ok(`Endotracheal abgesaugt (${open ? 'offen' : 'geschlossenes System'}): ${sec}${side}`);
       }
+      case 'airwayManeuver': {
+        if (this.airway === 'tube') return ok('Atemweg ist bereits durch den Tubus gesichert');
+        this.airwayAdjunct = true;
+        return ok('Atemweg freigemacht (Esmarch-Handgriff, Guedel-/Wendl-Tubus) – schützt nicht vor Aspiration');
+      }
       case 'decompress': {
         if (!this.ptx.active) return ok('Entlastung durchgeführt – kein Spannungspneumothorax nachweisbar');
+        if (this.ptx.decompressing >= 0) return ok('Entlastung läuft bereits');
         this.ptx.decompressing = this.t + 10;
         const pe = this.crit.ptx[this.crit.ptx.length - 1];
         if (pe && pe.decompressAt === null) pe.decompressAt = this.t;
@@ -3218,7 +3305,7 @@ class Simulation {
             chain,
             signs: ['PaCO2 steigt und pH fällt in der BGA', 'Atemfrequenz und Atemzugvolumen (VTe am NIV-Gerät) fallen, Atemminutenvolumen sinkt', 'Vigilanz nimmt ab (Vigilanzprüfung, Neurologie D)', 'Paradoxe Bauchatmung als Erschöpfungszeichen'],
             own: intub >= 0 ? `Intubiert um ${mm(intub)}.` : 'Keine Intubation trotz steigendem PaCO2.',
-            lesson: 'NIV-Erfolg an PaCO2, pH, Atemmuster und Vigilanz messen, nicht an der Sättigung. Bessern sich pH und PaCO2 nicht oder verschlechtern sich Vigilanz und Atemzugvolumen: NIV-Versagen erkennen und rechtzeitig intubieren. Sauerstoff bei COPD auf SpO2 88–92 % titrieren.',
+            lesson: 'NIV-Erfolg an PaCO2, pH, Atemmuster und Vigilanz messen, nicht an der Sättigung. Bessern sich pH und PaCO2 nicht oder verschlechtern sich Vigilanz, Atemzugvolumen und Atemminutenvolumen (Alarme am NIV-Gerät): NIV-Versagen erkennen und rechtzeitig intubieren. Bei Bewusstlosigkeit bis dahin Atemweg freihalten (Esmarch, Guedel). Sauerstoff bei COPD auf SpO2 88–92 % titrieren.',
           });
         }
       }
@@ -3234,7 +3321,9 @@ class Simulation {
       else if (a.cause === 'hypoxia') {
         const ok90 = [...ago].reverse().find((h) => h.spo2 >= 90), lo80 = firstAfter(ok90?.t ?? 0, a.t, (h) => h.spo2 < 80);
         chain.push(`Auslöser: Sauerstoffmangel. SpO2 ≥ 90 % bis ${ok90 ? mm(ok90.t) : '–'}${lo80 ? `, unter 80 % ab ${mm(lo80.t)}` : ''}; Sauerstoffmangel des Herzmuskels führt zu Bradykardie und Stillstand.`);
-        if (v.va < 1) chain.push(`Die alveoläre Ventilation war praktisch null (${v.va.toFixed(1)} l/min): Apnoe bzw. nur Totraumventilation.`);
+        const coma = [...ago].reverse().find((h) => h.paco2 > 90 && h.spo2 >= 90);
+        if (coma && !v.tube) chain.push(`Vorausgegangen: hyperkapnisches Koma (um ${mm(coma.t)} PaCO2 ${r0(coma.paco2)} mmHg, pH ${coma.ph.toFixed(2)} bei noch guter Sättigung). Atemantrieb und Schutzreflexe erlöschen, die oberen Atemwege verlegen sich – erst dann fällt die Sättigung.`);
+        if (v.va < 1) chain.push(`Die alveoläre Ventilation war praktisch null (${v.va.toFixed(1)} l/min): Apnoe, Atemwegsverlegung bzw. nur Totraumventilation.`);
       } else if (a.cause === 'hypercapnia') chain.push(`Auslöser: Hypoventilation mit schwerer respiratorischer Azidose (PaCO2 ${r0(v.paco2)} mmHg, pH ${v.ph.toFixed(2)}) – siehe „Ventilatorisches Versagen“.`);
       else if (a.cause === 'hyperinflation') chain.push(`Auslöser: dynamische Überblähung – der hohe intrinsische PEEP drückt auf Herz und Hohlvenen, der venöse Rückstrom bricht ein. Sofortmaßnahme: Beatmung kurz diskonnektieren, Thorax ausatmen lassen, danach mit niedriger Frequenz weiter.`);
       else if (a.cause === 'hypovolemia') chain.push('Auslöser: zu wenig zirkulierendes Blutvolumen (Blutung/Volumenmangel) – das Herz kann nicht mehr füllen.');

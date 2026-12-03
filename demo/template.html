@@ -249,7 +249,7 @@ button.attn{animation:pulse 1.2s ease-in-out infinite}
       <div class="row"><label>Propofol mg/kg<input type="number" id="dProp" value="1.5" step="0.5" min="0"></label><button data-drug="propofol">geben</button></div>
       <div class="row"><label>Ketamin mg/kg<input type="number" id="dKet" value="1.5" step="0.5" min="0"></label><button data-drug="ketamine">geben</button></div>
       <div class="row"><label>Rocuronium mg/kg<input type="number" id="dRoc" value="1.2" step="0.1" min="0"></label><button data-drug="rocuronium">geben</button></div>
-      <div class="row"><button id="intub" class="pri">Intubieren</button></div>
+      <div class="row"><button id="airwayMan" title="Esmarch-Handgriff, Guedel- oder Wendl-Tubus">Atemweg freimachen</button><button id="intub" class="pri">Intubieren</button></div>
       <div class="hint">Dosierungen dienen nur der Simulation.</div>
     </section>
     <section class="card als" aria-labelledby="hAls" id="alsCard" data-tab="als">
@@ -601,6 +601,7 @@ document.querySelectorAll('[data-drug]').forEach((b) => b.addEventListener('clic
   act({ type: 'drug', id, doseMgPerKg: +$(inp).value });
 }));
 $('intub').addEventListener('click', () => act({ type: 'intubate' }));
+$('airwayMan').addEventListener('click', () => act({ type: 'airwayManeuver' }));
 $('vApply').addEventListener('click', () => act({ type: 'setVentilator', mode: $('vMode').value, vtMl: +$('vVt').value, rr: +$('vRr').value, peep: +$('vPeep').value, fio2: +$('vFio2').value, pinsp: +$('vPin').value, ti: +$('vTi').value, pause: +$('vPause').value, pmax: +$('vPmax').value, rise: +$('vRise').value, cycle: +$('vCyc').value }));
 $('iHold').addEventListener('click', () => act({ type: 'inspHold' }));
 $('eHold').addEventListener('click', () => act({ type: 'expHold' }));
