@@ -5,7 +5,8 @@ Trainingssimulator für Notfall- und Intensivmedizin: Atemmechanik, Gasaustausch
 > **Nur für Lehre und Training.** Kein Medizinprodukt, nicht für klinische Entscheidungen oder Dosierungen. Kalibrierungen sind in `docs/MODELL.md` offengelegt und fachlich zu prüfen.
 
 ## Testen
-- **Datei herunterladen:** [`dist/index.html`](dist/index.html) öffnen → „Download raw file“ → die Datei im Browser öffnen (Chrome, Edge, Firefox, Safari). Keine Installation, läuft offline.
+- **Im Browser:** https://lmuehlen96.github.io/EmergencySim/ (immer die aktuelle Version)
+- **Offline:** [`dist/index.html`](dist/index.html) → „Download raw file“ → Datei im Browser öffnen.
 
 
 ## Feedback
@@ -16,10 +17,10 @@ Im Simulator oben rechts **„Feedback“** – das öffnet ein vorausgefülltes
 - `test/` – Plausibilitäts- und Regressionstests: `node --test test/engine.test.mjs` (Node ≥ 20)
 - `tools/` – Audits: `audit.mjs` (Referenzbereiche), `curves.mjs` (Beatmungskurven), `calib.mjs`, `cpapcompare.mjs`, `hemorrhage.mjs`
 - `demo/template.html` + `node build.mjs` → `dist/index.html`
-- Jeder Push auf `main` testet und baut automatisch (GitHub Actions).
+- Jeder Push auf `main` testet, baut und veröffentlicht automatisch (GitHub Actions → GitHub Pages).
 
 ## Datenquellen
 Kammerflimmer-Abschnitte im EKG: CU Ventricular Tachyarrhythmia Database (Nolle et al. 1986) und MIT-BIH Malignant Ventricular Ectopy Database (Greenwald 1986), PhysioNet (Goldberger et al. 2000), ODC-By 1.0. Weitere Kalibrierquellen: `docs/MODELL.md`.
 
 ## Lizenz
-© 2026 Lars Mühlen. Alle Rechte vorbehalten – siehe [LICENSE](LICENSE).
+© 2026 Lars Mühlen. Alle Rechte vorbehalten – siehe [LICENSE](LICENSE). Der Quellcode ist einsehbar, aber nicht frei lizenziert.

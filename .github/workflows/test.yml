@@ -1,4 +1,4 @@
-name: Test und Build
+name: Test, Build und Veröffentlichung
 on:
   push:
     branches: [main]
@@ -6,6 +6,11 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -17,3 +22,17 @@ jobs:
       - run: node build.mjs
       - name: Prüfen, ob dist/index.html aktuell ist
         run: git diff --exit-code dist/index.html || (echo "dist/index.html ist veraltet – bitte lokal node build.mjs ausführen und mitcommitten" && exit 1)
+      - run: mkdir -p site && cp dist/index.html site/index.html && cp docs/MODELL.md site/ && touch site/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request'
+        with: { path: site }
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: test
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
