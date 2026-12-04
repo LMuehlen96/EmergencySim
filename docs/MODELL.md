@@ -1,6 +1,6 @@
 # Physiologie-Engine Beatmung & Kreislauf – Modellbeschreibung
 
-Stand: 03.12.2026 · Version 0.9.0 (Prototyp)
+Stand: 03.12.2026 · Version 0.10.0 (Prototyp)
 
 > Lehr- und Forschungsmodell. Keine Medizinprodukt-Software, nicht für klinische Entscheidungen oder Dosierungen. Alle Werte mit dem Vermerk **Kalibrierung** sind Annahmen des Modells, die so gewählt wurden, dass sich das Verhalten qualitativ plausibel ergibt. Sie sind **keine** Literaturwerte und müssen vor einem Produkteinsatz fachlich geprüft werden.
 
@@ -149,6 +149,20 @@ Die Engine ist eine eigenständige Neuentwicklung aus Lehrbuchphysiologie (kein 
 | Inhalation | Salbutamol, Ipratropium oder beides senken den reversiblen Anteil des Atemwegswiderstands (COPD 25–40 %), Effekt τ 5 min, Dauer τ 180 min; Salbutamol zusätzlich HF +8/min, Stoffwechsel ↑, etwas Laktat. Bronchodilatation erhöht die ventilatorische Kapazität |
 | Paracetamol 1 g | Antipyrese, Effekt τ 15 min |
 | Metamizol 1 g | Antipyrese wie Paracetamol, zusätzlich vorübergehend SVR −12 % (Blutdruckabfall, τ 30 min) |
+
+**Ampullarium (seit 0.10.0, `src/drugs.js`):** Je Medikament sind Standarddosis, Bereich, Einzelhöchstdosis, Zubereitung, Wirkbeginn, Hinweise und die Modellwirkung hinterlegt. Die Dosierungen sind typische Erwachsenen-Standards und vor einer Lehrveröffentlichung fachlich zu prüfen.
+
+| Medikament | Modellwirkung (Kalibrierung) |
+|---|---|
+| Salbutamol / Ipratropium / Kombination vernebelt | Bronchodilatation +0,5 / +0,35 / +0,7; β-Wirkung bei Salbutamol (HF, Laktat) |
+| Terbutalin s. c. 0,25–0,5 mg | Depot mit Resorption τ 8 min; 0,25 mg ≈ +0,4 Bronchodilatation, stärkere systemische β-Wirkung |
+| Magnesiumsulfat 2 g über 20 min | +0,15 Bronchodilatation, SVR −6 %, Abklingen τ 4 h |
+| Prednisolon 50 mg | Wirkort τ 60 min: bis +0,12 Bronchodilatation und Bremsung der Erschöpfungsprogression um bis zu 30 % (klinisch Stunden bis Tage; zeitlich verdichtet) |
+| Hydrocortison 100 mg | Wirkort τ 60 min: SVR +7 % (verbessertes Vasopressor-Ansprechen) |
+| Atropin 0,5 mg | HF +12/min, Abbau τ 45 min |
+| Piperacillin/Tazobactam, Meropenem | keine Modellwirkung in der Fallzeit; Checkliste Sepsis „innerhalb 1 h“ |
+
+**COPD Stufe 1 (Basisfall):** Stufenspezifische Parameter (`levelParams`): VEmax 11 l/min, reversibler Widerstandsanteil 0,6, geringere O2-Totraum-Empfindlichkeit. Geprüft: Mit O2-Titration und Inhalation ohne NIV gelöst (ca. 17–19 min); unbehandelt nach 30 min pH ca. 7,17.
 
 **Push-dose (Bolus) Noradrenalin/Adrenalin:**
 - 1–100 µg i. v.

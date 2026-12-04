@@ -70,6 +70,8 @@ table.abg{border-collapse:collapse;font-size:13px;margin-top:4px;width:100%}tabl
 table.abg td.num{text-align:right;font-weight:600}table.abg .unit,table.abg .ref{color:var(--muted,#6b7780);font-size:12px}table.abg tr.abn td.num{color:#c0392b}table.abg .flag{color:#c0392b}
 .labbox{background:var(--card);border:1px solid var(--line);border-left:4px solid #8e44ad;border-radius:10px;padding:12px 14px;margin-bottom:12px}.labbox h2{margin:0 0 4px}
 .labbox .pend{color:#8e44ad;font-weight:600}.labbox.flash{animation:labflash 1.6s ease-out 2}@keyframes labflash{0%{box-shadow:0 0 0 0 rgba(142,68,173,.8);background:rgba(142,68,173,.18)}100%{box-shadow:0 0 0 14px rgba(142,68,173,0)}}
+.amplist .ampg{margin:6px 0}.amplist .ampg b{font-size:12px;color:var(--muted,#6b7780);font-weight:600}.amplist button{font-size:13px}.amplist button small{color:var(--muted,#6b7780)}.amplist button.sel{outline:2px solid #2a7fa8}
+.ampcard{border:1px solid var(--line);border-left:4px solid #2a7fa8;border-radius:8px;padding:8px 12px;margin-top:8px}.ampcard h3{margin:0 0 6px;font-size:15px}.ampinfo{display:grid;grid-template-columns:110px 1fr;gap:3px 10px;font-size:13px;margin:8px 0 0}.ampinfo dt{color:var(--muted,#6b7780)}.ampinfo dd{margin:0}
 .fllist{list-style:none;padding:0;margin:6px 0 0}.fllist li{border-top:1px solid var(--line);padding:6px 0;font-size:13px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.fllist input{width:80px}.row.qk button{font-size:12px;padding:4px 8px}
 .labpop{position:fixed;left:50%;top:14px;transform:translate(-50%,-150%);z-index:60;background:var(--card,#fff);color:inherit;border:3px solid #8e44ad;border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.45);padding:12px 16px;width:min(560px,94vw);max-height:80vh;overflow:auto;transition:transform .35s ease}
 .labpop.show{transform:translate(-50%,0)}.labpop .lp-head{display:flex;justify-content:space-between;align-items:center;gap:10px}.labpop h2{margin:0;color:#8e44ad}
@@ -327,10 +329,11 @@ button.attn{animation:pulse 1.2s ease-in-out infinite}
       <div class="hint">Konzentration 0,1 mg/ml (5 mg/50 ml) ist nur Voreinstellung – an euren Standard anpassen.</div>
     </section>
     <section class="card" aria-labelledby="hMed" data-tab="med">
-      <h2 id="hMed"><span class="abc">+</span>Weitere Medikamente</h2>
-      <div class="row"><label>Morphin mg i. v.<input type="number" id="dMor" value="2" step="1" min="0"></label><button id="morBtn">geben</button><button id="naloxBtn">Naloxon 0,4 mg</button></div>
-      <div class="row"><label>Inhalation<select id="nebSel"><option value="salbutamol">Salbutamol 2,5 mg</option><option value="ipratropium">Ipratropium 0,5 mg</option><option value="combo">Salbutamol + Ipratropium</option></select></label><button id="nebBtn">vernebeln</button></div>
-      <div class="row"><button data-anti="paracetamol">Paracetamol 1 g</button><button data-anti="metamizole">Metamizol 1 g</button></div>
+      <h2 id="hMed"><span class="abc">+</span>Ampullarium</h2>
+      <div class="row"><input type="search" id="ampSearch" placeholder="Suchen (z. B. Predni, Terbu, Atropin)" aria-label="Medikament suchen" style="flex:1;min-width:180px"></div>
+      <div id="ampList" class="amplist"></div>
+      <div id="ampCard" class="ampcard" hidden></div>
+      <div class="hint">Narkose (Propofol, Ketamin, Rocuronium) im Reiter „Narkose“, Perfusoren im Reiter „Kreislauf“. Dosierungen typische Erwachsenen-Standards – an lokale Standards anpassen; Wirkungen im Modell vereinfacht.</div>
     </section>
     <details class="card mech" id="mechBox" data-tab="vent" open>
   <summary>Atemmechanik · Loops und Messwerte</summary>
@@ -716,10 +719,28 @@ document.querySelectorAll('[data-perf]').forEach((box) => {
   upd();
 });
 document.querySelectorAll('[data-push]').forEach((b) => b.addEventListener('click', () => act({ type: 'bolus', id: b.dataset.push, doseUg: +$('pushUg').value })));
-$('morBtn').addEventListener('click', () => act({ type: 'drug', id: 'morphine', doseMg: +$('dMor').value }));
-$('naloxBtn').addEventListener('click', () => act({ type: 'drug', id: 'naloxone', doseMg: 0.4 }));
-$('nebBtn').addEventListener('click', () => act({ type: 'nebulize', id: $('nebSel').value }));
-document.querySelectorAll('[data-anti]').forEach((b) => b.addEventListener('click', () => act({ type: 'antipyretic', id: b.dataset.anti })));
+// Ampullarium: Katalog nach Gruppen, Suche, Detailkarte mit Dosis, Zubereitung, Wirkbeginn und Modellwirkung
+let ampSel = null;
+function renderAmp() {
+  const q = $('ampSearch').value.trim().toLowerCase();
+  $('ampList').innerHTML = E.DRUG_GROUPS.map((g) => {
+    const items = E.DRUG_CATALOG.filter((d) => d.group === g.id && (!q || (d.name + ' ' + d.info).toLowerCase().includes(q)));
+    return items.length ? `<div class="ampg"><b>${g.label}</b><div class="row">${items.map((d) => `<button data-amp="${d.id}" class="${ampSel === d.id ? 'sel' : ''}">${esc(d.name)} <small>${esc(d.route)}</small></button>`).join('')}</div></div>` : '';
+  }).join('') || '<p class="sub">Kein Treffer.</p>';
+}
+function showAmp(id) {
+  ampSel = id; $('ampList').querySelectorAll('[data-amp]').forEach((x) => x.classList.toggle('sel', x.dataset.amp === id));
+  const d = E.DRUG_CATALOG.find((x) => x.id === id); if (!d) return;
+  const fmt = (v) => String(v).replace('.', ',');
+  $('ampCard').hidden = false;
+  $('ampCard').innerHTML = `<h3>${esc(d.name)} <span class="sub">${esc(d.route)}</span></h3>
+    <div class="row"><label>Dosis ${esc(d.unit)}<input type="number" id="ampDose" value="${d.std}" min="${d.min}" max="${d.max}" step="${d.step}"></label><button id="ampGive" class="pri">geben</button><span class="hint">Standard ${fmt(d.std)} ${esc(d.unit)} · Bereich ${fmt(d.min)}–${fmt(d.max)} ${esc(d.unit)}</span></div>
+    <dl class="ampinfo"><dt>Zubereitung</dt><dd>${esc(d.prep)}</dd><dt>Wirkung</dt><dd>${esc(d.onset)}</dd><dt>Hinweise</dt><dd>${esc(d.info)}</dd><dt>Im Simulator</dt><dd>${esc(d.model)}</dd></dl>`;
+  $('ampGive').addEventListener('click', () => act({ type: 'med', id: d.id, dose: +$('ampDose').value }));
+}
+$('ampSearch').addEventListener('input', renderAmp);
+$('ampList').addEventListener('click', (e) => { const b = e.target.closest('[data-amp]'); if (b) showAmp(b.dataset.amp); });
+renderAmp();
 $('abg').addEventListener('click', () => act({ type: 'abg' }));
 $('labPopX').addEventListener('click', () => $('labPop').classList.remove('show'));
 $('art').addEventListener('click', () => act({ type: 'arterialLine' }));
@@ -780,7 +801,7 @@ function showDebrief() {
       <p class="ch">Deine Reaktion</p><p>${esc(c.own)}</p>
       <p class="ch">Lernpunkt</p><p class="lp">${esc(c.lesson)}</p></div>`).join('') + '<p class="hint">Zahlen stammen aus dem Simulationsmodell; Abläufe sind didaktisch vereinfacht.</p>' : '') +
     `<h2>Zielkriterien (aktueller Stand)</h2><ol style="padding-left:18px">${d.criteria.map((c) => `<li><span class="${c.met ? 'ok' : 'bad'}">${c.met ? '✓' : '✗'}</span> ${esc(c.label)}${c.na ? ' <span class="sub">(nicht anwendbar)</span>' : typeof c.value === 'number' ? ` <span class="sub">(${c.value})</span>` : ''}</li>`).join('')}</ol>` +
-    `<h2>Zentrale Maßnahmen</h2><ol style="padding-left:18px">${d.checklist.filter((c) => c.applicable).map((c) => `<li><span class="${c.done ? 'ok' : 'bad'}">${c.done ? '✓' : '✗'}</span> ${esc(c.label)}${c.done ? ` <span class="sub">(${mmss(c.t)})</span>` : ''}</li>`).join('')}</ol>` +
+    `<h2>Zentrale Maßnahmen</h2><ol style="padding-left:18px">${d.checklist.filter((c) => c.applicable).map((c) => `<li><span class="${c.done ? 'ok' : 'bad'}">${c.done ? '✓' : '✗'}</span> ${esc(c.label)}${c.done ? ` <span class="sub">(${mmss(c.t)})</span>` : c.late ? ` <span class="sub">(erst ${mmss(c.t)} – zu spät)</span>` : ''}</li>`).join('')}</ol>` +
     `<h2>Schwere Fehler</h2><ol style="padding-left:18px">${d.errors.map((e) => `<li><span class="bad">✗</span> ${mmss(e.t)} <b>${esc(e.label)}</b>${e.detail ? ` <span class="sub">(${esc(e.detail)})</span>` : ''}${e.why ? `<br><span class="sub">${esc(e.why)}</span>` : ''}</li>`).join('') || '<li><span class="ok">✓</span> keine</li>'}</ol>` +
     (d.als ? `<h2>Reanimation</h2><ul style="padding-left:18px">
       <li>Stillstand(e): ${d.als.episodes}${d.als.cause ? ` · Ursache im Modell: <b>${esc(d.als.cause)}</b>` : ''}</li>

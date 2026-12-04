@@ -139,6 +139,7 @@ export const SCENARIOS = {
         { id: 'fluid', label: 'Volumengabe', action: 'fluid' },
         { id: 'vaso', label: 'Vasopressor (Perfusor oder Push-dose)', action: ['infusion', 'bolus'] },
         { id: 'art', label: 'Arterielle Druckmessung', action: 'arterialLine' },
+        { id: 'abx', label: 'Breitspektrum-Antibiose (innerhalb 1 h)', action: 'med', ids: ['piptaz_iv', 'meropenem_iv'], withinSec: 3600 },
         { id: 'resp', label: 'Atemunterstützung (NIV oder Intubation), weil die Basistherapie nicht stabilisiert hat', action: ['setVentilator', 'intubate'], anyMode: ['NIV', 'VC', 'PC', 'BVM'], onlyIfIndication: 'respSupport' },
         { id: 'preox', label: 'Präoxygenierung vor Intubation (nur wenn intubiert)', action: 'setVentilator', mode: 'NIV', onlyIfIntubated: true },
         { id: 'prone', label: 'Indikation zur Bauchlage erkannt (nur bei schwerem ARDS)', action: 'requestProne', onlyIfIndication: 'prone' },
@@ -205,6 +206,12 @@ export const SCENARIOS = {
       hrExtra: [15, 20],
       paco2Initial: [62, 72],
     },
+    // Stufe 1 = Basisfall: mittelschwere Exazerbation mit gut reversibler Obstruktion. Mit titriertem O2 (Ziel 88–92 %),
+    // Inhalation (SABA + SAMA) und systemischem Glukokortikoid stabilisierbar; NIV ist möglich, aber nicht nötig.
+    // Ohne Therapie bzw. mit weiter 10 l O2 über Maske verschlechtert er sich langsam (O2-induzierte Hyperkapnie, Erschöpfung). Kalibrierung.
+    levelParams: {
+      1: { veMax: 11, rReversible: 0.6, paco2Initial: 62, co2Setpoint: 50, hco3Base: 29, rInsp: 10, rExp: 16, pimax: 65, o2VdSensitivity: 0.12 },
+    },
     progression: {
       // Erschöpfung der Atempumpe schreitet fort; Bronchodilatation und Atemunterstützung bremsen sie. Auf Stufe 4 bleibt
       // auch unter optimaler NIV ein Rest (NIV-Versagen → Intubation), auf Stufe 1–3 trägt gut eingestellte NIV (Kalibrierung).
@@ -237,7 +244,8 @@ export const SCENARIOS = {
       checklist: [
         { id: 'abg', label: 'BGA abgenommen', action: 'abg' },
         { id: 'o2', label: 'O2-Gabe titriert (Nasenbrille/Raumluft oder FiO2-Einstellung)', action: 'setO2Device' },
-        { id: 'neb', label: 'Inhalative Bronchodilatation', action: 'nebulize' },
+        { id: 'neb', label: 'Inhalative Bronchodilatation (SABA ± SAMA)', action: ['nebulize', 'med'], ids: ['salbutamol_neb', 'ipratropium_neb', 'combo_neb'] },
+        { id: 'steroid', label: 'Systemisches Glukokortikoid (z. B. Prednisolon 40–50 mg)', action: 'med', ids: ['prednisolone_iv', 'hydrocortisone_iv'] },
         { id: 'niv', label: 'NIV, weil Inhalation und O2 allein nicht stabilisiert haben', action: 'setVentilator', mode: 'NIV', onlyIfIndication: 'respSupport' },
       ],
       criticalErrors: ['hyperoxiaCopd', 'overinflationHypotension', 'intubationWithoutPreox', 'paralysisWithoutHypnosis', 'apneaUnventilated', 'severeHypoxemia', 'injuriousVentilation'],
@@ -411,11 +419,13 @@ export const SCENARIOS = {
 };
 
 /** Löst die Szenarioparameter für eine Schwere 0..1 auf. */
-export function resolveParams(scenario, severity) {
+export function resolveParams(scenario, severity, level) {
   const p = { ...BASE_PARAMS };
   for (const [key, value] of Object.entries(scenario.params)) {
     p[key] = Array.isArray(value) ? value[0] + (value[1] - value[0]) * severity : value;
   }
+  // stufenspezifische Abweichungen (z. B. leichter Basisfall auf Stufe 1)
+  Object.assign(p, scenario.levelParams?.[level] ?? {});
   return p;
 }
 

@@ -1,5 +1,22 @@
 # Änderungsprotokoll
 
+## 0.10.0 – 04.12.2026
+- **COPD Stufe 1 als Basisfall:** mittelschwere Exazerbation (Start pH ca. 7,31, PaCO2 ca. 57) mit gut reversibler Obstruktion.
+  - Mit titriertem O2 (88–92 %) und Inhalation (SABA + SAMA) ohne NIV in ca. 15–20 min stabilisierbar.
+  - Ohne Therapie verschlechtert sich der Patient (nach 30 min pH ca. 7,17, GCS ca. 10).
+  - Mit weiter 10 l O2 über Maske ist der Fall nicht lösbar (O2-induzierte Hyperkapnie, Fehler „Hyperoxie“).
+- **Ampullarium** (Reiter „Medikamente“, `src/drugs.js`): Katalog mit Gruppen, Suche und Detailkarte. Je Medikament Dosis (Standard, Bereich), Zubereitung, Wirkbeginn, Hinweise und die tatsächliche Wirkung im Modell; Einzelhöchstdosen werden abgelehnt. Neue Medikamente:
+  - **Prednisolon:** verzögerte Wirkung (Widerstand ↓, bremst die Erschöpfung; Beginn ca. 30 min, zeitlich verdichtet).
+  - **Terbutalin s. c.:** Resorption τ 8 min, Bronchodilatation, deutlich systemische β2-Wirkung; Hinweis, dass bei COPD keine Routineempfehlung besteht.
+  - **Magnesiumsulfat:** gering bronchodilatierend, leichter SVR-Abfall; Hinweis auf geringe Evidenz bei COPD.
+  - **Hydrocortison:** langsam besseres Vasopressor-Ansprechen.
+  - **Atropin.**
+  - **Piperacillin/Tazobactam und Meropenem:** ohne Modellwirkung, werden als Maßnahme gewertet.
+- **Checkliste:**
+  - COPD: „Systemisches Glukokortikoid“ ergänzt.
+  - Sepsis: „Breitspektrum-Antibiose innerhalb 1 h“ ergänzt (später gegeben → „zu spät“).
+  - Der Punkt NIV/Atemunterstützung zählt erst, wenn der pH sich unter Basistherapie 5 min nicht bessert, und entfällt, wenn der Fall ohne Atemunterstützung stabilisiert wurde.
+
 ## 0.9.0 – 03.12.2026
 Bedienung:
 - **BGA:**

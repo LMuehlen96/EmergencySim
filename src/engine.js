@@ -1,6 +1,7 @@
 // Physiologie-Engine für Beatmung und Kreislauf (Lehrmodell).
 // Nicht für klinische Entscheidungen. Modell und Parameterquellen: docs/MODELL.md
 
+import { drugById } from './drugs.js';
 import {
   CMH2O_TO_MMHG,
   clamp,
@@ -147,14 +148,14 @@ function bsa(heightCm, weightKg) {
 }
 
 /** Version der Engine (für Feedback und Debriefing). */
-export const ENGINE_VERSION = '0.9.0';
+export const ENGINE_VERSION = '0.10.0';
 
 export class Simulation {
   constructor(scenarioOrId, level = 1, { seed = 1, warmupSec = 900 } = {}) {
     this.scenario = typeof scenarioOrId === 'string' ? SCENARIOS[scenarioOrId] : scenarioOrId;
     if (!this.scenario) throw new Error(`Unbekanntes Szenario: ${scenarioOrId}`);
     this.difficulty = getDifficulty(level);
-    this.p = resolveParams(this.scenario, this.difficulty.severity);
+    this.p = resolveParams(this.scenario, this.difficulty.severity, this.difficulty.id);
     this.patient = { ...this.scenario.patient };
     this.pbw = predictedBodyWeight(this.patient.sex, this.patient.heightCm);
     this.bsa = bsa(this.patient.heightCm, this.patient.weightKg);
@@ -211,6 +212,11 @@ export class Simulation {
       morphine: { cp: 0, ce: 0 },
       naloxone: { cp: 0 },
       broncho: { cp: 0, ce: 0, beta: 0 },
+      terbutaline: { depot: 0 },
+      magnesium: { inf: 0, ce: 0 },
+      steroid: { cp: 0, ce: 0 },
+      hydrocortisone: { cp: 0, ce: 0 },
+      atropine: { cp: 0 },
       antipyretic: { cp: 0, ce: 0 },
       metamizole: { cp: 0 },
       rocuronium: { cp: 0, ce: 0 },
@@ -356,7 +362,8 @@ export class Simulation {
 
   /** Anteil des reversiblen Atemwegswiderstands, der durch Inhalation aufgehoben ist (0..1). */
   get bronchodilation() {
-    return clamp(this.drugs.broncho.ce, 0, 1);
+    const d = this.drugs;
+    return clamp(d.broncho.ce + 0.15 * d.magnesium.ce + 0.12 * clamp(d.steroid.ce, 0, 1), 0, 1);
   }
 
   /** Wirksamer Opioideffekt nach Abzug des Antagonisten (0..1,5). */
@@ -854,8 +861,21 @@ export class Simulation {
     pk(d.rocuronium, 30, 0.6);
     pk(d.morphine, 150, 6);
     d.naloxone.cp *= Math.exp(-dtMin / 45);
+    // Terbutalin s. c.: Resorption aus dem Depot (τ ca. 8 min) → Bronchodilatation und systemische β2-Wirkung
+    if (d.terbutaline.depot > 1e-4) {
+      const abs = d.terbutaline.depot * (1 - Math.exp(-dtMin / 8));
+      d.terbutaline.depot -= abs;
+      d.broncho.cp = Math.min(d.broncho.cp + abs * 1.6, 1.3); // 0,25 mg ≈ +0,4 (Kalibrierung)
+      d.broncho.beta = Math.min(d.broncho.beta + abs * 6, 2.5); // deutlicher systemisch als inhalativ
+    }
     pk(d.broncho, 180, 5);
     d.broncho.beta *= Math.exp(-dtMin / 120);
+    // Magnesium: Infusion über 20 min, Wirkung klingt über Stunden ab
+    if (d.magnesium.inf > 1e-4) { const x = Math.min(d.magnesium.inf, dtMin / 20); d.magnesium.inf -= x; d.magnesium.ce = Math.min(d.magnesium.ce + x, 1); }
+    d.magnesium.ce *= Math.exp(-dtMin / 240);
+    // Glukokortikoide: Wirkung verzögert (Gen-vermittelt) – Vorstufe τ 30 min, Wirkort τ 60 min (zeitlich verdichtet, Kalibrierung)
+    for (const x of [d.steroid, d.hydrocortisone]) { x.ce += (x.cp - x.ce) * (1 - Math.exp(-dtMin / 60)); }
+    d.atropine.cp *= Math.exp(-dtMin / 45);
     pk(d.antipyretic, 240, 15);
     d.metamizole.cp *= Math.exp(-dtMin / 30);
     // laufende Analgosedierung über Perfusor (Zielwert über Aktion 'sedation' steuerbar; Standard nach Intubation 0,5)
@@ -1053,7 +1073,8 @@ export class Simulation {
 
     const stressRelief = clamp(0.7 * this.opioid + 0.5 * clamp(this.hypnosis, 0, 1), 0, 0.9);
     let hr = (K.hrBase + this.p.hrExtra - (this.p.hrStress ?? 0) * stressRelief + 10 * Math.max(0, this.met.temp - 37)) * (1 + K.gainHR * e * res);
-    hr += 8 * clamp(this.drugs.broncho.beta, 0, 1.5);
+    hr += 8 * clamp(this.drugs.broncho.beta, 0, 2.5);
+    hr += 12 * Math.min(this.drugs.atropine.cp, 3) ** 0.7; // Atropin 0,5 mg ≈ +12/min (Kalibrierung)
     if (sao2 < 0.85) hr += (0.85 - sao2) * 150;
     hr += 15 * ket + 35 * emax(epi, 0.08) * pressorResponse;
     if (sao2 < 0.6) hr *= clamp((sao2 - 0.3) / 0.3, 0.3, 1);
@@ -1068,6 +1089,8 @@ export class Simulation {
       (1 - 0.25 * prop) *
       (1 - 0.08 * Math.min(this.opioid, 1)) *
       (1 - 0.12 * clamp(this.drugs.metamizole.cp, 0, 1)) *
+      (1 - 0.06 * clamp(this.drugs.magnesium.ce, 0, 1)) *
+      (1 + 0.07 * clamp(this.drugs.hydrocortisone.ce, 0, 1)) *
       (1 + 0.1 * ket);
     c.svr += (Math.max(svr, 3) - c.svr) * tauLag(6);
 
@@ -1445,6 +1468,7 @@ export class Simulation {
     this._slowDt = dt;
     if (!this.history.length || this.t - this.history[this.history.length - 1].t >= 10) {
       const lb = this.resp.last ?? {};
+      { const old = this.history.find((h) => h.t >= this.t - 125); this._phTrend = old ? (this.met.ph - old.ph) / Math.max((this.t - old.t) / 60, 0.5) : 0; }
       this.history.push({ t: this.t, lactate: this.met.lactate, paco2: this.gas.paco2, fatigue: this.met.fatigue, spo2: this.gas.sao2 * 100, map: this.circ.map, hr: this.circ.hr, fio2: this.fio2,
         ph: this.met.ph, va: this.gas.va, ve: this.resp.spont?.ve ?? null, autoPeep: lb.autoPeep ?? 0, palv: lb.palvMax ?? 0, tube: this.airway === 'tube', niv: !!this.niv, arrest: this.arrest.active });
       if (this.history.length > 400) this.history.shift();
@@ -1457,7 +1481,10 @@ export class Simulation {
         const signs = this._nivFailureSigns().filter((x) => x !== 'keine Messung');
         const hyperc = this.met.ph < 7.3 && this.gas.paco2 > (this.p.co2Setpoint ?? 40) + 8;
         es.respSec = signs.length || hyperc ? es.respSec + dt : Math.max(0, es.respSec - dt);
-        if (es.respSec >= 180) es.respIndicatedAt = this.t;
+        // Zählt nur, solange sich der pH nicht bessert (Basistherapie wirkt noch nicht oder nicht ausreichend)
+        const improving = (this._phTrend ?? 0) > 0.003;
+        if (improving) es.respSec = Math.max(0, es.respSec - dt);
+        if (es.respSec >= 300) es.respIndicatedAt = this.t;
       }
     }
     // Eskalation: schweres ARDS nach PROSEVA-Kriterien (P/F < 150 bei FiO2 ≥ 0,6, PEEP ≥ 5, intubiert)
@@ -1552,6 +1579,8 @@ export class Simulation {
       if (c.onlyIfIndication === 'prone' && this.escalation.proneIndicatedAt === null) return { id: c.id, label: c.label, applicable: false, done: false };
       // Atemunterstützung nur gefordert, wenn die Basistherapie (O2, Inhalation, Volumen …) nicht stabilisiert hat
       if (c.onlyIfIndication === 'respSupport' && this.escalation.respIndicatedAt === null) return { id: c.id, label: c.label, applicable: false, done: false };
+      // Fall ohne Atemunterstützung stabilisiert → Basistherapie hat gereicht, Punkt entfällt
+      if (c.onlyIfIndication === 'respSupport' && this.outcome.status === 'solved' && !this.log.some((l) => l.type === 'action' && ((l.data?.action?.type === 'setVentilator' && ['NIV', 'VC', 'PC', 'BVM'].includes(l.data.action.mode)) || l.data?.action?.type === 'intubate'))) return { id: c.id, label: c.label, applicable: false, done: false };
       if (c.onlyIfIntubated && this.intubation.intubatedAt < 0) return { id: c.id, label: c.label, applicable: false, done: false };
       const types = Array.isArray(c.action) ? c.action : [c.action];
       const hit = done.find(
@@ -1559,9 +1588,11 @@ export class Simulation {
           types.includes(l.data.action.type) &&
           (c.mode === undefined || l.data.action.mode === c.mode) &&
           (c.anyMode === undefined || l.data.action.type !== 'setVentilator' || c.anyMode.includes(l.data.action.mode)) &&
-          (c.fluid === undefined || l.data.action.fluid === c.fluid),
+          (c.fluid === undefined || l.data.action.fluid === c.fluid) &&
+          (c.ids === undefined || l.data.action.type !== 'med' || c.ids.includes(l.data.action.id)),
       );
-      return { id: c.id, label: c.label, applicable: true, done: !!hit, t: hit ? hit.t : null };
+      const inTime = hit && (c.withinSec === undefined || hit.t <= c.withinSec);
+      return { id: c.id, label: c.label, applicable: true, done: !!inTime, t: hit ? hit.t : null, late: !!hit && !inTime };
     });
   }
 
@@ -1609,7 +1640,8 @@ export class Simulation {
       const broncho = clamp(this.bronchodilation / 0.7, 0, 1);
       const unload = this.airway === 'tube' && ['VC', 'PC', 'PSV'].includes(this.settings.mode) ? 1 : this.niv && this.settings.nivMode !== 'CPAP' ? clamp(this.settings.pinsp / 10, 0, 1) : 0;
       // Bronchodilatation allein bremst deutlich, Atemunterstützung (NIV/Beatmung) entlastet zusätzlich (Kalibrierung)
-      return 1 - (1 - 0.75 * broncho) * (1 - unload);
+      const steroid = clamp(this.drugs.steroid.ce, 0, 1);
+      return 1 - (1 - 0.75 * broncho) * (1 - 0.3 * steroid) * (1 - unload);
     }
     return 0;
   }
@@ -2071,6 +2103,41 @@ export class Simulation {
         else if (a.id === 'rocuronium') this.drugs.rocuronium.cp += dose / 1.0;
         else return fail('Unbekanntes Medikament');
         return ok(`${a.id} ${dose} mg/kg (${Math.round(dose * kg)} mg) i. v.`);
+      }
+      case 'med': {
+        const m = drugById(a.id);
+        if (!m) return fail('Unbekanntes Medikament');
+        const dose = Number(a.dose ?? m.std);
+        if (!(dose > 0)) return fail('Ungültige Dosis');
+        if (dose > m.max + 1e-9) return fail(`${m.name}: ${dose} ${m.unit} überschreitet die Einzelhöchstdosis (${m.max} ${m.unit}) – nicht gegeben`);
+        const lbl = `${m.name} ${String(dose).replace('.', ',')} ${m.unit} ${m.route}`;
+        const d = this.drugs;
+        switch (m.id) {
+          case 'salbutamol_neb': case 'ipratropium_neb': case 'combo_neb': {
+            if (this.settings.mode === 'BVM') return fail('Vernebelung unter Beutel-Masken-Beatmung nicht vorgesehen');
+            const f = m.id === 'combo_neb' ? 1 : dose / m.std;
+            const p = { salbutamol_neb: [0.5, 1], ipratropium_neb: [0.35, 0], combo_neb: [0.7, 1] }[m.id];
+            d.broncho.cp = Math.min(d.broncho.cp + p[0] * Math.min(f, 1.5), 1.2);
+            d.broncho.beta = Math.min(d.broncho.beta + p[1] * f, 2.5);
+            return ok(`${lbl}${this.airway === 'tube' ? ' (Inline-Vernebler)' : this.niv ? ' (über NIV)' : ''}`);
+          }
+          case 'terbutaline_sc': d.terbutaline.depot += dose; return ok(`${lbl} – Wirkbeginn in ca. 5–15 min`);
+          case 'magnesium_iv': d.magnesium.inf += dose / 2; return ok(`${lbl}`);
+          case 'prednisolone_iv': d.steroid.cp = Math.min(d.steroid.cp + dose / 50, 1.5); return ok(`${lbl} – Wirkung erst nach Stunden (im Simulator verdichtet ab ca. 30 min)`);
+          case 'hydrocortisone_iv': d.hydrocortisone.cp = Math.min(d.hydrocortisone.cp + dose / 100, 1.5); return ok(`${lbl}`);
+          case 'morphine_iv': d.morphine.cp += dose / (0.1 * kg); return ok(lbl);
+          case 'naloxone_iv': d.naloxone.cp += dose / 0.4; return ok(lbl);
+          case 'norepinephrine_push': case 'epinephrine_push': {
+            const id = m.id.startsWith('nor') ? 'norepinephrine' : 'epinephrine';
+            d[id].bolusIn = (d[id].bolusIn ?? 0) + (2 * dose) / (kg * 2.5);
+            return ok(lbl);
+          }
+          case 'atropine_iv': d.atropine.cp += dose / 0.5; return ok(lbl);
+          case 'piptaz_iv': case 'meropenem_iv': this.antibioticAt ??= this.t; return ok(`${lbl} – Wirkung im Simulator nicht messbar, wird als Maßnahme gewertet`);
+          case 'paracetamol_iv': d.antipyretic.cp = Math.min(d.antipyretic.cp + 1, 1.3); return ok(lbl);
+          case 'metamizole_iv': d.antipyretic.cp = Math.min(d.antipyretic.cp + dose, 1.3); d.metamizole.cp += dose; return ok(lbl);
+        }
+        return fail('Medikament im Modell nicht hinterlegt');
       }
       case 'nebulize': {
         const preset = {

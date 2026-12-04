@@ -360,6 +360,7 @@ const SCENARIOS = {
         { id: 'fluid', label: 'Volumengabe', action: 'fluid' },
         { id: 'vaso', label: 'Vasopressor (Perfusor oder Push-dose)', action: ['infusion', 'bolus'] },
         { id: 'art', label: 'Arterielle Druckmessung', action: 'arterialLine' },
+        { id: 'abx', label: 'Breitspektrum-Antibiose (innerhalb 1 h)', action: 'med', ids: ['piptaz_iv', 'meropenem_iv'], withinSec: 3600 },
         { id: 'resp', label: 'Atemunterstützung (NIV oder Intubation), weil die Basistherapie nicht stabilisiert hat', action: ['setVentilator', 'intubate'], anyMode: ['NIV', 'VC', 'PC', 'BVM'], onlyIfIndication: 'respSupport' },
         { id: 'preox', label: 'Präoxygenierung vor Intubation (nur wenn intubiert)', action: 'setVentilator', mode: 'NIV', onlyIfIntubated: true },
         { id: 'prone', label: 'Indikation zur Bauchlage erkannt (nur bei schwerem ARDS)', action: 'requestProne', onlyIfIndication: 'prone' },
@@ -426,6 +427,12 @@ const SCENARIOS = {
       hrExtra: [15, 20],
       paco2Initial: [62, 72],
     },
+    // Stufe 1 = Basisfall: mittelschwere Exazerbation mit gut reversibler Obstruktion. Mit titriertem O2 (Ziel 88–92 %),
+    // Inhalation (SABA + SAMA) und systemischem Glukokortikoid stabilisierbar; NIV ist möglich, aber nicht nötig.
+    // Ohne Therapie bzw. mit weiter 10 l O2 über Maske verschlechtert er sich langsam (O2-induzierte Hyperkapnie, Erschöpfung). Kalibrierung.
+    levelParams: {
+      1: { veMax: 11, rReversible: 0.6, paco2Initial: 62, co2Setpoint: 50, hco3Base: 29, rInsp: 10, rExp: 16, pimax: 65, o2VdSensitivity: 0.12 },
+    },
     progression: {
       // Erschöpfung der Atempumpe schreitet fort; Bronchodilatation und Atemunterstützung bremsen sie. Auf Stufe 4 bleibt
       // auch unter optimaler NIV ein Rest (NIV-Versagen → Intubation), auf Stufe 1–3 trägt gut eingestellte NIV (Kalibrierung).
@@ -458,7 +465,8 @@ const SCENARIOS = {
       checklist: [
         { id: 'abg', label: 'BGA abgenommen', action: 'abg' },
         { id: 'o2', label: 'O2-Gabe titriert (Nasenbrille/Raumluft oder FiO2-Einstellung)', action: 'setO2Device' },
-        { id: 'neb', label: 'Inhalative Bronchodilatation', action: 'nebulize' },
+        { id: 'neb', label: 'Inhalative Bronchodilatation (SABA ± SAMA)', action: ['nebulize', 'med'], ids: ['salbutamol_neb', 'ipratropium_neb', 'combo_neb'] },
+        { id: 'steroid', label: 'Systemisches Glukokortikoid (z. B. Prednisolon 40–50 mg)', action: 'med', ids: ['prednisolone_iv', 'hydrocortisone_iv'] },
         { id: 'niv', label: 'NIV, weil Inhalation und O2 allein nicht stabilisiert haben', action: 'setVentilator', mode: 'NIV', onlyIfIndication: 'respSupport' },
       ],
       criticalErrors: ['hyperoxiaCopd', 'overinflationHypotension', 'intubationWithoutPreox', 'paralysisWithoutHypnosis', 'apneaUnventilated', 'severeHypoxemia', 'injuriousVentilation'],
@@ -632,11 +640,13 @@ const SCENARIOS = {
 };
 
 /** Löst die Szenarioparameter für eine Schwere 0..1 auf. */
-function resolveParams(scenario, severity) {
+function resolveParams(scenario, severity, level) {
   const p = { ...BASE_PARAMS };
   for (const [key, value] of Object.entries(scenario.params)) {
     p[key] = Array.isArray(value) ? value[0] + (value[1] - value[0]) * severity : value;
   }
+  // stufenspezifische Abweichungen (z. B. leichter Basisfall auf Stufe 1)
+  Object.assign(p, scenario.levelParams?.[level] ?? {});
   return p;
 }
 
@@ -652,8 +662,94 @@ function listScenarios() {
 // (Skripte im Projektordner Physiologie-Auswertung).
 const VF_LIBRARY = {"fs":50,"coarse":[[1,2,1,1,-1,6,17,10,-2,-13,-23,-25,-14,-14,-13,-6,-5,9,26,25,13,2,-6,-16,-19,-16,-8,5,19,24,17,-2,-11,-10,-10,-11,-6,16,23,21,25,14,4,-6,-21,-21,-18,-32,-31,0,28,34,24,11,-1,-11,-14,-17,-23,-23,2,16,17,9,1,3,-3,-11,1,18,23,19,10,1,-15,-30,-34,-29,-20,-9,9,29,40,37,22,3,-10,-24,-30,-28,-13,8,17,15,15,16,4,3,-4,-17,-11,1,-5,-4,4,-2,-8,-3,3,9,14,17,14,4,-7,-15,-17,-18,-19,-5,3,-1,11,22,16,10,-1,-14,-21,-15,-4,10,17,10,12,24,10,-1,6,-4,-24,-34,-27,-13,-5,4,10,14,19,20,15,9,-5,-18,-19,-17,-5,12,11,9,11,-4,-14,-12,-13,-19,-19,-13,-1,19,30,23,1,-18,-27,-18,-7,-1,8,13,23,28,18,4,-1,-4,0,2,8,30,36,19,2,-6,-14,-22,-23,-25,-25,-14],[-3,-17,-13,-9,-10,-10,-10,-6,1,10,12,2,-14,-16,-4,0,0,4,8,10,18,20,6,-13,-22,-17,-5,-2,-3,1,6,14,21,16,0,-17,-24,-21,-10,0,4,8,14,23,32,23,-2,-20,-26,-29,-25,-9,-3,-1,9,23,32,30,14,-7,-24,-32,-33,-18,-1,5,13,25,32,32,23,5,-19,-33,-32,-17,-5,-5,0,11,16,17,13,-2,-17,-23,-25,-14,4,11,15,24,28,26,19,7,-12,-30,-36,-32,-15,-1,1,10,22,26,18,11,4,-14,-29,-29,-20,-3,10,15,18,23,20,10,0,-14,-23,-25,-18,-1,9,15,15,9,8,5,-2,-15,-22,-21,-15,4,20,23,22,17,12,8,1,-14,-27,-29,-26,-12,6,15,18,12,9,8,7,0,-15,-22,-20,-5,14,19,17,10,6,4,-2,-9,-20,-23,-19,-14,-1,19,20,9,5,9,10,3,-6,-11,-10,-7,-2,7,16,14,6,4,5,2,-4,-9,-8,-4,-1,-1],[-1,-1,-2,-2,-2,-2,-1,1,6,15,10,-16,-25,-17,-8,0,3,4,4,6,9,12,16,24,23,-3,-29,-32,-20,-8,-3,1,5,10,15,23,36,22,-13,-27,-33,-32,-19,-8,-4,7,17,25,30,17,-4,-14,-14,-13,-10,-9,-8,1,17,22,12,-3,-10,-11,-12,-8,0,3,4,11,23,25,7,-8,-11,-13,-13,-13,-10,-7,-3,3,12,10,5,11,5,-8,-10,-7,-6,-6,-2,5,10,6,-4,-3,-1,-6,-8,-5,-3,0,4,10,18,21,17,12,-2,-16,-16,-12,-9,-8,-10,-7,3,9,11,17,18,-3,-16,-14,-11,-10,-8,-7,-2,7,9,12,24,17,-7,-18,-15,-12,-10,-7,-5,-2,2,10,23,27,17,-3,-17,-15,-13,-10,-5,-1,2,8,19,29,28,9,-10,-12,-7,-3,-2,-1,3,7,15,28,27,1,-22,-24,-20,-15,-8,-3,0,2,8,19,24,-4,-36,-41,-37,-36,-30,-22,-16,-7,7,25,38,24,0,1],[0,-2,-2,-3,-4,-6,-3,12,24,21,1,-19,-23,-21,-15,-8,-1,8,11,15,22,15,-6,-16,-15,-16,-18,-14,-7,2,9,12,15,22,27,11,-11,-17,-13,-10,-8,-4,4,8,8,7,6,10,16,12,-10,-23,-24,-22,-8,6,12,13,15,21,22,7,-10,-23,-25,-20,-14,-5,1,2,6,9,9,18,28,13,-13,-24,-23,-17,-9,-1,5,9,8,6,5,5,6,11,21,22,-4,-26,-23,-16,-8,-1,2,2,0,-1,-1,-1,4,14,25,25,12,-5,-19,-23,-20,-14,-11,-9,-4,4,12,20,25,28,28,4,-29,-33,-25,-19,-13,-8,-3,6,21,32,32,11,-24,-34,-25,-15,-6,2,4,4,7,9,12,17,19,20,15,3,-6,-11,-10,-4,0,1,-2,-2,-1,-3,-11,-19,-22,-19,-8,-4,-3,17,39,42,34,26,17,10,5,-2,-18,-31,-34,-34,-33,-29,-25,-18,-3,11,16,12,8,9,13,13,10,9,8,-8,-26,-19],[-2,-2,-8,-22,-37,-47,-48,-45,-31,-9,11,21,16,11,13,14,7,-2,-10,-20,-24,-24,-16,1,19,32,30,20,19,21,16,8,-2,-18,-25,-25,-21,-4,16,29,25,11,8,10,2,-8,-15,-23,-28,-27,-25,-11,11,27,32,20,10,12,8,-3,-10,-17,-26,-26,-20,-12,5,22,30,22,10,9,8,1,-5,-9,-18,-28,-30,-24,-5,17,30,28,18,16,17,11,1,-6,-13,-21,-26,-27,-17,0,13,16,12,11,16,17,9,-3,-9,-14,-24,-27,-20,-4,11,14,5,-4,-1,4,4,2,0,0,-3,-8,-7,5,20,27,20,9,8,7,2,-1,-3,5,1,-26,-1,-3,-17,3,-1,-12,-8,2,0,-6,-15,-14,-5,-19,-21,-9,8,21,22,15,10,12,9,3,-2,-7,-11,-17,-15,-6,10,24,28,21,15,15,12,4,3,-9,-31,-15,-25,-28,-1,7,8,8,6,10,12,6,0,-8,-11,-14,-21,-22,-13,1,11,12,4,2],[1,4,5,11,16,9,-2,3,13,15,12,8,5,6,11,11,-2,-21,-32,-32,-21,-9,4,19,26,29,30,13,-8,-19,-29,-35,-32,-16,7,25,36,37,20,-1,-12,-22,-30,-32,-20,2,18,30,36,21,0,-12,-18,-26,-29,-19,-3,12,27,34,24,5,-9,-13,-18,-22,-18,-6,8,22,29,17,1,-6,-11,-16,-19,-13,-4,2,14,28,27,10,-4,-8,-16,-23,-16,-4,5,12,15,13,4,-4,-8,-13,-17,-15,-3,13,24,22,11,0,-7,-12,-18,-22,-21,-5,16,30,33,24,4,-10,-15,-20,-26,-24,-10,9,23,30,26,9,-4,-10,-17,-21,-23,-18,-1,17,28,27,12,-3,-9,-9,-14,-19,-17,-5,11,19,19,15,7,-1,-2,-5,-14,-20,-14,2,14,8,3,5,2,-2,-4,-9,-10,-4,4,3,-2,1,3,-2,-1,1,-3,0,11,15,4,-9,-6,3,7,3,-4,-6,-1,11,21,13,-10,-14,-4,1,-3,-12,-17,-10]],"fine":[[0,2,-3,-6,-5,-2,4,0,-4,-4,-2,-5,-6,2,13,20,14,3,-1,0,-1,0,7,7,-4,-14,-22,-21,-13,-6,0,14,29,24,6,-4,-6,-5,-3,2,5,6,-5,-19,-19,-12,-1,14,26,28,16,-9,-31,-42,-38,-21,0,21,39,41,25,7,-5,-10,-7,-4,5,11,4,-14,-24,-19,-6,6,15,23,15,-5,-21,-26,-16,-3,8,18,19,6,-11,-24,-20,-3,13,24,35,35,9,-23,-35,-32,-22,-9,11,30,41,25,-11,-28,-25,-17,-5,3,10,23,30,25,0,-21,-22,-19,-15,-8,-2,4,19,23,4,-6,-9,-13,-16,-18,-11,4,16,17,9,2,-4,-6,-1,6,11,9,9,10,0,-19,-30,-25,-7,12,19,19,17,10,-5,-16,-15,-10,-6,0,11,19,17,6,-1,0,0,-4,-8,-5,0,2,-4,-12,-7,4,6,3,5,5,0,-5,-11,-11,3,18,18,3,-10,-12,-15,-19,-17,-11,3,13,12,4,-2,1],[3,14,22,26,25,22,17,14,14,16,11,-8,-28,-34,-25,-12,-6,0,8,13,16,14,10,9,14,18,16,4,-15,-27,-30,-29,-28,-24,-16,-10,4,16,21,27,28,32,41,25,0,-10,-10,-14,-21,-28,-33,-31,-23,-13,-4,7,28,38,28,9,-3,-7,-7,-7,-9,-8,-3,9,17,19,17,7,-4,-6,-5,-7,-9,-11,-20,-23,-10,3,5,-1,0,11,23,31,29,9,-14,-24,-23,-15,-9,-6,2,8,14,17,13,10,0,-8,-5,-4,-8,-10,-9,-6,0,6,7,5,2,-4,-10,-3,3,-5,-12,-12,-4,12,26,33,32,16,-8,-19,-19,-19,-22,-20,-6,12,11,-1,1,9,8,4,-1,-10,-15,-8,-1,4,8,13,19,18,10,5,-2,-14,-17,-16,-18,-18,-14,-8,-3,-4,1,8,13,15,13,15,20,26,17,0,-1,5,7,6,3,-6,-10,-12,-22,-29,-25,-13,2,9,5,-11,-16,-8,-1,14,19,10,2,4,7,5],[0,4,-1,-9,-13,-19,-14,-3,1,4,4,-6,-13,-8,0,11,7,2,0,-8,-8,5,24,35,20,-4,-13,-21,-23,-13,5,22,16,1,-12,-12,-6,-1,7,10,3,-4,-4,-13,-17,-5,13,17,5,2,-5,-12,-7,2,14,18,11,-1,-9,-11,-14,-2,16,16,7,-4,-9,-10,-17,-19,-11,2,14,21,18,5,-6,-5,-5,-7,-1,5,6,3,-4,-6,-3,5,3,-4,-5,-3,-4,-3,0,-6,-7,-4,-2,9,24,26,13,-6,-24,-27,-12,8,26,31,18,-3,-24,-27,-19,-9,10,31,25,0,-23,-35,-22,0,23,42,30,4,-13,-24,-27,-17,2,9,2,-2,-2,2,4,1,0,0,4,10,11,3,-1,3,-5,-10,-3,3,-1,-12,-11,5,10,10,11,17,11,-2,-19,-33,-26,-16,0,11,14,18,5,-15,-16,-1,22,33,24,1,-25,-32,-18,6,21,32,30,5,-24,-33,-19,0,15,22,11,-12,-30,-29,-2,22,17,6],[-7,-24,-35,-42,-43,-39,-30,-18,-3,8,7,-3,-5,4,16,23,22,15,7,6,7,4,-2,-7,-10,-10,-11,-10,-10,-6,1,4,6,10,9,5,3,4,6,13,14,7,1,-4,-9,-13,-14,-16,-15,-7,-5,-6,0,10,17,19,15,7,2,0,-2,-11,-19,-18,-12,-5,3,12,17,18,18,16,8,0,-6,-11,-14,-13,-11,-10,-6,5,13,13,12,12,6,-8,-21,-28,-24,-12,-5,-1,9,21,23,14,0,-17,-24,-17,-5,3,13,29,31,24,15,0,-16,-22,-18,-11,-8,-8,-9,-7,-1,7,14,21,29,31,16,-4,-21,-36,-38,-25,-9,4,15,18,12,0,-13,-13,-3,6,8,8,7,-2,-11,-10,-1,5,10,12,9,2,-9,-15,-9,9,19,18,17,12,5,-6,-18,-26,-24,-14,-3,5,6,5,5,-2,-7,0,9,10,12,13,7,4,0,1,0,-5,-9,-9,-5,3,4,-8,-20,-22,-19,-14,-8,1,14,25,27,18],[1,1,-6,4,22,31,35,35,33,26,10,-5,-15,-20,-22,-20,-17,-13,-3,14,23,20,9,-1,-7,-11,-12,-10,-5,-7,-7,-4,-1,2,1,-2,-5,-3,2,8,12,8,0,-4,-8,-12,-13,-7,0,4,9,15,18,12,3,-1,-6,-16,-17,-8,2,8,13,16,14,9,0,-9,-13,-20,-22,-14,-4,3,9,13,13,11,7,-2,-7,-6,0,8,4,-1,-6,-10,-9,-3,-3,-9,-10,-5,4,14,25,32,30,13,-4,-11,-11,-9,-13,-23,-25,-19,-6,12,27,28,10,-5,-11,-13,-9,-5,-9,-16,-16,-3,16,23,16,10,6,5,6,1,-6,-8,-11,-11,-7,4,17,29,29,15,-10,-28,-28,-22,-18,-19,-18,-11,1,16,28,34,39,35,12,-14,-22,-17,-16,-16,-18,-17,-10,5,20,26,26,24,8,-17,-32,-32,-29,-24,-23,-19,-5,13,31,41,37,20,-1,-13,-9,-5,1,6,0,-2,5,19,24,12,-2,-10,-13,-12,-7,-5],[6,16,18,18,9,-4,-12,-16,-19,-21,-18,-15,-9,0,5,10,13,9,2,-3,-7,-6,-5,-5,-4,-4,-2,1,5,13,16,13,6,-3,-7,-2,-1,-3,-3,-2,-2,2,10,14,12,4,-5,-15,-22,-23,-23,-22,-17,-9,4,19,30,38,45,40,31,17,-1,-13,-20,-25,-28,-27,-22,-14,-4,4,10,12,10,1,-14,-21,-21,-19,-12,0,7,11,15,22,25,23,14,3,-5,-10,-14,-17,-16,-11,-5,5,14,22,26,23,14,3,-5,-15,-20,-21,-22,-20,-17,-9,3,16,24,30,31,24,10,-4,-15,-19,-20,-20,-19,-14,-7,-3,1,5,8,7,2,-2,-5,-8,-13,-17,-11,2,15,23,24,22,23,23,23,22,21,10,-10,-24,-31,-32,-31,-28,-21,-15,-12,-10,-5,9,24,32,38,37,25,7,-7,-14,-21,-24,-21,-21,-20,-18,-13,-8,-5,0,0,-1,1,1,5,11,17,24,30,31,29,26,21,10,-3,-14,-22,-29,-27,-19]],"sources":["CUDB cu31 t=494s pp=2.52mV DF=3.75Hz","CUDB cu22 t=342s pp=2.28mV DF=4.0Hz","CUDB cu24 t=357s pp=2.25mV DF=4.0Hz","CUDB cu25 t=421s pp=1.58mV DF=3.5Hz","CUDB cu18 t=347s pp=3.11mV DF=3.5Hz","CUDB cu05 t=359s pp=2.97mV DF=4.5Hz","CUDB cu01 t=358s pp=0.79mV DF=5.0Hz","CUDB cu25 t=449s pp=0.79mV DF=3.75Hz","VFDB 426 t=654s pp=0.44mV DF=5.75Hz","VFDB 426 t=986s pp=0.61mV DF=4.0Hz","VFDB 430 t=483s pp=0.33mV DF=3.5Hz","VFDB 430 t=1041s pp=0.52mV DF=3.5Hz"]};
 
+// Ampullarium: Medikamentenkatalog des Simulators.
+// Dosierungen und Zubereitungen sind typische Erwachsenen-Standards (Orientierung an Fachinformationen und Leitlinien);
+// sie sind vor Lehrveröffentlichung fachlich zu prüfen und an lokale Standards anzupassen. Wirkungen im Modell sind
+// vereinfacht (siehe docs/MODELL.md, Abschnitt Medikamente). `model` beschreibt, was der Simulator tatsächlich abbildet.
+
+const DRUG_GROUPS = [
+  { id: 'resp', label: 'Atemwege / Bronchodilatation' },
+  { id: 'steroid', label: 'Glukokortikoide' },
+  { id: 'analg', label: 'Analgesie / Antagonisten' },
+  { id: 'circ', label: 'Kreislauf' },
+  { id: 'abx', label: 'Antiinfektiva' },
+  { id: 'misc', label: 'Antipyrese' },
+];
+
+const DRUG_CATALOG = [
+  // --- Atemwege
+  { id: 'salbutamol_neb', group: 'resp', name: 'Salbutamol', route: 'vernebelt', unit: 'mg', std: 2.5, min: 1.25, max: 5, step: 1.25,
+    prep: 'Fertiginhalat 2,5 mg/2,5 ml', onset: '5 min, Maximum 15–30 min, Dauer 3–4 h',
+    info: 'Kurzwirksames β2-Sympathomimetikum (SABA). Erstlinie bei Exazerbation von COPD und Asthma, Wiederholung nach Wirkung.',
+    model: 'Bronchodilatation (senkt den reversiblen Atemwegswiderstand), leichte Tachykardie, geringer Laktatanstieg.' },
+  { id: 'ipratropium_neb', group: 'resp', name: 'Ipratropiumbromid', route: 'vernebelt', unit: 'mg', std: 0.5, min: 0.25, max: 0.5, step: 0.25,
+    prep: 'Fertiginhalat 0,5 mg/2 ml', onset: '15 min, Maximum 1–2 h, Dauer 4–6 h',
+    info: 'Kurzwirksames Anticholinergikum (SAMA), meist kombiniert mit Salbutamol.',
+    model: 'Bronchodilatation ohne systemische β-Wirkung.' },
+  { id: 'combo_neb', group: 'resp', name: 'Salbutamol + Ipratropium', route: 'vernebelt', unit: 'Dosis', std: 1, min: 1, max: 1, step: 1,
+    prep: 'Salbutamol 2,5 mg + Ipratropium 0,5 mg', onset: '5–15 min',
+    info: 'Übliche Kombination bei COPD-Exazerbation (SABA + SAMA).',
+    model: 'Stärkere Bronchodilatation als die Einzelsubstanzen.' },
+  { id: 'terbutaline_sc', group: 'resp', name: 'Terbutalin', route: 's. c.', unit: 'mg', std: 0.25, min: 0.25, max: 0.5, step: 0.25,
+    prep: '1 Ampulle = 0,5 mg/1 ml', onset: '5–15 min, Dauer ca. 4 h',
+    info: 'Systemisches β2-Sympathomimetikum. Vor allem beim schweren Asthma, wenn die Inhalation nicht möglich ist oder nicht ausreicht. Bei COPD keine Routineempfehlung (Leitlinien setzen auf inhalative Therapie). Nebenwirkungen: Tachykardie, Tremor, Hypokaliämie, Laktatanstieg. Wiederholung frühestens nach 15–30 min, max. 0,5 mg je Gabe.',
+    model: 'Bronchodilatation mit verzögertem Beginn; deutlichere Tachykardie und mehr Laktat als inhalativ.' },
+  { id: 'magnesium_iv', group: 'resp', name: 'Magnesiumsulfat', route: 'i. v. über 20 min', unit: 'g', std: 2, min: 1, max: 2, step: 1,
+    prep: '2 g in 50–100 ml NaCl 0,9 %', onset: 'während der Infusion, Dauer Stunden',
+    info: 'Beim schweren Asthmaanfall als Zusatztherapie empfohlen. Bei COPD-Exazerbation nur geringe und uneinheitliche Evidenz. Nebenwirkungen: Flush, Blutdruckabfall.',
+    model: 'Geringe zusätzliche Bronchodilatation, leichter SVR-Abfall.' },
+  // --- Glukokortikoide
+  { id: 'prednisolone_iv', group: 'steroid', name: 'Prednisolon', route: 'i. v.', unit: 'mg', std: 50, min: 25, max: 250, step: 25,
+    prep: 'Trockensubstanz 50 mg / 100 mg / 250 mg', onset: 'Wirkbeginn nach Stunden; klinischer Nutzen über Tage',
+    info: 'Systemisches Glukokortikoid bei COPD-Exazerbation: verkürzt Erholung, verbessert Lungenfunktion und Oxygenierung, senkt Rückfallrisiko (Leitlinie: ca. 40 mg Prednison-Äquivalent über 5 Tage). Beim Asthmaanfall ebenfalls Standard. Keine Akutwirkung in Minuten.',
+    model: 'Leichte Abnahme des Atemwegswiderstands und Bremsung der Erschöpfung, beginnend nach ca. 30 min, zunehmend über ca. 2 h (zeitlich verdichtet).' },
+  { id: 'hydrocortisone_iv', group: 'steroid', name: 'Hydrocortison', route: 'i. v.', unit: 'mg', std: 100, min: 50, max: 200, step: 50,
+    prep: 'Trockensubstanz 100 mg', onset: 'Stunden',
+    info: 'Bei septischem Schock mit anhaltendem Vasopressorbedarf (z. B. Noradrenalin ≥ 0,25 µg/kg/min) empfohlen: 200 mg/Tag (Surviving Sepsis Campaign 2021).',
+    model: 'Verbessert über ca. 1 h langsam das Ansprechen auf Vasopressoren (Gefäßtonus +5–8 %).' },
+  // --- Analgesie
+  { id: 'morphine_iv', group: 'analg', name: 'Morphin', route: 'i. v.', unit: 'mg', std: 2, min: 1, max: 10, step: 1,
+    prep: '10 mg/1 ml, auf 10 ml verdünnt (1 mg/ml)', onset: '5–10 min, Dauer 3–4 h',
+    info: 'Opioid. Titriert in 1–2-mg-Schritten. Atemdepression, besonders bei Hyperkapnie.',
+    model: 'Analgesie/Stressminderung, dosisabhängige Atemdepression.' },
+  { id: 'naloxone_iv', group: 'analg', name: 'Naloxon', route: 'i. v.', unit: 'mg', std: 0.4, min: 0.04, max: 2, step: 0.04,
+    prep: '0,4 mg/1 ml', onset: '1–2 min, Dauer 30–60 min (kürzer als Morphin!)',
+    info: 'Opioidantagonist, titriert (z. B. 0,04–0,1 mg) bis zur ausreichenden Atmung. Remorphinisierung möglich.',
+    model: 'Hebt die Opioidwirkung kürzer auf, als Morphin wirkt.' },
+  // --- Kreislauf
+  { id: 'norepinephrine_push', group: 'circ', name: 'Noradrenalin (Push-dose)', route: 'i. v.', unit: 'µg', std: 10, min: 5, max: 100, step: 5,
+    prep: '1 mg auf 100 ml = 10 µg/ml', onset: '30–60 s, Maximum ca. 1,5 min, Dauer ca. 5 min',
+    info: 'Kurzfristige Blutdruckstabilisierung (z. B. bei Narkoseeinleitung), Überbrückung bis zum Perfusor.',
+    model: 'Vasokonstriktion, MAP-Anstieg.' },
+  { id: 'epinephrine_push', group: 'circ', name: 'Adrenalin (Push-dose)', route: 'i. v.', unit: 'µg', std: 10, min: 5, max: 100, step: 5,
+    prep: '1 mg auf 100 ml = 10 µg/ml', onset: '30–60 s, Dauer ca. 5 min',
+    info: 'Wie Noradrenalin, zusätzlich inotrop und chronotrop.',
+    model: 'MAP- und HF-Anstieg.' },
+  { id: 'atropine_iv', group: 'circ', name: 'Atropin', route: 'i. v.', unit: 'mg', std: 0.5, min: 0.5, max: 3, step: 0.5,
+    prep: '0,5 mg/1 ml', onset: '1 min, Dauer 30–60 min',
+    info: 'Symptomatische Bradykardie: 0,5 mg, wiederholbar bis max. 3 mg (ERC).',
+    model: 'Anhebung der Herzfrequenz (vagolytisch), abklingend über ca. 45 min.' },
+  // --- Antiinfektiva
+  { id: 'piptaz_iv', group: 'abx', name: 'Piperacillin/Tazobactam', route: 'i. v. Kurzinfusion', unit: 'g', std: 4.5, min: 4.5, max: 4.5, step: 4.5,
+    prep: '4 g/0,5 g Trockensubstanz', onset: 'klinische Wirkung nach Stunden bis Tagen',
+    info: 'Breitspektrum-β-Laktam. Bei Sepsis/septischem Schock: Antibiose innerhalb von 1 h nach Erkennen, Blutkulturen vorher, wenn ohne Verzögerung möglich (Surviving Sepsis Campaign 2021). Auswahl nach lokalem Erregerspektrum.',
+    model: 'Keine messbare Wirkung innerhalb der Fallzeit; wird als Maßnahme gewertet.' },
+  { id: 'meropenem_iv', group: 'abx', name: 'Meropenem', route: 'i. v. Kurzinfusion', unit: 'g', std: 1, min: 1, max: 2, step: 1,
+    prep: '1 g Trockensubstanz', onset: 'klinische Wirkung nach Stunden bis Tagen',
+    info: 'Carbapenem, z. B. bei Risiko multiresistenter Erreger. Bei Sepsis innerhalb von 1 h.',
+    model: 'Keine messbare Wirkung innerhalb der Fallzeit; wird als Maßnahme gewertet.' },
+  // --- Antipyrese
+  { id: 'paracetamol_iv', group: 'misc', name: 'Paracetamol', route: 'i. v. über 15 min', unit: 'g', std: 1, min: 1, max: 1, step: 1,
+    prep: '1 g/100 ml', onset: '15–30 min', info: 'Antipyretikum/Analgetikum; max. 4 g/Tag (≥ 50 kg).', model: 'Senkt das Fieber und damit O2-Bedarf und CO2-Produktion.' },
+  { id: 'metamizole_iv', group: 'misc', name: 'Metamizol', route: 'i. v. Kurzinfusion', unit: 'g', std: 1, min: 0.5, max: 1, step: 0.5,
+    prep: '1 g/2 ml, in 100 ml verdünnt', onset: '15–30 min', info: 'Antipyretisch/analgetisch; Blutdruckabfall bei rascher Gabe möglich.', model: 'Antipyrese, vorübergehender SVR-Abfall.' },
+];
+
+const drugById = (id) => DRUG_CATALOG.find((d) => d.id === id);
+
 // Physiologie-Engine für Beatmung und Kreislauf (Lehrmodell).
 // Nicht für klinische Entscheidungen. Modell und Parameterquellen: docs/MODELL.md
+
 
 
 
@@ -787,14 +883,14 @@ function bsa(heightCm, weightKg) {
 }
 
 /** Version der Engine (für Feedback und Debriefing). */
-const ENGINE_VERSION = '0.9.0';
+const ENGINE_VERSION = '0.10.0';
 
 class Simulation {
   constructor(scenarioOrId, level = 1, { seed = 1, warmupSec = 900 } = {}) {
     this.scenario = typeof scenarioOrId === 'string' ? SCENARIOS[scenarioOrId] : scenarioOrId;
     if (!this.scenario) throw new Error(`Unbekanntes Szenario: ${scenarioOrId}`);
     this.difficulty = getDifficulty(level);
-    this.p = resolveParams(this.scenario, this.difficulty.severity);
+    this.p = resolveParams(this.scenario, this.difficulty.severity, this.difficulty.id);
     this.patient = { ...this.scenario.patient };
     this.pbw = predictedBodyWeight(this.patient.sex, this.patient.heightCm);
     this.bsa = bsa(this.patient.heightCm, this.patient.weightKg);
@@ -851,6 +947,11 @@ class Simulation {
       morphine: { cp: 0, ce: 0 },
       naloxone: { cp: 0 },
       broncho: { cp: 0, ce: 0, beta: 0 },
+      terbutaline: { depot: 0 },
+      magnesium: { inf: 0, ce: 0 },
+      steroid: { cp: 0, ce: 0 },
+      hydrocortisone: { cp: 0, ce: 0 },
+      atropine: { cp: 0 },
       antipyretic: { cp: 0, ce: 0 },
       metamizole: { cp: 0 },
       rocuronium: { cp: 0, ce: 0 },
@@ -996,7 +1097,8 @@ class Simulation {
 
   /** Anteil des reversiblen Atemwegswiderstands, der durch Inhalation aufgehoben ist (0..1). */
   get bronchodilation() {
-    return clamp(this.drugs.broncho.ce, 0, 1);
+    const d = this.drugs;
+    return clamp(d.broncho.ce + 0.15 * d.magnesium.ce + 0.12 * clamp(d.steroid.ce, 0, 1), 0, 1);
   }
 
   /** Wirksamer Opioideffekt nach Abzug des Antagonisten (0..1,5). */
@@ -1494,8 +1596,21 @@ class Simulation {
     pk(d.rocuronium, 30, 0.6);
     pk(d.morphine, 150, 6);
     d.naloxone.cp *= Math.exp(-dtMin / 45);
+    // Terbutalin s. c.: Resorption aus dem Depot (τ ca. 8 min) → Bronchodilatation und systemische β2-Wirkung
+    if (d.terbutaline.depot > 1e-4) {
+      const abs = d.terbutaline.depot * (1 - Math.exp(-dtMin / 8));
+      d.terbutaline.depot -= abs;
+      d.broncho.cp = Math.min(d.broncho.cp + abs * 1.6, 1.3); // 0,25 mg ≈ +0,4 (Kalibrierung)
+      d.broncho.beta = Math.min(d.broncho.beta + abs * 6, 2.5); // deutlicher systemisch als inhalativ
+    }
     pk(d.broncho, 180, 5);
     d.broncho.beta *= Math.exp(-dtMin / 120);
+    // Magnesium: Infusion über 20 min, Wirkung klingt über Stunden ab
+    if (d.magnesium.inf > 1e-4) { const x = Math.min(d.magnesium.inf, dtMin / 20); d.magnesium.inf -= x; d.magnesium.ce = Math.min(d.magnesium.ce + x, 1); }
+    d.magnesium.ce *= Math.exp(-dtMin / 240);
+    // Glukokortikoide: Wirkung verzögert (Gen-vermittelt) – Vorstufe τ 30 min, Wirkort τ 60 min (zeitlich verdichtet, Kalibrierung)
+    for (const x of [d.steroid, d.hydrocortisone]) { x.ce += (x.cp - x.ce) * (1 - Math.exp(-dtMin / 60)); }
+    d.atropine.cp *= Math.exp(-dtMin / 45);
     pk(d.antipyretic, 240, 15);
     d.metamizole.cp *= Math.exp(-dtMin / 30);
     // laufende Analgosedierung über Perfusor (Zielwert über Aktion 'sedation' steuerbar; Standard nach Intubation 0,5)
@@ -1693,7 +1808,8 @@ class Simulation {
 
     const stressRelief = clamp(0.7 * this.opioid + 0.5 * clamp(this.hypnosis, 0, 1), 0, 0.9);
     let hr = (K.hrBase + this.p.hrExtra - (this.p.hrStress ?? 0) * stressRelief + 10 * Math.max(0, this.met.temp - 37)) * (1 + K.gainHR * e * res);
-    hr += 8 * clamp(this.drugs.broncho.beta, 0, 1.5);
+    hr += 8 * clamp(this.drugs.broncho.beta, 0, 2.5);
+    hr += 12 * Math.min(this.drugs.atropine.cp, 3) ** 0.7; // Atropin 0,5 mg ≈ +12/min (Kalibrierung)
     if (sao2 < 0.85) hr += (0.85 - sao2) * 150;
     hr += 15 * ket + 35 * emax(epi, 0.08) * pressorResponse;
     if (sao2 < 0.6) hr *= clamp((sao2 - 0.3) / 0.3, 0.3, 1);
@@ -1708,6 +1824,8 @@ class Simulation {
       (1 - 0.25 * prop) *
       (1 - 0.08 * Math.min(this.opioid, 1)) *
       (1 - 0.12 * clamp(this.drugs.metamizole.cp, 0, 1)) *
+      (1 - 0.06 * clamp(this.drugs.magnesium.ce, 0, 1)) *
+      (1 + 0.07 * clamp(this.drugs.hydrocortisone.ce, 0, 1)) *
       (1 + 0.1 * ket);
     c.svr += (Math.max(svr, 3) - c.svr) * tauLag(6);
 
@@ -2085,6 +2203,7 @@ class Simulation {
     this._slowDt = dt;
     if (!this.history.length || this.t - this.history[this.history.length - 1].t >= 10) {
       const lb = this.resp.last ?? {};
+      { const old = this.history.find((h) => h.t >= this.t - 125); this._phTrend = old ? (this.met.ph - old.ph) / Math.max((this.t - old.t) / 60, 0.5) : 0; }
       this.history.push({ t: this.t, lactate: this.met.lactate, paco2: this.gas.paco2, fatigue: this.met.fatigue, spo2: this.gas.sao2 * 100, map: this.circ.map, hr: this.circ.hr, fio2: this.fio2,
         ph: this.met.ph, va: this.gas.va, ve: this.resp.spont?.ve ?? null, autoPeep: lb.autoPeep ?? 0, palv: lb.palvMax ?? 0, tube: this.airway === 'tube', niv: !!this.niv, arrest: this.arrest.active });
       if (this.history.length > 400) this.history.shift();
@@ -2097,7 +2216,10 @@ class Simulation {
         const signs = this._nivFailureSigns().filter((x) => x !== 'keine Messung');
         const hyperc = this.met.ph < 7.3 && this.gas.paco2 > (this.p.co2Setpoint ?? 40) + 8;
         es.respSec = signs.length || hyperc ? es.respSec + dt : Math.max(0, es.respSec - dt);
-        if (es.respSec >= 180) es.respIndicatedAt = this.t;
+        // Zählt nur, solange sich der pH nicht bessert (Basistherapie wirkt noch nicht oder nicht ausreichend)
+        const improving = (this._phTrend ?? 0) > 0.003;
+        if (improving) es.respSec = Math.max(0, es.respSec - dt);
+        if (es.respSec >= 300) es.respIndicatedAt = this.t;
       }
     }
     // Eskalation: schweres ARDS nach PROSEVA-Kriterien (P/F < 150 bei FiO2 ≥ 0,6, PEEP ≥ 5, intubiert)
@@ -2192,6 +2314,8 @@ class Simulation {
       if (c.onlyIfIndication === 'prone' && this.escalation.proneIndicatedAt === null) return { id: c.id, label: c.label, applicable: false, done: false };
       // Atemunterstützung nur gefordert, wenn die Basistherapie (O2, Inhalation, Volumen …) nicht stabilisiert hat
       if (c.onlyIfIndication === 'respSupport' && this.escalation.respIndicatedAt === null) return { id: c.id, label: c.label, applicable: false, done: false };
+      // Fall ohne Atemunterstützung stabilisiert → Basistherapie hat gereicht, Punkt entfällt
+      if (c.onlyIfIndication === 'respSupport' && this.outcome.status === 'solved' && !this.log.some((l) => l.type === 'action' && ((l.data?.action?.type === 'setVentilator' && ['NIV', 'VC', 'PC', 'BVM'].includes(l.data.action.mode)) || l.data?.action?.type === 'intubate'))) return { id: c.id, label: c.label, applicable: false, done: false };
       if (c.onlyIfIntubated && this.intubation.intubatedAt < 0) return { id: c.id, label: c.label, applicable: false, done: false };
       const types = Array.isArray(c.action) ? c.action : [c.action];
       const hit = done.find(
@@ -2199,9 +2323,11 @@ class Simulation {
           types.includes(l.data.action.type) &&
           (c.mode === undefined || l.data.action.mode === c.mode) &&
           (c.anyMode === undefined || l.data.action.type !== 'setVentilator' || c.anyMode.includes(l.data.action.mode)) &&
-          (c.fluid === undefined || l.data.action.fluid === c.fluid),
+          (c.fluid === undefined || l.data.action.fluid === c.fluid) &&
+          (c.ids === undefined || l.data.action.type !== 'med' || c.ids.includes(l.data.action.id)),
       );
-      return { id: c.id, label: c.label, applicable: true, done: !!hit, t: hit ? hit.t : null };
+      const inTime = hit && (c.withinSec === undefined || hit.t <= c.withinSec);
+      return { id: c.id, label: c.label, applicable: true, done: !!inTime, t: hit ? hit.t : null, late: !!hit && !inTime };
     });
   }
 
@@ -2249,7 +2375,8 @@ class Simulation {
       const broncho = clamp(this.bronchodilation / 0.7, 0, 1);
       const unload = this.airway === 'tube' && ['VC', 'PC', 'PSV'].includes(this.settings.mode) ? 1 : this.niv && this.settings.nivMode !== 'CPAP' ? clamp(this.settings.pinsp / 10, 0, 1) : 0;
       // Bronchodilatation allein bremst deutlich, Atemunterstützung (NIV/Beatmung) entlastet zusätzlich (Kalibrierung)
-      return 1 - (1 - 0.75 * broncho) * (1 - unload);
+      const steroid = clamp(this.drugs.steroid.ce, 0, 1);
+      return 1 - (1 - 0.75 * broncho) * (1 - 0.3 * steroid) * (1 - unload);
     }
     return 0;
   }
@@ -2711,6 +2838,41 @@ class Simulation {
         else if (a.id === 'rocuronium') this.drugs.rocuronium.cp += dose / 1.0;
         else return fail('Unbekanntes Medikament');
         return ok(`${a.id} ${dose} mg/kg (${Math.round(dose * kg)} mg) i. v.`);
+      }
+      case 'med': {
+        const m = drugById(a.id);
+        if (!m) return fail('Unbekanntes Medikament');
+        const dose = Number(a.dose ?? m.std);
+        if (!(dose > 0)) return fail('Ungültige Dosis');
+        if (dose > m.max + 1e-9) return fail(`${m.name}: ${dose} ${m.unit} überschreitet die Einzelhöchstdosis (${m.max} ${m.unit}) – nicht gegeben`);
+        const lbl = `${m.name} ${String(dose).replace('.', ',')} ${m.unit} ${m.route}`;
+        const d = this.drugs;
+        switch (m.id) {
+          case 'salbutamol_neb': case 'ipratropium_neb': case 'combo_neb': {
+            if (this.settings.mode === 'BVM') return fail('Vernebelung unter Beutel-Masken-Beatmung nicht vorgesehen');
+            const f = m.id === 'combo_neb' ? 1 : dose / m.std;
+            const p = { salbutamol_neb: [0.5, 1], ipratropium_neb: [0.35, 0], combo_neb: [0.7, 1] }[m.id];
+            d.broncho.cp = Math.min(d.broncho.cp + p[0] * Math.min(f, 1.5), 1.2);
+            d.broncho.beta = Math.min(d.broncho.beta + p[1] * f, 2.5);
+            return ok(`${lbl}${this.airway === 'tube' ? ' (Inline-Vernebler)' : this.niv ? ' (über NIV)' : ''}`);
+          }
+          case 'terbutaline_sc': d.terbutaline.depot += dose; return ok(`${lbl} – Wirkbeginn in ca. 5–15 min`);
+          case 'magnesium_iv': d.magnesium.inf += dose / 2; return ok(`${lbl}`);
+          case 'prednisolone_iv': d.steroid.cp = Math.min(d.steroid.cp + dose / 50, 1.5); return ok(`${lbl} – Wirkung erst nach Stunden (im Simulator verdichtet ab ca. 30 min)`);
+          case 'hydrocortisone_iv': d.hydrocortisone.cp = Math.min(d.hydrocortisone.cp + dose / 100, 1.5); return ok(`${lbl}`);
+          case 'morphine_iv': d.morphine.cp += dose / (0.1 * kg); return ok(lbl);
+          case 'naloxone_iv': d.naloxone.cp += dose / 0.4; return ok(lbl);
+          case 'norepinephrine_push': case 'epinephrine_push': {
+            const id = m.id.startsWith('nor') ? 'norepinephrine' : 'epinephrine';
+            d[id].bolusIn = (d[id].bolusIn ?? 0) + (2 * dose) / (kg * 2.5);
+            return ok(lbl);
+          }
+          case 'atropine_iv': d.atropine.cp += dose / 0.5; return ok(lbl);
+          case 'piptaz_iv': case 'meropenem_iv': this.antibioticAt ??= this.t; return ok(`${lbl} – Wirkung im Simulator nicht messbar, wird als Maßnahme gewertet`);
+          case 'paracetamol_iv': d.antipyretic.cp = Math.min(d.antipyretic.cp + 1, 1.3); return ok(lbl);
+          case 'metamizole_iv': d.antipyretic.cp = Math.min(d.antipyretic.cp + dose, 1.3); d.metamizole.cp += dose; return ok(lbl);
+        }
+        return fail('Medikament im Modell nicht hinterlegt');
       }
       case 'nebulize': {
         const preset = {
@@ -3444,5 +3606,5 @@ function createSimulation(scenarioId, level = 1, options = {}) {
   return new Simulation(scenarioId, level, options);
 }
 
-return { Simulation, ENGINE_VERSION, VF_LIBRARY, SCENARIOS, DIFFICULTY_LEVELS, O2_DEVICES, PERFUSORS, RATE_UNITS, CRITICAL_ERRORS, RHYTHMS, ARREST_CAUSES, toUgKgMin, perfusorEquivalents, listScenarios };
+return { Simulation, ENGINE_VERSION, VF_LIBRARY, SCENARIOS, DIFFICULTY_LEVELS, O2_DEVICES, PERFUSORS, RATE_UNITS, CRITICAL_ERRORS, RHYTHMS, ARREST_CAUSES, toUgKgMin, perfusorEquivalents, listScenarios, DRUG_CATALOG, DRUG_GROUPS };
 })();

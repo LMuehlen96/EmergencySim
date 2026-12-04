@@ -842,3 +842,20 @@ test('Infusion mit Laufrate (ml/h), Rate ändern und stoppen; I:E statt Ti; Push
   p.advance(15); const m15 = p.circ.map; p.advance(75); const m90 = p.circ.map;
   assert.ok(m15 - m0 < 8 && m90 - m0 > 15, `MAP ${m0.toFixed(0)} → 15 s ${m15.toFixed(0)} → 90 s ${m90.toFixed(0)}`);
 });
+
+test('COPD Stufe 1 (Basisfall): mit O2-Titration und Inhalation ohne NIV stabilisierbar, ohne Therapie nicht; Ampullarium-Grenzen', () => {
+  const titrate = (s) => { const sp = s.gas.sao2 * 100, cur = s.o2Device; if (sp > 92 && cur !== 'room') s.apply({ type: 'setO2Device', device: cur === 'mask10' ? 'nasal4' : cur === 'nasal4' ? 'nasal2' : 'room' }); else if (sp < 88) s.apply({ type: 'setO2Device', device: cur === 'room' ? 'nasal2' : 'nasal4' }); };
+  const s = new Simulation('copd_hypercapnia', 1, { seed: 1 });
+  s.apply({ type: 'abg' }); s.apply({ type: 'med', id: 'combo_neb' }); s.apply({ type: 'med', id: 'prednisolone_iv', dose: 50 });
+  while (s.outcome.status === 'running' && s.t < 3600) { s.advance(30); titrate(s); }
+  assert.equal(s.outcome.status, 'solved');
+  assert.ok(s.outcome.at < 1800, `gelöst nach ${Math.round(s.outcome.at / 60)} min`);
+  const cl = Object.fromEntries(s._checklist().map((c) => [c.id, c]));
+  assert.ok(cl.neb.done && cl.steroid.done && !cl.niv.applicable);
+  const u = new Simulation('copd_hypercapnia', 1, { seed: 1 });
+  u.advance(1800);
+  assert.ok(u.met.ph < 7.22 && u._vigilance().gcs <= 12, `unbehandelt pH ${u.met.ph.toFixed(2)}`);
+  assert.equal(u.apply({ type: 'med', id: 'terbutaline_sc', dose: 1 }).ok, false, 'Höchstdosis wird abgelehnt');
+  const hr0 = u.circ.hr; u.apply({ type: 'med', id: 'atropine_iv', dose: 0.5 }); u.advance(60);
+  assert.ok(u.circ.hr > hr0 + 5, `Atropin HF ${hr0.toFixed(0)} → ${u.circ.hr.toFixed(0)}`);
+});
