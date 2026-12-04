@@ -172,8 +172,9 @@ button.attn{animation:pulse 1.2s ease-in-out infinite}
 .blk{break-inside:avoid;margin-bottom:6px}.sub2n{font-weight:400;text-transform:none;letter-spacing:0;margin-left:4px}
 .o2grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:4px 0 10px}
 .o2grid button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:7px 10px;margin:0;min-height:auto;text-align:left;white-space:nowrap}.o2grid b{font-size:14px;font-weight:600}.o2grid small{font-size:11.5px;color:var(--mut)}
-.o2grid button[aria-checked=true]{background:#2a7fa8;border-color:#2a7fa8;color:#fff}.o2grid button[aria-checked=true] small{color:#d6ecf6}
-.o2set{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}.o2lbl,.o2unit{font-size:13px;color:var(--mut)}
+.o2grid button[aria-checked=true]{background:#2a7fa8;border-color:#2a7fa8;color:#fff}.o2grid button[aria-checked=true] small{color:#d6ecf6}.o2grid .niv{grid-column:span 2;flex-direction:row;align-items:baseline;gap:10px;border-style:dashed}.o2grid .niv[aria-checked=true]{border-style:solid}
+.flash{animation:flash 1.2s ease-out 1}@keyframes flash{0%{box-shadow:0 0 0 4px rgba(42,127,168,.7)}100%{box-shadow:0 0 0 0 rgba(42,127,168,0)}}
+.o2set.idle{opacity:.45}.o2set{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}.o2lbl,.o2unit{font-size:13px;color:var(--mut)}
 .step{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}.step button{border:0;border-radius:0;margin:0;width:34px;min-height:34px;padding:0;font-size:18px}.step select{border:0;border-left:1px solid var(--line);border-right:1px solid var(--line);border-radius:0;width:54px;text-align:center;text-align-last:center;font-size:15px;font-weight:600;-webkit-appearance:none;appearance:none;background:var(--card);margin:0}.step button:disabled,.step select:disabled{opacity:.4}
 .o2fio2{margin-left:auto;font-size:13px;background:rgba(42,127,168,.14);color:inherit;border-radius:999px;padding:3px 10px}.o2fio2 b{font-size:15px}
 .btngrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:6px}.btngrid button{margin:0;width:100%}.btngrid button.on{background:#2e7d32;border-color:#2e7d32;color:#fff}.btngrid .danger-o{border-color:#c0392b;color:#c0392b}
@@ -240,12 +241,13 @@ button.attn{animation:pulse 1.2s ease-in-out infinite}
     <section class="card" aria-labelledby="hB" data-tab="air">
       <h2 id="hB"><span class="abc">A/B</span>Atemweg & Sauerstoff</h2>
       <div class="blk">
-        <div class="sub2">Sauerstoffgabe <span class="sub2n">ohne Beatmungsgerät</span></div>
+        <div class="sub2">Sauerstoffgabe <span class="sub2n">bzw. Maske fürs Beatmungsgerät</span></div>
         <div class="o2grid" role="radiogroup" aria-label="O2-Applikation" id="o2Seg">
           <button data-o2sys="room" role="radio"><b>Raumluft</b><small>kein O2</small></button>
           <button data-o2sys="nasal" role="radio"><b>Nasenbrille</b><small>1–6 l/min</small></button>
           <button data-o2sys="mask" role="radio"><b>Einfache Maske</b><small>5–10 l/min</small></button>
           <button data-o2sys="nrb" role="radio"><b>Reservoirmaske</b><small>10–15 l/min</small></button>
+          <button id="o2Niv" class="niv" role="radio" title="Startet NIV (S, EPAP 5, IPAP 15) und öffnet das Beatmungsgerät"><b>NIV-Maske →</b><small>startet NIV, weiter am Beatmungsgerät</small></button>
         </div>
         <div class="o2set">
           <span class="o2lbl">Flow</span>
@@ -4290,10 +4292,15 @@ function syncO2() {
   if (!sim) return;
   const o = o2Parse(sim.o2Device);
   o2Sys = o.system; fillFlow(o.system, o.flow);
-  document.querySelectorAll('[data-o2sys]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.o2sys === o.system)));
+  const nivOn = sim.settings.mode === 'NIV';
+  document.querySelectorAll('[data-o2sys]').forEach((b) => b.setAttribute('aria-checked', String(!nivOn && b.dataset.o2sys === o.system)));
+  $('o2Niv').setAttribute('aria-checked', String(nivOn)); $('o2Niv').disabled = sim.airway === 'tube';
+  $('o2Niv').querySelector('small').textContent = nivOn ? 'NIV läuft – zum Beatmungsgerät' : sim.airway === 'tube' ? 'nicht bei Tubus' : 'startet NIV, weiter am Beatmungsgerät';
   const f = E.O2_SYSTEMS[o.system].fio2(o.flow);
   $('o2Fio2').innerHTML = `FiO2 ≈ <b>${f.toFixed(2).replace('.', ',')}</b>`;
   const devOn = sim.settings.mode !== 'OFF' || sim.airway === 'tube';
+  document.querySelector('.o2set').classList.toggle('idle', devOn);
+  if (devOn) { $('o2Flow').disabled = $('o2Minus').disabled = $('o2Plus').disabled = true; }
   $('o2Hint').textContent = devOn ? 'Zurzeit liefert das Beatmungsgerät bzw. der Beutel den Sauerstoff (FiO2 dort einstellen); die O2-Applikation ruht.' : 'FiO2 als Faustregel bei normalem Atemmuster; bei hoher Atemfrequenz real niedriger.';
 }
 document.querySelectorAll('[data-o2sys]').forEach((b) => b.addEventListener('click', () => {
@@ -4302,6 +4309,18 @@ document.querySelectorAll('[data-o2sys]').forEach((b) => b.addEventListener('cli
 }));
 $('o2Flow').addEventListener('change', () => { act({ type: 'setO2Device', device: o2Sys, flow: +$('o2Flow').value }); syncO2(); });
 function o2Step(dir) { const d = E.O2_SYSTEMS[o2Sys]; if (o2Sys === 'room') return; const f = Math.min(d.max, Math.max(d.min, +$('o2Flow').value + dir)); act({ type: 'setO2Device', device: o2Sys, flow: f }); syncO2(); }
+$('o2Niv').addEventListener('click', () => {
+  if (sim.airway === 'tube') { toast('Mit Tubus: invasive Modi am Beatmungsgerät wählen', true); return; }
+  if (sim.settings.mode !== 'NIV') {
+    // Startwerte: NIV-S, EPAP 5, IPAP 15 (PS 10); FiO2 nicht unter der bisherigen O2-Gabe
+    const o = o2Parse(sim.o2Device), f0 = E.O2_SYSTEMS[o.system].fio2(o.flow);
+    const fio2 = Math.min(1, Math.max(0.4, Math.ceil(f0 * 10) / 10));
+    const r = act({ type: 'setVentilator', mode: 'NIV', nivMode: 'S', peep: 5, pinsp: 10, fio2, rise: 0.15, cycle: 25, trigger: 2, backupRate: 12, tiBackup: 1 });
+    if (!r?.ok) return;
+    gPending = null; syncDevice(true); syncO2();
+  }
+  showTab('vent'); const c = document.querySelector('section.vdev'); c.classList.remove('flash'); void c.offsetWidth; c.classList.add('flash'); c.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+});
 $('o2Minus').addEventListener('click', () => o2Step(-1)); $('o2Plus').addEventListener('click', () => o2Step(1));
 
 // ---- Beatmungsgerät: ein Gerät für NIV (Maske) und invasive Beatmung (Tubus)
