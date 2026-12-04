@@ -626,7 +626,7 @@ const SCENARIOS = {
         { id: 'cpr', label: 'Herzdruckmassage begonnen', action: 'cpr' },
         { id: 'shock', label: 'Defibrillation', action: 'defibrillate' },
         { id: 'adr', label: 'Adrenalin', action: 'arrestDrug' },
-        { id: 'airway', label: 'Atemweg/Beatmung (Beutel oder Tubus)', action: ['setVentilator', 'intubate'], anyMode: ['BVM', 'VC', 'PC'] },
+        { id: 'airway', label: 'Atemweg/Beatmung im Stillstand (Beutel oder Tubus)', action: ['setVentilator', 'intubate'], anyMode: ['BVM', 'VC', 'PC'], onlyIfIndication: 'arrestVent' },
         { id: 'abg', label: 'BGA nach ROSC', action: 'abg' },
       ],
       criticalErrors: ['severeHypoxemia', 'sustainedHypotension', 'paralysisWithoutHypnosis', 'apneaUnventilated', 'injuriousVentilation'],
@@ -899,7 +899,7 @@ function bsa(heightCm, weightKg) {
 }
 
 /** Version der Engine (für Feedback und Debriefing). */
-const ENGINE_VERSION = '0.11.0';
+const ENGINE_VERSION = '0.11.1';
 
 class Simulation {
   constructor(scenarioOrId, level = 1, { seed = 1, warmupSec = 900 } = {}) {
@@ -1016,7 +1016,7 @@ class Simulation {
     this.escalation = { proneSec: 0, proneIndicatedAt: null, proneRequestedAt: null, minPF: null, respSec: 0, respIndicatedAt: null };
     this.errorTimers = {};
     this.history = [];
-    this.crit = { ptx: [], arrests: [], failedIntubations: [] };
+    this.crit = { ptx: [], arrests: [], failedIntubations: [], roscs: [] };
     this.warmingUp = true;
 
     this.resp.recruitFrac = this._sustainableFraction(0);
@@ -1947,9 +1947,13 @@ class Simulation {
     const physTarget = this.arrest.active ? 1 : 1 - Object.values(phys).reduce((acc, x) => acc * (1 - x), 1);
     // Kreislaufstillstand: Bewusstlosigkeit innerhalb von ca. 10 s
     // Erholung langsamer als Verschlechterung (Hirngewebe/Liquor-pH; klinisch Stunden, hier zeitlich verdichtet – Modellannahme)
-    const tau = this.arrest.active ? 3 : physTarget > (this.neuro.phys ?? 0) ? 30 : 150;
+    const recovering = physTarget <= (this.neuro.phys ?? 0);
+    const tau = this.arrest.active ? 3 : !recovering ? 30 : (this.neuro.recTau ?? 150);
+    if (this.neuro.recTau && (this.neuro.phys ?? 0) - physTarget < 0.03) this.neuro.recTau = null; // Erholung nach ROSC abgeschlossen
     this.neuro.phys = (this.neuro.phys ?? 0) + (physTarget - (this.neuro.phys ?? 0)) * (1 - Math.exp(-dt / tau));
     this.neuro.impair = 1 - (1 - this.neuro.phys) * (1 - sedation);
+    const rr = this.crit.roscs[this.crit.roscs.length - 1];
+    if (rr && rr.wakeAt === null && !this.arrest.active && 15 - 12 * this.neuro.phys >= 13) rr.wakeAt = this.t;
     this.neuro.components = comp;
   }
 
@@ -2371,6 +2375,8 @@ class Simulation {
       if (c.onlyIfIndication === 'respSupport' && this.escalation.respIndicatedAt === null) return { id: c.id, label: c.label, applicable: false, done: false };
       // Fall ohne Atemunterstützung stabilisiert → Basistherapie hat gereicht, Punkt entfällt
       if (c.onlyIfIndication === 'respSupport' && this.outcome.status === 'solved' && !this.log.some((l) => l.type === 'action' && ((l.data?.action?.type === 'setVentilator' && ['NIV', 'VC', 'PC', 'BVM'].includes(l.data.action.mode)) || l.data?.action?.type === 'intubate'))) return { id: c.id, label: c.label, applicable: false, done: false };
+      // Beatmung/Atemweg im Stillstand: entfällt, wenn jeder Stillstand binnen ca. 1 min ohne Ischämiefolgen beendet wurde (z. B. sofortige Defibrillation)
+      if (c.onlyIfIndication === 'arrestVent' && !this.arrest.active && this.crit.roscs.length && this.crit.roscs.every((r) => r.dose < 60)) return { id: c.id, label: c.label, applicable: false, done: false };
       if (c.onlyIfIntubated && this.intubation.intubatedAt < 0) return { id: c.id, label: c.label, applicable: false, done: false };
       const types = Array.isArray(c.action) ? c.action : [c.action];
       const hit = done.find(
@@ -2593,7 +2599,10 @@ class Simulation {
     }
     if (!this.ventilated && this.met.fatigue < 0.6) hint('fatigue', 'Zunehmende Erschöpfung der Atemmuskulatur');
     const vig = this._vigilance();
-    if (this.airway !== 'tube' && !this.paralyzed && vig.gcs <= 8) hint('gcs', `Vigilanz GCS ${vig.gcs}: Schutzreflexe gefährdet – Atemweg sichern?`);
+    // Kein „Atemweg sichern?“ im Stillstand (CPR-Algorithmus) und nicht in der Aufwachphase direkt nach ROSC
+    const lastRosc = this.crit.roscs[this.crit.roscs.length - 1];
+    const waking = lastRosc && lastRosc.wakeAt === null && lastRosc.dose < 120 && this.t - lastRosc.t < 120; // kurzer Stillstand: Aufwachen abwarten
+    if (this.airway !== 'tube' && !this.paralyzed && !this.arrest.active && !waking && vig.gcs <= 8) hint('gcs', `Vigilanz GCS ${vig.gcs}: Schutzreflexe gefährdet – Atemweg sichern?`);
     else if (this.niv && vig.gcs <= 12) hint('nivgcs', 'Vigilanz unter NIV abnehmend – NIV-Versagen?');
     if (this.ptx.active && this.t - this.ptx.since > 60) hint('ptx', 'Akute Verschlechterung: Thorax untersuchen (Atemgeräusch, Halsvenen)?');
     if (this.resp.rAdd > 0 && this.ventilated) hint('obstr', 'Spitzendruck stark gestiegen: Tubus prüfen');
@@ -2619,6 +2628,8 @@ class Simulation {
     a.events++;
     this.crit.arrests.push({ t: this.t, cause, rhythm, trainer: !!opts.trainer, v: { sao2: this.gas.sao2, map: this.circ.map, ph: this.met.ph, paco2: this.gas.paco2, autoPeep: this.resp.last?.autoPeep ?? 0, hr: this.circ.hr, va: this.gas.va, fio2: this.fio2, obstruction: this._upperAirwayObstruction(), tube: this.airway === 'tube' } });
     this.als.episodes++;
+    this.als.episodeStart = { noFlow: this.als.noFlowSec, cpr: this.als.cprSec };
+    this.neuro.recTau = null;
     if (this.als.firstArrestAt === undefined) this.als.firstArrestAt = this.t;
     this.als.vfNoFlowSec = 0;
     // Vom Trainer ausgelöstes Kammerflimmern ist kein Fehler der Lernenden
@@ -2710,8 +2721,15 @@ class Simulation {
     this.als.rosc.push(this.t);
     this.als.stun = 0.55; // myokardiales Stunning nach Stillstand, Erholung über ca. 15 min (Kalibrierung)
     // Hypoxisch-ischämische Hirnschädigung: Vigilanzminderung nach ROSC, abhängig von No-/Low-Flow-Zeit (Kalibrierung)
-    const lowFlow = this.als.noFlowSec + 0.5 * this.als.cprSec;
-    this.p.encephalopathy = Math.max(this.p.encephalopathy ?? 0, clamp(lowFlow / 600, 0.2, 0.85));
+    // Ischämie-Dosis dieser Episode: No-Flow voll, Low-Flow unter CPR halb gewichtet.
+    // Bis ca. 1 min (z. B. sofort defibrilliertes Kammerflimmern) keine bleibende Vigilanzminderung,
+    // danach linear zunehmend (Kalibrierung, keine Prognosevorhersage).
+    const ep = this.als.episodeStart ?? { noFlow: 0, cpr: 0 };
+    const dose = (this.als.noFlowSec - ep.noFlow) + 0.5 * (this.als.cprSec - ep.cpr);
+    this.p.encephalopathy = Math.max(this.p.encephalopathy ?? 0, clamp((dose - 60) / 600, 0, 0.85));
+    // Erwachen nach ROSC: nach kurzem Stillstand binnen Sekunden bis ca. 1 min, nach langem verzögert (Zeitkonstante, Kalibrierung)
+    this.neuro.recTau = clamp(10 + dose / 2, 10, 150);
+    this.crit.roscs.push({ t: this.t, dose, wakeAt: null, tube: this.airway === 'tube' });
     this.circ.hr = 105;
     this.circ.co = 3;
     this.circ.map = 70;
@@ -3666,6 +3684,36 @@ class Simulation {
         lesson: 'Reversible Ursachen (4 H / HITS) gezielt suchen und behandeln; die Warnzeichen oben zeigen, wo der Verlauf noch abzufangen gewesen wäre.',
       });
     }
+    // 6) Atemweg nach ROSC: Intubation nur bei fortbestehendem Koma bzw. unzureichender Atmung nötig
+    this.crit.roscs.forEach((r) => {
+      if (r.tube) return; // schon während der Reanimation intubiert: keine Entscheidung nach ROSC
+      const next = this.crit.arrests.find((a) => a.t > r.t)?.t ?? end;
+      const ib = this.intubation.intubatedAt;
+      const intubAfter = ib >= r.t && ib <= next ? ib : null;
+      const wake = r.wakeAt !== null && r.wakeAt <= next ? r.wakeAt - r.t : null;
+      const doseTxt = `Stillstand mit ca. ${r0(r.dose)} s effektiver Ischämiezeit (No-Flow + ½ CPR-Zeit)`;
+      if (wake !== null && wake <= 300) {
+        const chain = [`${mm(r.t)}: ROSC nach ${doseTxt}.`, `${mm(r.wakeAt)}: wieder wach (GCS ≥ 13) – ${r0(wake)} s nach ROSC. Nach kurzem Stillstand erholt sich das Gehirn rasch; Schutzreflexe und Spontanatmung kehren zurück.`];
+        if (intubAfter !== null) chain.push(`${mm(intubAfter)}: Intubation${intubAfter >= r.wakeAt ? ' – zu diesem Zeitpunkt war der Patient bereits wieder wach' : ' – während der Patient bereits aufwachte'}.`);
+        out.push({
+          t: r.t, positive: intubAfter === null,
+          title: intubAfter === null ? 'Nach ROSC rasch wach – keine Intubation nötig (richtig entschieden)' : 'Intubation nach ROSC vermutlich nicht notwendig',
+          chain,
+          signs: ['Vigilanz nach ROSC wiederholt prüfen (Neurologie D): Augenöffnen, Ansprache, Abwehr', 'Suffiziente Spontanatmung: Atemfrequenz, SpO2 unter O2, etCO2/BGA', 'Schutzreflexe: Husten, Schlucken, kein Schnarchen/Stridor'],
+          own: intubAfter === null ? 'Keine Intubation – Atemweg mit O2-Gabe und Überwachung geführt.' : `Intubiert um ${mm(intubAfter)}.`,
+          lesson: 'Nach kurzem Stillstand mit rascher Wiederkehr des Bewusstseins ist eine Intubation meist nicht nötig: O2 nach SpO2 titrieren (Ziel 94–98 %), engmaschig überwachen, Ursache behandeln (z. B. ACS → Koronarangiographie). Eine Narkoseeinleitung bringt hier eher Risiken – Blutdruckabfall beim noch „gestunnten“ Herzen, Verzögerung der Diagnostik. Intubieren, wenn der Patient komatös bleibt (GCS ≤ 8), die Atmung unzureichend ist oder der Atemweg gefährdet ist.',
+        });
+      } else if (intubAfter === null && next - r.t >= 300) {
+        out.push({
+          t: r.t,
+          title: 'Fortbestehendes Koma nach ROSC ohne Atemwegssicherung',
+          chain: [`${mm(r.t)}: ROSC nach ${doseTxt}.`, `Auch ${Math.round(Math.min(next - r.t, 600) / 60)} min später kein Erwachen (GCS < 13) – Hinweis auf hypoxisch-ischämische Hirnschädigung.`],
+          signs: ['Keine Reaktion auf Ansprache, Schmerzreiz', 'Schnarchende Atmung, Atemwegsverlegung', 'Aspirationsgefahr bei fehlenden Schutzreflexen'],
+          own: 'Keine Intubation.',
+          lesson: 'Bleibt der Patient nach ROSC komatös, gehören Atemwegssicherung und kontrollierte Beatmung (Normoxie, Normokapnie) zur Postreanimationsbehandlung.',
+        });
+      }
+    });
     return out.sort((x, y) => x.t - y.t);
   }
 }

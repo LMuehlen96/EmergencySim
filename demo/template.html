@@ -111,7 +111,7 @@ button.danger{background:#c62f26;color:#fff;border-color:#c62f26}
 .sub2{font-size:12px;font-weight:600;color:var(--mut);margin:10px 0 4px;text-transform:uppercase;letter-spacing:.04em}
 .row{align-items:flex-end}
 .best{background:rgba(46,125,50,.12);border-left:4px solid #2e7d32;padding:8px 12px;border-radius:6px;font-weight:600}
-.crit{border:1px solid var(--line,#ccc);border-left:4px solid #c0392b;border-radius:8px;padding:8px 12px;margin:10px 0}.crit h3{margin:0 0 4px;font-size:15px}.crit .ch{margin:8px 0 2px;font-weight:600;font-size:13px}.crit ol,.crit ul{margin:2px 0;padding-left:18px}.crit .lp{background:rgba(46,125,50,.08);padding:6px 8px;border-radius:6px}
+.crit{border:1px solid var(--line,#ccc);border-left:4px solid #c0392b;border-radius:8px;padding:8px 12px;margin:10px 0}.crit h3{margin:0 0 4px;font-size:15px}.crit .ch{margin:8px 0 2px;font-weight:600;font-size:13px}.crit ol,.crit ul{margin:2px 0;padding-left:18px}.crit .lp{background:rgba(46,125,50,.08);padding:6px 8px;border-radius:6px}.crit.good{border-left-color:#2e7d32}
 .exam.stale{opacity:.55}.exam{font-size:13px;margin:0 0 8px}.exam ul{margin:4px 0;padding-left:18px}.exam:empty{display:none}
 .mech{background:#0a1116;color:#cfd8de;border-top:1px solid #16212a;padding:4px max(3vw,14px) 10px}
 .mech summary{cursor:pointer;font-size:13px;padding:6px 0;color:#9fb0bb}
@@ -921,7 +921,7 @@ function showDebrief() {
     (d.adjustedTargets?.length ? `<h2>An den Schweregrad angepasste Zielwerte</h2><p class="sub">Diese Ziele sind bei diesem Patienten auch mit optimaler, leitliniengerechter Therapie nicht erreichbar. Sie wurden deshalb auf das bestmöglich Erreichbare gesetzt (geprüft mit Expertenstrategien im Simulator).</p><ul style="padding-left:18px">${d.adjustedTargets.map((a) => `<li><s class="sub">${esc(a.originalLabel)}</s> → <b>${esc(a.label)}</b><br><span class="sub">${esc(a.reason)}</span></li>`).join('')}</ul>` : '') +
     scoreHtml +
     `<h2>Verlauf SpO2 und MAP</h2>${trendSvg(d)}` +
-    (d.critical?.length ? `<h2>Kritische Ereignisse – wie es dazu kam</h2>` + d.critical.map((c) => `<div class="crit"><h3>${mmss(c.t)} · ${esc(c.title)}</h3>
+    (d.critical?.length ? `<h2>Kritische Ereignisse und Entscheidungen – wie es dazu kam</h2>` + d.critical.map((c) => `<div class="crit${c.positive ? ' good' : ''}"><h3>${mmss(c.t)} · ${esc(c.title)}</h3>
       <p class="ch">Was passiert ist</p><ol>${c.chain.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>
       <p class="ch">Woran man es erkennen konnte</p><ul>${c.signs.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
       <p class="ch">Deine Reaktion</p><p>${esc(c.own)}</p>

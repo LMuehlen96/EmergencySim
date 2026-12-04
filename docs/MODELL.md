@@ -1,6 +1,6 @@
 # Physiologie-Engine Beatmung & Kreislauf – Modellbeschreibung
 
-Stand: 03.12.2026 · Version 0.11.0 (Prototyp)
+Stand: 03.12.2026 · Version 0.11.1 (Prototyp)
 
 > Lehr- und Forschungsmodell. Keine Medizinprodukt-Software, nicht für klinische Entscheidungen oder Dosierungen. Alle Werte mit dem Vermerk **Kalibrierung** sind Annahmen des Modells, die so gewählt wurden, dass sich das Verhalten qualitativ plausibel ergibt. Sie sind **keine** Literaturwerte und müssen vor einem Produkteinsatz fachlich geprüft werden.
 
@@ -119,8 +119,13 @@ Die Engine ist eine eigenständige Neuentwicklung aus Lehrbuchphysiologie (kein 
   - **Hypoxämie:** SaO2 unter 85 %, voll ausgeprägt bei 50 %.
   - **Hirnperfusion:** MAP unter 60 mmHg, voll ausgeprägt bei 30 mmHg.
   - **Medikamente:** Propofol, Ketamin, Opioide.
-  - **Septische Enzephalopathie:** szenarioabhängiger Grundwert.
-- Kombination: `1 − Π(1 − i)`. Physiologische Größen wirken verzögert (τ 20 s Verschlechterung, 40 s Erholung), Medikamente direkt über ihr Effektkompartiment.
+  - **Enzephalopathie:** szenarioabhängiger Grundwert (septisch) bzw. nach Kreislaufstillstand (s. u.).
+- Kombination: `1 − Π(1 − i)`. Physiologische Größen wirken verzögert (τ 30 s Verschlechterung, 150 s Erholung), Medikamente direkt über ihr Effektkompartiment.
+- **Nach Kreislaufstillstand (ROSC)** (**Kalibrierung**, keine Prognoseaussage):
+  - Ischämie-Dosis der Episode = No-Flow-Zeit + ½ · CPR-Zeit.
+  - Bleibende Vigilanzminderung erst ab einer Dosis von 60 s: Störung = (Dosis − 60 s) / 600 s, höchstens 0,85. Ein sofort defibrillierter Stillstand von wenigen Sekunden hinterlässt keine.
+  - Erwachen mit τ = 10 s + Dosis/2 (10–150 s): nach 15 s Kammerflimmern wach (GCS ≥ 14) nach etwa 30 s, nach 30 s Stillstand nach etwa 1–2 min; nach 4 min Stillstand mit CPR bleibt GCS etwa 11.
+  - Debriefing „Atemweg nach ROSC“: wach (GCS ≥ 13) binnen 5 min → Intubation nicht notwendig (Lernpunkt); kein Erwachen ohne Atemwegssicherung → Hinweis auf Postreanimationsbehandlung. Fachlich zu prüfen.
 - Ausgabe:
   - geschätzter GCS-Wert `15 − 12 · Störung`;
   - Vigilanzstufe (wach/orientiert, wach/verlangsamt, somnolent, soporös, komatös);

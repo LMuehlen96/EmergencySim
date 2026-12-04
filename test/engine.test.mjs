@@ -859,3 +859,28 @@ test('COPD Stufe 1 (Basisfall): mit O2-Titration und Inhalation ohne NIV stabili
   const hr0 = u.circ.hr; u.apply({ type: 'med', id: 'atropine_iv', dose: 0.5 }); u.advance(60);
   assert.ok(u.circ.hr > hr0 + 5, `Atropin HF ${hr0.toFixed(0)} → ${u.circ.hr.toFixed(0)}`);
 });
+
+test('Erwachen nach ROSC hängt von der Stillstandsdauer ab; Debriefing zur Intubationsindikation', () => {
+  const run = (sec, intub) => {
+    const s = new Simulation('vf_acs', 2, { seed: 1 });
+    while (!s.arrest.active) s.advance(1);
+    s.advance(sec);
+    if (sec > 20) s.apply({ type: 'cpr', quality: 'good' });
+    for (let k = 1; k < 40 && s.arrest.active; k++) { s.apply({ type: 'defibrillate', joules: 200 }); s.advance(sec > 20 ? 110 : 2); if (s.arrest.active && k % 2 === 0) s.apply({ type: 'arrestDrug', id: 'adrenaline' }); }
+    assert.equal(s.arrest.active, false);
+    const t0 = s.t; let wake = null;
+    while (s.t < t0 + 300) { s.advance(1); if (wake === null && s._vigilance().gcs >= 14) wake = s.t - t0; }
+    if (intub) { s.apply({ type: 'setO2Device', device: 'nrb', flow: 15 }); s.advance(200); s.apply({ type: 'drug', id: 'ketamine', doseMgPerKg: 1.5 }); s.apply({ type: 'drug', id: 'rocuronium', doseMgPerKg: 1.2 }); s.advance(60); s.apply({ type: 'intubate' }); s.advance(60); }
+    return { s, wake, gcs: s._vigilance().gcs, enc: s.p.encephalopathy, crit: s.debrief().critical.map((c) => c.title) };
+  };
+  const kurz = run(10, false);
+  assert.ok(kurz.wake !== null && kurz.wake <= 60, `kurzer Stillstand: wach nach ${kurz.wake} s`);
+  assert.equal(kurz.enc, 0, 'keine bleibende Vigilanzminderung');
+  assert.ok(kurz.crit.some((t) => /keine Intubation nötig/.test(t)), kurz.crit.join(' | '));
+  assert.ok(!kurz.s.log.some((l) => /Schutzreflexe gefährdet/.test(l.text)), 'kein „Atemweg sichern?“ in der Aufwachphase');
+  const kurzIntub = run(10, true);
+  assert.ok(kurzIntub.crit.some((t) => /vermutlich nicht notwendig/.test(t)), kurzIntub.crit.join(' | '));
+  const lang = run(240, false);
+  assert.ok(lang.enc > 0.2 && lang.gcs < 13, `langer Stillstand: bleibend eingeschränkt (GCS ${lang.gcs})`);
+  assert.ok(lang.crit.some((t) => /Fortbestehendes Koma/.test(t)), lang.crit.join(' | '));
+});

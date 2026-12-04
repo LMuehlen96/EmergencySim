@@ -1,5 +1,12 @@
 # Änderungsprotokoll
 
+## 0.11.1 – 04.12.2026
+- Erwachen nach ROSC realistischer: Bisher blieb nach jedem Stillstand, auch nach wenigen Sekunden, eine Vigilanzminderung von mindestens 0,2 (GCS höchstens 13) dauerhaft bestehen, und die Erholung lief immer mit τ 150 s. Jetzt hängen bleibende Minderung und Aufwachgeschwindigkeit von der Ischämie-Dosis der Episode ab (No-Flow + ½ CPR-Zeit); unter 60 s keine bleibende Minderung.
+- Lernpunkt „Atemweg nach ROSC“ im Debriefing: Wird der Patient nach kurzem Stillstand innerhalb von 5 min wieder wach, wird der Verzicht auf eine Intubation als richtige Entscheidung bestätigt bzw. eine Intubation als vermutlich nicht notwendig erklärt (Risiken: Hypotonie bei Stunning, Verzögerung der Diagnostik). Bleibt er komatös ohne Atemwegssicherung, erscheint „Fortbestehendes Koma nach ROSC“.
+- Hinweis „Atemweg sichern?“ nicht mehr während des Stillstands und nicht in den ersten 2 min nach kurzem Stillstand (Aufwachen abwarten).
+- VF/ACS: Checklistenpunkt „Atemweg/Beatmung im Stillstand“ entfällt, wenn jeder Stillstand mit unter 60 s Ischämiezeit beendet wurde.
+- UI: Atemweg/O2-Reiter aufgeräumt (O2-Kacheln mit Flowbereich, Flow-Stepper, Atemweg-Buttons im Raster, Beutel-Maske als Umschalter); Kachel „NIV-Maske“ startet NIV und springt zum Beatmungsgerät.
+
 ## 0.11.0 – 04.12.2026
 - **Bedienung wie am Gerät:**
   - Reiter „Atemweg/O2“: Sauerstoffgabe mit Gerät (Raumluft, Nasenbrille 1–6 l/min, einfache Maske 5–10 l/min, Maske mit Reservoir 10–15 l/min) und frei wählbarem Flow, mit FiO2-Faustregel. Dazu Atemweg freimachen, Beutel-Maske, Intubieren/Extubieren, Absaugen, Thoraxentlastung.
