@@ -1,5 +1,17 @@
 # Änderungsprotokoll
 
+## 0.11.0 – 04.12.2026
+- **Bedienung wie am Gerät:**
+  - Reiter „Atemweg/O2“: Sauerstoffgabe mit Gerät (Raumluft, Nasenbrille 1–6 l/min, einfache Maske 5–10 l/min, Maske mit Reservoir 10–15 l/min) und frei wählbarem Flow, mit FiO2-Faustregel. Dazu Atemweg freimachen, Beutel-Maske, Intubieren/Extubieren, Absaugen, Thoraxentlastung.
+  - Reiter „Beatmungsgerät“: ein Gerät für NIV (Maske: CPAP, S, S/T, T) und invasive Beatmung (Tubus: VC-CMV, PC-CMV, CPAP/ASB, T-Stück). Invasive Modi sind erst nach Intubation wählbar, NIV-Modi nur ohne Tubus.
+  - Je Modus nur die passenden Drehregler; Übernehmen und Standby; noch nicht übernommene Änderungen gelb markiert; Ti oder I:E wählbar.
+- **Befund und Fallziel stimmen überein:** Atemarbeit, Erschöpfungstrend und das Ziel „Atemarbeit tragfähig“ beruhen auf derselben Einschätzung (neu: Stufe „mäßig erhöht – tragfähig“).
+- **Blickdiagnose in der Statusleiste:** sichtbare Zeichen erscheinen als kleines Pop-up und bleiben als Hinweis stehen, solange sie bestehen. Dazu gehören Einziehungen, Atemhilfsmuskulatur, paradoxe Atmung, Zyanose, Schnarchen, Somnolenz, Marmorierung, Schwitzen und „reagiert nicht“.
+- **Narkose/Relaxierung:**
+  - Die Statusleiste nutzt dieselben Kriterien wie die Intubation: „narkotisiert + relaxiert – intubationsbereit“ bzw. Warnung „relaxiert, aber nicht narkotisiert“.
+  - Bei Ablehnung der Intubation wird der fehlende Teil genannt.
+- **PPV am Monitor** bei arterieller Kurve und kontrollierter Beatmung, mit Hinweis auf eingeschränkte Verwertbarkeit (Eigenatmung, VT < 8 ml/kg).
+
 ## 0.10.0 – 04.12.2026
 - **COPD Stufe 1 als Basisfall:** mittelschwere Exazerbation (Start pH ca. 7,31, PaCO2 ca. 57) mit gut reversibler Obstruktion.
   - Mit titriertem O2 (88–92 %) und Inhalation (SABA + SAMA) ohne NIV in ca. 15–20 min stabilisierbar.

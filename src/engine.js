@@ -25,13 +25,29 @@ const WAVE_EVERY = 4; // Kurven alle 0,02 s
 const WAVE_SECONDS = 12;
 
 // Näherungswerte der FiO2 je O2-Applikationsform (Lehrkalibrierung, real stark variabel)
+// O2-Applikation ohne Beatmungsgerät: Gerät + Flow (l/min). FiO2 als Faustregel bei normalem Atemmuster
+// (Nasenbrille ca. +4 % je l/min; einfache Maske 5–10 l/min ca. 0,35–0,55; Reservoirmaske 10–15 l/min ca. 0,6–0,8).
+// Bei hohem Atemminutenvolumen ist die reale FiO2 niedriger (Raumluftbeimischung) – im Modell nicht abgebildet.
+export const O2_SYSTEMS = {
+  room: { label: 'Raumluft', min: 0, max: 0, std: 0, fio2: () => 0.21 },
+  nasal: { label: 'Nasenbrille', min: 1, max: 6, std: 2, fio2: (f) => 0.21 + 0.04 * f },
+  mask: { label: 'Einfache Gesichtsmaske', min: 5, max: 10, std: 6, fio2: (f) => 0.35 + 0.04 * (f - 5) },
+  nrb: { label: 'Maske mit Reservoir', min: 10, max: 15, std: 15, fio2: (f) => 0.6 + 0.04 * (f - 10) },
+};
+// Kurzformen (Kompatibilität): z. B. 'nasal2', 'mask10', 'nrb15'
 export const O2_DEVICES = {
   room: { label: 'Raumluft', fio2: 0.21 },
-  nasal2: { label: 'Nasenbrille 2 l/min', fio2: 0.28 },
-  nasal4: { label: 'Nasenbrille 4 l/min', fio2: 0.36 },
-  mask10: { label: 'Gesichtsmaske 10 l/min', fio2: 0.5 },
-  nrb15: { label: 'Reservoirmaske 15 l/min', fio2: 0.8 },
+  nasal2: { label: 'Nasenbrille 2 l/min', fio2: 0.29 },
+  nasal4: { label: 'Nasenbrille 4 l/min', fio2: 0.37 },
+  mask10: { label: 'Einfache Gesichtsmaske 10 l/min', fio2: 0.55 },
+  nrb15: { label: 'Maske mit Reservoir 15 l/min', fio2: 0.8 },
 };
+export function parseO2(device, flow) {
+  if (O2_SYSTEMS[device]) return { system: device, flow: device === 'room' ? 0 : Number(flow ?? O2_SYSTEMS[device].std) };
+  const m = /^(nasal|mask|nrb)(\d+)$/.exec(device ?? '');
+  if (m) return { system: m[1], flow: Number(m[2]) };
+  return null;
+}
 
 // Perfusoren: Laufraten in µg/kg/min, µg/min, mg/h oder ml/h (mit Konzentration in mg/ml).
 // Die Voreinstellung 0,1 mg/ml (5 mg auf 50 ml) ist nur ein änderbarer Ausgangswert.
@@ -148,7 +164,7 @@ function bsa(heightCm, weightKg) {
 }
 
 /** Version der Engine (für Feedback und Debriefing). */
-export const ENGINE_VERSION = '0.10.0';
+export const ENGINE_VERSION = '0.11.0';
 
 export class Simulation {
   constructor(scenarioOrId, level = 1, { seed = 1, warmupSec = 900 } = {}) {
@@ -306,7 +322,8 @@ export class Simulation {
 
   get fio2() {
     if (this.settings.mode !== 'OFF' || this.airway === 'tube') return this.settings.fio2;
-    return O2_DEVICES[this.o2Device]?.fio2 ?? 0.21;
+    const o = parseO2(this.o2Device);
+    return o ? +O2_SYSTEMS[o.system].fio2(o.flow).toFixed(2) : 0.21;
   }
 
   /** Positivdruckbeatmung mit kontrollierten Atemzügen (VC, PC, Beutel-Masken-Beatmung). */
@@ -1252,18 +1269,17 @@ export class Simulation {
         const timed = this.niv && ['ST', 'T'].includes(this.settings.nivMode);
         f.push(timed ? 'Keine Eigenatmung – Thoraxhebung nur durch die NIV-Backup-Hübe' : 'Apnoe – keine Atemexkursionen');
       } else {
+        const ba = this._breathingAssessment();
         const rr = Math.round(r.spont.rr);
-        const work = r.pmusAmp;
-        let wob = 'ruhige Atmung ohne erkennbare Atemhilfsmuskulatur';
-        const vtKg = (r.spont.vt * 1000) / this.pbw;
-        // Hypoventilation durch CO2-Narkose/Erschöpfung: langsam und flach statt angestrengt
-        if (this._spontaneousDrive() < 0.9 || (vtKg < 4.5 && rr < 14)) wob = 'langsame, flache Atmung (Hypoventilation), kaum noch Atemanstrengung';
-        else if (work > 22) wob = 'schwere Atemarbeit: Einziehungen, Einsatz der Atemhilfsmuskulatur, Sprechen nur in Wortfetzen';
-        else if (work > 12) wob = 'deutlich erhöhte Atemarbeit mit Einsatz der Atemhilfsmuskulatur';
-        else if (work > 8) wob = 'leicht erhöhte Atemarbeit';
-        else if (m.ph < 7.25) wob = 'flache Atemzüge, wirkt erschöpft – unter Unterstützung kaum sichtbare Atemarbeit';
+        const WOB = {
+          ruhig: 'ruhige Atmung ohne erkennbare Atemhilfsmuskulatur', leicht: 'leicht erhöhte Atemarbeit', maessig: 'mäßig erhöhte Atemarbeit, geringer Einsatz der Atemhilfsmuskulatur – tragfähig',
+          deutlich: 'deutlich erhöhte Atemarbeit mit Einsatz der Atemhilfsmuskulatur', schwer: 'schwere Atemarbeit: Einziehungen, Einsatz der Atemhilfsmuskulatur, Sprechen nur in Wortfetzen',
+          hypovent: 'langsame, flache Atmung (Hypoventilation), kaum noch Atemanstrengung', erschoepft: 'flache Atemzüge, wirkt erschöpft – unter Unterstützung kaum sichtbare Atemarbeit',
+        };
+        let wob = WOB[ba.level] ?? WOB.ruhig;
+        if (ba.tiring) wob = wob.replace(' – tragfähig', '') + ' – wirkt aber zunehmend erschöpft (Atemzüge werden flacher)';
         f.push(`Atemfrequenz ca. ${rr}/min, ${wob}`);
-        if (m.fatigue < 0.45 && work > 12) f.push('Thorakoabdominelle Asynchronie (paradoxe Bauchatmung) – Erschöpfungszeichen');
+        if (ba.paradox) f.push('Thorakoabdominelle Asynchronie (paradoxe Bauchatmung) – Erschöpfungszeichen');
         if (this.niv) f.push('NIV-Maske sitzt, geringe Leckage');
       }
       if (g.sao2 < 0.85) f.push('Zentrale Zyanose (Lippen, Zunge)');
@@ -1341,6 +1357,48 @@ export class Simulation {
   }
 
   // ------------------------------------------------------------------ Fallabschluss und Bewertung
+  /**
+   * Eine gemeinsame Einschätzung der Atemarbeit für Untersuchungsbefund, Blickdiagnose und Zielkriterium,
+   * damit Befund und Fallziel nie widersprechen. level: controlled | apnoe | hypovent | schwer | deutlich | leicht | erschoepft | ruhig
+   */
+  _breathingAssessment() {
+    const r = this.resp, m = this.met;
+    if (this.airway === 'tube' && ['VC', 'PC'].includes(this.settings.mode)) return { level: 'controlled', ok: true, tiring: false };
+    if (this.ventilated && this.settings.mode === 'BVM') return { level: 'controlled', ok: false, tiring: false };
+    if (this.paralyzed || this._spontaneousDrive() <= 0.05 || this.arrest.active) return { level: 'apnoe', ok: false, tiring: false };
+    const rr = r.spont.rr, work = r.pmusAmp ?? 0, vtKg = (r.spont.vt * 1000) / this.pbw;
+    const tr = this._trend('fatigue', 180);
+    const tiring = tr !== null && tr < -0.01;
+    let level = 'ruhig';
+    if (this._spontaneousDrive() < 0.9 || (vtKg < 4.5 && rr < 14)) level = 'hypovent';
+    else if (work > 22) level = 'schwer';
+    else if (work > 16) level = 'deutlich';
+    else if (work > 12) level = 'maessig';
+    else if (work > 8) level = 'leicht';
+    else if (m.ph < 7.25) level = 'erschoepft';
+    // tragfähig: höchstens leicht erhöhte Atemarbeit, keine Hypoventilation, keine zunehmende Erschöpfung (Trend über 3 min)
+    const ok = tr !== null && !tiring && ['ruhig', 'leicht', 'maessig'].includes(level);
+    return { level, ok, tiring, work, rr, paradox: m.fatigue < 0.45 && work > 12 };
+  }
+
+  /** Was man am Patienten ohne gezielte Untersuchung sieht (Blickdiagnose) – für die Hinweisleiste. */
+  _visibleSigns() {
+    const out = [];
+    if (this.arrest.active) return ['reagiert nicht, keine normale Atmung'];
+    const b = this._breathingAssessment(), v = this._vigilance(), g = this.gas, m = this.met;
+    if (b.level === 'schwer') out.push('schwere Atemnot, Einziehungen');
+    else if (b.level === 'deutlich') out.push('Atemhilfsmuskulatur im Einsatz');
+    else if (b.level === 'hypovent') out.push('flache, langsame Atmung');
+    if (b.paradox) out.push('paradoxe Bauchatmung');
+    if (b.tiring) out.push('wirkt zunehmend erschöpft');
+    if (g.sao2 < 0.85) out.push('zyanotisch');
+    if (this._upperAirwayObstruction() > 0.1) out.push('schnarchende Atmung');
+    if (!this.paralyzed && this.hypnosis < 0.4) { if (v.gcs <= 8) out.push('nicht erweckbar'); else if (v.gcs <= 12) out.push('somnolent'); }
+    if (m.lactate > 4 || this.circ.map < 55) out.push('blass-marmoriert, kaltschweißig');
+    else if (g.paco2 > 70 && !this.paralyzed) out.push('schwitzt, gerötet');
+    return out;
+  }
+
   _trend(key, seconds) {
     const old = [...this.history].reverse().find((h) => h.t <= this.t - seconds);
     if (!old) return null;
@@ -1381,12 +1439,9 @@ export class Simulation {
         const tr = this._trend('paco2', 180);
         return this.gas.paco2 <= (this.p.co2Setpoint ?? 40) + 5 || (tr !== null && tr < -0.5);
       }
-      case 'breathingSustainable': {
-        // Atemmuskulatur nicht zunehmend erschöpft (Trend über 3 min) oder kontrolliert beatmet
-        if (['VC', 'PC'].includes(this.settings.mode) && this.airway === 'tube') return true;
-        const tr = this._trend('fatigue', 180);
-        return tr !== null && tr >= -0.01;
-      }
+      case 'breathingSustainable':
+        // dieselbe Einschätzung wie im Untersuchungsbefund (siehe _breathingAssessment)
+        return this._breathingAssessment().ok;
       case 'airwayOrNivStable':
       case 'respStable': {
         // Ziel ist die Stabilisierung: spontan (mit O2, HFNC oder NIV) ohne Versagenszeichen ist ebenso gut wie intubiert
@@ -2029,9 +2084,14 @@ export class Simulation {
 
     switch (a.type) {
       case 'setO2Device': {
-        if (!O2_DEVICES[a.device]) return fail('Unbekannte O2-Applikation');
-        this.o2Device = a.device;
-        return ok(`O2: ${O2_DEVICES[a.device].label}`);
+        const o = parseO2(a.device, a.flow);
+        if (!o) return fail('Unbekannte O2-Applikation');
+        const sys = O2_SYSTEMS[o.system];
+        if (o.system !== 'room' && (!(o.flow >= sys.min) || o.flow > sys.max))
+          return fail(`${sys.label}: Flow ${sys.min}–${sys.max} l/min${o.system === 'nrb' ? ' (unter 10 l/min fällt der Reservoirbeutel zusammen)' : o.system === 'mask' ? ' (unter 5 l/min CO2-Rückatmung)' : ''}`);
+        this.o2Device = o.system === 'room' ? 'room' : `${o.system}${o.flow}`;
+        const note = this.settings.mode !== 'OFF' || this.airway === 'tube' ? ' – wirkt erst, wenn das Beatmungsgerät aus ist' : '';
+        return ok(o.system === 'room' ? `O2 beendet (Raumluft)${note}` : `O2: ${sys.label} ${o.flow} l/min (FiO2 ≈ ${sys.fio2(o.flow).toFixed(2).replace('.', ',')})${note}`);
       }
       case 'setVentilator': {
         const s = { ...this.settings };
@@ -2216,8 +2276,10 @@ export class Simulation {
         if (this.airway === 'tube') return fail('Patient ist bereits intubiert');
         if (this.intubation.inProgress) return fail('Intubation läuft bereits');
         // Im Kreislaufstillstand (bewusstlos, ohne Schutzreflexe) keine Narkose/Relaxierung erforderlich
-        if (!this.arrest.active && (!this.paralyzed || this.hypnosis < 0.4))
-          return fail('Intubation nicht möglich: Patient nicht ausreichend narkotisiert/relaxiert');
+        if (!this.arrest.active && (!this.paralyzed || this.hypnosis < 0.4)) {
+          const miss = [!this.paralyzed && 'nicht relaxiert (Muskelrelaxans geben bzw. Anschlagzeit abwarten)', this.hypnosis < 0.4 && 'nicht ausreichend narkotisiert (Hypnotikum geben bzw. nachdosieren)'].filter(Boolean);
+          return fail(`Intubation nicht möglich: ${miss.join(' und ')}`);
+        }
         // Präoxygenierung: ≥ 2 min FiO2 ≥ 0,9 unmittelbar vorher oder alveolärer PO2 ≥ 300 mmHg (nicht im Kreislaufstillstand)
         // Folgeversuch: Zwischenoxygenierung ≥ 60 s mit FiO2 ≥ 0,9 genügt (Erstversuch: 120 s)
         const preoxNeed = this.intubation.attempts > 0 ? 60 : 120;
@@ -2529,6 +2591,11 @@ export class Simulation {
         etco2: this.capnography ? Math.round(this._etco2()) : null,
         rr: Math.round(ventilated ? this.settings.rr : this.resp.timeSinceBreath > 10 || this.arrest.active ? 0 : this._devRate() ?? this.resp.spont.rr),
         abp: this.artLine.placed ? { sys: Math.round(c.sys), dia: Math.round(c.dia), map: Math.round(c.map) } : null,
+        // Pulsdruckvariation: wie am realen Monitor nur mit arterieller Kurve; aussagekräftig nur unter kontrollierter Beatmung
+        // ohne Eigenatmung, Sinusrhythmus, VT ≥ 8 ml/kg (Grenzen werden mitgeliefert)
+        ppv: this.artLine.placed && this.airway === 'tube' && ['VC', 'PC'].includes(this.settings.mode) && !this.arrest.active
+          ? { value: Math.round(c.ppv), valid: this.paralyzed || this._spontaneousDrive() < 0.1, vtKg: +((this.settings.mode === 'VC' ? this.settings.vt * 1000 : (this.resp.last?.vtOut ?? 0) * 1000) / this.pbw).toFixed(1) }
+          : null,
         nibp: this.nibp.value,
         temperature: +this.met.temp.toFixed(1),
         vigilance: this._vigilance(),
@@ -2580,6 +2647,7 @@ export class Simulation {
         remainingMl: Math.round(f.remaining * 1000),
         remainingSec: Math.round((f.remaining / f.rate) * 60),
       })),
+      visible: this._visibleSigns(),
       labsPendingSec: this.labs.pending.length ? Math.max(0, Math.round(Math.min(...this.labs.pending.map((l) => l.readyAt)) - this.t)) : null,
       perfusors: Object.keys(PERFUSORS)
         .filter((id) => this.drugs[id].rate > 0)

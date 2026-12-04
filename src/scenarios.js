@@ -237,7 +237,7 @@ export const SCENARIOS = {
           byLevel: { 4: { when: 'intubated', min: 7.15, label: 'pH ≥ 7,15 (permissive Hyperkapnie)', reason: 'Bei dieser schweren Obstruktion begrenzt die nötige lange Exspiration die Ventilation. Ein pH von 7,25 wäre nur mit Überblähung und Barotrauma-Risiko erreichbar. Leitliniengerecht wird eine permissive Hyperkapnie mit pH über ca. 7,15–7,20 akzeptiert (Expertenkonsens, z. B. Leatherman 2015).' } } },
         { id: 'paco2', label: 'PaCO2 fallend', metric: 'paco2Improving', equals: true },
         { id: 'gcs', label: 'GCS ≥ 13 oder Atemweg gesichert', metric: 'gcsOrIntubated', equals: true },
-        { id: 'wob', label: 'Atemarbeit tragfähig (keine zunehmende Erschöpfung) oder kontrolliert beatmet', metric: 'breathingSustainable', equals: true },
+        { id: 'wob', label: 'Atemarbeit tragfähig (höchstens mäßig erhöht, keine zunehmende Erschöpfung) oder kontrolliert beatmet', metric: 'breathingSustainable', equals: true },
         { id: 'autopeep', label: 'Auto-PEEP ≤ 5 cmH2O', metric: 'autoPeep', max: 5,
           byLevel: { 4: { when: 'intubated', max: 10, label: 'Auto-PEEP ≤ 10 cmH2O', reason: 'Bei schwerster Obstruktion lässt sich der intrinsische PEEP auch mit niedriger Frequenz und langer Exspiration nicht unter 5 cmH2O senken. Als Grenze gelten in der Literatur < 10–15 cmH2O (Expertenkonsens).' } } },
       ],

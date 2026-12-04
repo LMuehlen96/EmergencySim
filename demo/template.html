@@ -72,6 +72,12 @@ table.abg td.num{text-align:right;font-weight:600}table.abg .unit,table.abg .ref
 .labbox .pend{color:#8e44ad;font-weight:600}.labbox.flash{animation:labflash 1.6s ease-out 2}@keyframes labflash{0%{box-shadow:0 0 0 0 rgba(142,68,173,.8);background:rgba(142,68,173,.18)}100%{box-shadow:0 0 0 14px rgba(142,68,173,0)}}
 .amplist .ampg{margin:6px 0}.amplist .ampg b{font-size:12px;color:var(--muted,#6b7780);font-weight:600}.amplist button{font-size:13px}.amplist button small{color:var(--muted,#6b7780)}.amplist button.sel{outline:2px solid #2a7fa8}
 .ampcard{border:1px solid var(--line);border-left:4px solid #2a7fa8;border-radius:8px;padding:8px 12px;margin-top:8px}.ampcard h3{margin:0 0 6px;font-size:15px}.ampinfo{display:grid;grid-template-columns:110px 1fr;gap:3px 10px;font-size:13px;margin:8px 0 0}.ampinfo dt{color:var(--muted,#6b7780)}.ampinfo dd{margin:0}
+.pill.vis{background:#fff4d6;color:#6b4e00;border:1px solid #e9c46a}.pill.vis.pop{animation:vispop 2.4s ease-out}@keyframes vispop{0%{transform:scale(1.35);box-shadow:0 0 0 0 rgba(233,196,106,.9)}30%{transform:scale(1.1)}100%{transform:scale(1);box-shadow:0 0 0 12px rgba(233,196,106,0)}}.pill.green{background:#e3f5e6;color:#1e6b2e;border:1px solid #8fd19e}
+.seg{display:inline-flex;flex-wrap:wrap;gap:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin:4px 0}.seg button{border:0;border-right:1px solid var(--line);border-radius:0;margin:0}.seg button:last-child{border-right:0}
+.seg button[aria-checked=true],.seg button[aria-pressed=true]{background:#2a7fa8;color:#fff}.seg button.active:not([aria-pressed=true]){box-shadow:inset 0 -3px 0 #2e7d32}.seg button:disabled{opacity:.4}
+.o2fio2{font-size:15px;margin-left:8px}.vdev .vd-status{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;background:#0f1a20;color:#dfe8ee;border-radius:8px;padding:6px 10px;font-size:13px}.vdev .vd-status b.ok{color:#5fe08a}
+.vd-modes{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:6px}.vd-knobs{display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:8px;margin:10px 0}
+.knob{display:flex;flex-direction:column;align-items:center;justify-content:space-between;background:#0f1a20;color:#dfe8ee;border-radius:10px;padding:6px 6px 4px;font-size:12px;text-align:center;min-height:78px}.knob input,.knob select{width:84px;text-align:center;font-size:17px;font-weight:600;background:#1c2a32;color:#fff;border:1px solid #33464f;border-radius:6px;margin:3px 0}.knob select{font-size:12px;width:auto}.knob small{color:#8fa3ad}.knob .tiwrap{display:flex;flex-direction:column;align-items:center}.knob[hidden]{display:none}.knob input.dirty{border-color:#f0b429;box-shadow:0 0 0 2px rgba(240,180,41,.5)}
 .fllist{list-style:none;padding:0;margin:6px 0 0}.fllist li{border-top:1px solid var(--line);padding:6px 0;font-size:13px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.fllist input{width:80px}.row.qk button{font-size:12px;padding:4px 8px}
 .labpop{position:fixed;left:50%;top:14px;transform:translate(-50%,-150%);z-index:60;background:var(--card,#fff);color:inherit;border:3px solid #8e44ad;border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.45);padding:12px 16px;width:min(560px,94vw);max-height:80vh;overflow:auto;transition:transform .35s ease}
 .labpop.show{transform:translate(-50%,0)}.labpop .lp-head{display:flex;justify-content:space-between;align-items:center;gap:10px}.labpop h2{margin:0;color:#8e44ad}
@@ -207,9 +213,9 @@ button.attn{animation:pulse 1.2s ease-in-out infinite}
   <div class="ctl">
   <nav class="tabs" role="tablist" aria-label="Bedienbereiche">
     <button role="tab" data-tab="exam" aria-selected="true">Untersuchen<kbd>1</kbd></button>
-    <button role="tab" data-tab="air">Atemweg/NIV<kbd>2</kbd></button>
+    <button role="tab" data-tab="air">Atemweg/O2<kbd>2</kbd></button>
     <button role="tab" data-tab="rsi">Narkose<kbd>3</kbd></button>
-    <button role="tab" data-tab="vent">Beatmung<kbd>4</kbd><i class="badge" id="bVent" hidden></i></button>
+    <button role="tab" data-tab="vent">Beatmungsgerät<kbd>4</kbd><i class="badge" id="bVent" hidden></i></button>
     <button role="tab" data-tab="circ">Kreislauf<kbd>5</kbd></button>
     <button role="tab" data-tab="als">Reanimation<kbd>6</kbd><i class="badge" id="bAls" hidden></i></button>
     <button role="tab" data-tab="med">Medikamente<kbd>7</kbd></button>
@@ -224,41 +230,25 @@ button.attn{animation:pulse 1.2s ease-in-out infinite}
         <label>NIBP-Intervall<select id="nibpInt"><option value="60">1 min</option><option value="180" selected>3 min</option><option value="300">5 min</option></select></label></div>
     </section>
     <section class="card" aria-labelledby="hB" data-tab="air">
-      <h2 id="hB"><span class="abc">A/B</span>Atemweg, Oxygenierung, NIV</h2>
-      <div class="row"><label>O2-Applikation<select id="o2Sel"></select></label></div>
-      <div class="sub2">Nicht-invasive Beatmung (NIV-Gerät)</div>
-      <div class="row">
-        <label>Modus<select id="nMode">
-          <option value="CPAP">CPAP</option>
-          <option value="S" selected>S – spontan (PSV)</option>
-          <option value="ST">S/T – spontan mit Backup</option>
-          <option value="T">T – zeitgesteuert</option></select></label>
-        <label>FiO2<input type="number" id="nFio2" value="0.4" min="0.21" max="1" step="0.05"></label>
+      <h2 id="hB"><span class="abc">A/B</span>Atemweg & Sauerstoff</h2>
+      <div class="sub2">Sauerstoffgabe (ohne Beatmungsgerät)</div>
+      <div class="seg" role="radiogroup" aria-label="O2-Applikation" id="o2Seg">
+        <button data-o2sys="room" role="radio">Raumluft</button><button data-o2sys="nasal" role="radio">Nasenbrille</button><button data-o2sys="mask" role="radio">Einfache Maske</button><button data-o2sys="nrb" role="radio">Maske mit Reservoir</button>
       </div>
-      <div class="row">
-        <label class="nIp" title="inspiratorischer Druck (absolut)">IPAP<input type="number" id="nIpap" value="15" min="4" max="30"></label>
-        <label title="exspiratorischer Druck">EPAP<input type="number" id="nPeep" value="5" min="0" max="15"></label>
-        <span class="hint nIp" id="nPsInfo"></span>
-      </div>
-      <div class="row nSp">
-        <label class="nTr" title="Inspirationstrigger: Fluss, ab dem ein Hub ausgelöst wird (niedrig = empfindlich)">Insp.-Trigger l/min<input type="number" id="nTrig" value="2" min="0.5" max="10" step="0.5"></label>
-        <label title="Druckanstiegszeit">Rampe s<input type="number" id="nRise" value="0.15" min="0.05" max="0.4" step="0.05"></label>
-        <label class="nTr" title="Exspirationstrigger: Ende der Unterstützung bei diesem Anteil des Spitzenflusses">Exsp.-Trigger %<input type="number" id="nCyc" value="25" min="5" max="70" step="5"></label>
-      </div>
-      <div class="row nBk">
-        <label title="Mindestfrequenz zeitgesteuerter Hübe">Backup-AF /min<input type="number" id="nBr" value="12" min="4" max="30"></label>
-        <label title="Inspirationszeit der zeitgesteuerten Hübe">Backup-Ti s<input type="number" id="nTi" value="1.0" min="0.5" max="2.5" step="0.1"></label>
-      </div>
-      <div class="hint" id="nModeHelp"></div>
-      <div class="row"><button id="nivOn">NIV starten/ändern</button><button id="nivOff">NIV/Beutel beenden</button></div>
-      <div class="row"><button id="bvm">Beutel-Masken-Beatmung</button><button id="decomp">Thoraxentlastung</button></div>
+      <div class="row"><label>Flow l/min<select id="o2Flow"></select></label><span class="o2fio2" id="o2Fio2"></span></div>
+      <div class="hint" id="o2Hint"></div>
+      <div class="sub2">Atemweg</div>
+      <div class="row"><button id="airwayMan" title="Esmarch-Handgriff, Guedel- oder Wendl-Tubus">Atemweg freimachen</button><button id="bvm" title="Beutel-Maske mit O2-Reservoir, FiO2 ≈ 1,0">Beutel-Masken-Beatmung</button><button id="bvmOff">Beutel beenden</button></div>
+      <div class="row"><button id="intub" class="pri">Intubieren</button><button id="extub">Extubieren</button><button id="suction">Absaugen (geschlossen)</button><button id="suctionOpen">Absaugen (offen)</button></div>
+      <div class="row"><button id="decomp">Thoraxentlastung</button></div>
+      <div class="hint">Narkosemedikamente im Reiter „Narkose“; NIV und Beatmung am „Beatmungsgerät“.</div>
     </section>
     <section class="card" aria-labelledby="hRsi" data-tab="rsi">
       <h2 id="hRsi"><span class="abc">A</span>Narkose & Intubation</h2>
       <div class="row"><label>Propofol mg/kg<input type="number" id="dProp" value="1.5" step="0.5" min="0"></label><button data-drug="propofol">geben</button></div>
       <div class="row"><label>Ketamin mg/kg<input type="number" id="dKet" value="1.5" step="0.5" min="0"></label><button data-drug="ketamine">geben</button></div>
       <div class="row"><label>Rocuronium mg/kg<input type="number" id="dRoc" value="1.2" step="0.1" min="0"></label><button data-drug="rocuronium">geben</button></div>
-      <div class="row"><button id="airwayMan" title="Esmarch-Handgriff, Guedel- oder Wendl-Tubus">Atemweg freimachen</button><button id="intub" class="pri">Intubieren</button></div>
+      <div class="row"><button id="intub2" class="pri">Intubieren</button><span class="hint">Präoxygenierung z. B. über NIV am Beatmungsgerät oder Reservoirmaske</span></div>
       <div class="hint">Dosierungen dienen nur der Simulation.</div>
     </section>
     <section class="card als" aria-labelledby="hAls" id="alsCard" data-tab="als">
@@ -271,39 +261,36 @@ button.attn{animation:pulse 1.2s ease-in-out infinite}
       <div class="alsinfo" id="alsInfo"></div>
       <div class="hint">Der Stillstand muss am Monitor bzw. per Untersuchung erkannt werden. Unter Kompressionen ist das EKG durch Artefakte überlagert – Rhythmusanalyse nur in der Pause.</div>
     </section>
-    <section class="card" aria-labelledby="hVent" data-tab="vent">
+    <section class="card vdev" aria-labelledby="hVent" data-tab="vent">
       <h2 id="hVent"><span class="abc">B</span>Beatmungsgerät</h2>
-      <div class="row">
-        <label>Modus<select id="vMode"><option value="VC">VC-CMV</option><option value="PC">PC-CMV</option><option value="PSV">PSV/CPAP (spontan)</option><option value="OFF">T-Stück (ohne Unterstützung)</option></select></label>
-        <label>VT ml<input type="number" id="vVt" value="500" step="10"></label>
-        <label>AF /min<input type="number" id="vRr" value="14"></label>
+      <div class="vd-status"><span id="gIface"></span><span id="gActive"></span></div>
+      <div class="vd-modes">
+        <div><div class="sub2">NIV (Maske)</div><div class="seg" id="gModesNiv"><button data-gm="NIV:CPAP">CPAP</button><button data-gm="NIV:S">S</button><button data-gm="NIV:ST">S/T</button><button data-gm="NIV:T">T</button></div></div>
+        <div><div class="sub2">Invasiv (Tubus)</div><div class="seg" id="gModesInv"><button data-gm="VC">VC-CMV</button><button data-gm="PC">PC-CMV</button><button data-gm="PSV">CPAP/ASB</button><button data-gm="OFF" title="Tubus ohne Unterstützung (Spontanatmungsversuch)">T-Stück</button></div></div>
       </div>
-      <div class="row">
-        <label>PEEP<input type="number" id="vPeep" value="5"></label>
-        <label>FiO2<input type="number" id="vFio2" value="1" step="0.05" min="0.21" max="1"></label>
-        <label>Pinsp ü. PEEP<input type="number" id="vPin" value="15"></label>
-      </div>
-      <div class="row">
-        <label>Zeit<select id="vTiMode"><option value="ti">Ti (s)</option><option value="ie">I:E</option></select></label>
-        <label id="vTiL">Ti s<input type="number" id="vTi" value="1.0" step="0.1"></label>
-        <label id="vIeL" hidden>I:E 1:<input type="number" id="vIe" value="2" step="0.5" min="0.5" max="6"></label>
-        <label>Plateau s<input type="number" id="vPause" value="0" step="0.1" min="0" max="0.6"></label>
-        <label>Pmax<input type="number" id="vPmax" value="40" min="15" max="80"></label>
-      </div>
-      <div class="row">
-        <label title="nur PSV: Druckanstiegszeit">Rampe s<input type="number" id="vRise" value="0.15" min="0.05" max="0.4" step="0.05"></label>
-        <label title="nur PSV: Exspirationstrigger in % des Spitzenflusses">Exsp.-Trigger %<input type="number" id="vCyc" value="25" min="5" max="70" step="5"></label>
-        <button id="vApply" class="pri">Übernehmen</button>
+      <div class="hint" id="gHelp"></div>
+      <div class="vd-knobs">
+        <label class="knob" data-k="fio2">FiO2<input type="number" id="gFio2" min="0.21" max="1" step="0.05"></label>
+        <label class="knob" data-k="peep"><span id="gPeepL">PEEP</span><input type="number" id="gPeep" min="0" max="25"><small>cmH2O</small></label>
+        <label class="knob" data-k="pin"><span id="gPinL">Pinsp</span><input type="number" id="gPin" min="0" max="40"><small>cmH2O</small></label>
+        <label class="knob" data-k="vt">VT<input type="number" id="gVt" step="10" min="150" max="1200"><small>ml</small></label>
+        <label class="knob" data-k="rr"><span id="gRrL">AF</span><input type="number" id="gRr" min="4" max="40"><small>/min</small></label>
+        <label class="knob" data-k="ti"><span id="gTiL">Zeit</span><span class="tiwrap"><select id="gTiMode" aria-label="Zeitsteuerung"><option value="ti">Ti s</option><option value="ie">I:E 1:</option></select><input type="number" id="gTi" step="0.1" min="0.3" max="3"><input type="number" id="gIe" step="0.5" min="0.5" max="6" hidden></span></label>
+        <label class="knob" data-k="pause">Plateau<input type="number" id="gPause" step="0.1" min="0" max="0.6"><small>s</small></label>
+        <label class="knob" data-k="pmax">Pmax<input type="number" id="gPmax" min="15" max="80"><small>cmH2O</small></label>
+        <label class="knob" data-k="trig" title="Inspirationstrigger: Fluss, ab dem ein Hub ausgelöst wird (niedrig = empfindlich)">Trigger<input type="number" id="gTrig" step="0.5" min="0.5" max="10"><small>l/min</small></label>
+        <label class="knob" data-k="rise" title="Druckanstiegszeit">Rampe<input type="number" id="gRise" step="0.05" min="0.05" max="0.4"><small>s</small></label>
+        <label class="knob" data-k="cyc" title="Exspirationstrigger in % des Spitzenflusses">Exsp.-Trigger<input type="number" id="gCyc" step="5" min="5" max="70"><small>%</small></label>
       </div>
       <div class="hint" id="ieHint"></div>
+      <div class="row"><button id="gApply" class="pri">Übernehmen</button><button id="gStandby">Standby (Gerät aus)</button><span class="hint" id="gPend"></span></div>
       <div class="hint" id="pbwHint"></div>
-      <div class="sub2">Manöver und Pflege</div>
+      <div class="sub2">Manöver</div>
       <div class="row"><button id="iHold">Insp.-Halt</button><button id="eHold">Exsp.-Halt</button></div>
-      <div class="row"><button id="suction">Absaugen (geschlossen)</button><button id="suctionOpen">Absaugen (offen)</button></div>
       <div class="sub2">Sedierung, Weaning, Lagerung</div>
       <div class="row"><label>Sedierung<select id="sedSel"><option value="0.5">tief (Standard)</option><option value="0.25">leicht</option><option value="0">aus (Aufwachversuch)</option></select></label><button id="sedSet">setzen</button><button id="sugam">Sugammadex</button></div>
-      <div class="row"><button id="extub">Extubieren</button><button id="prone">Bauchlage</button><button id="supine">Rückenlage</button></div>
-      <div class="hint">PSV-Druckunterstützung = Feld „Pinsp ü. PEEP“. Spontanatmungsversuch z. B. PSV 5–8/PEEP 5; RSBI wird angezeigt.</div>
+      <div class="row"><button id="prone">Bauchlage</button><button id="supine">Rückenlage</button></div>
+      <div class="hint">Spontanatmungsversuch z. B. CPAP/ASB 5–8 über PEEP 5; RSBI wird angezeigt.</div>
     </section>
     <section class="card" aria-labelledby="hC" data-tab="circ">
       <h2 id="hC"><span class="abc">C</span>Kreislauf & Blutung</h2>
@@ -415,7 +402,7 @@ Object.defineProperty(window, "__sim", { get: () => sim }); // nur für automati
 $('scSel').innerHTML = Object.values(E.SCENARIOS).map((s, i) => `<option value="${s.id}">Fall ${String.fromCharCode(65 + i)}: ${esc(s.caseTitle || s.title)}</option>`).join('');
 $('lvSel').innerHTML = Object.values(E.DIFFICULTY_LEVELS).map((d) => `<option value="${d.id}">${d.id} – ${esc(d.name)}</option>`).join('');
 $('lvSel').value = '2';
-$('o2Sel').innerHTML = Object.entries(E.O2_DEVICES).map(([k, d]) => `<option value="${k}">${esc(d.label)} (FiO2 ≈ ${d.fio2})</option>`).join('');
+
 
 function start() {
   $('busy').classList.add('show');
@@ -436,7 +423,7 @@ function start() {
     $('mechHelp').textContent = d.hints
       ? 'Lesehilfe: Steilheit des P-V-Loops ≈ Compliance; Abstand Ppeak–Pplat (Insp.-Halt) ≈ Widerstand; erreicht der exspiratorische Fluss die Nulllinie nicht, droht intrinsischer PEEP (Exsp.-Halt). Referenz speichern, dann Einstellung ändern und vergleichen.'
       : 'Referenz speichern, Einstellung ändern, Loops vergleichen.';
-    $('o2Sel').value = sim.o2Device;
+    gPending = null; syncDevice(true); syncO2();
     $('pbwHint').textContent = `${p.sex === 'f' ? 'Patientin' : 'Patient'} ${p.age} J., ${p.heightCm} cm, ${p.weightKg} kg · PBW ${sim.pbw.toFixed(0)} kg → 6 ml/kg = ${Math.round(sim.pbw * 6)} ml, 8 ml/kg = ${Math.round(sim.pbw * 8)} ml`;
     document.querySelectorAll('[data-perf]').forEach((box) => { box.querySelector('.pRate').value = 0; box._upd && box._upd(); });
     $('busy').classList.remove('show');
@@ -468,7 +455,9 @@ function act(a) {
 // Höhe des fixierten Monitors als CSS-Variable, damit die Bereichsleiste darunter haften bleibt
 if ('ResizeObserver' in window && $('station')) new ResizeObserver(() => { const st = $('station'); if (st) document.documentElement.style.setProperty('--stH', st.offsetHeight + 'px'); }).observe($('station'));
 // ---- Bereiche (Tabs)
-let currentTab = 'exam';
+let currentTab = 'exam', lastAirway = null, lastVentMode = null;
+let lastStateHtml = '';
+const visFirst = new Map(); // Blickdiagnose: Zeitpunkt des ersten Auftretens (Pop-Animation nur einmal)
 let examAt = null;
 function showTab(id) {
   currentTab = id;
@@ -480,34 +469,23 @@ function showTab(id) {
 }
 document.querySelectorAll('.tabs [role=tab]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
 
-// ---- geänderte, noch nicht übernommene Einstellungen markieren
+// ---- geänderte, noch nicht übernommene Einstellungen markieren (Beatmungsgerät)
 function markDirty() {
   if (!sim) return;
-  const st = sim.settings;
-  const ventFields = { vVt: Math.round(st.vt * 1000), vRr: st.rr, vPeep: st.peep, vFio2: st.fio2, vPin: st.pinsp, vTi: st.ti, vPause: st.pause, vPmax: st.pmax ?? 40, vRise: st.rise ?? 0.15, vCyc: st.cycle ?? 25 };
-  if ($('vTiMode').value === 'ie') { delete ventFields.vTi; ventFields.vIe = st.timing === 'ie' ? st.ie : NaN; } else if (st.timing === 'ie') ventFields.vTi = NaN;
-  const ventActive = ['VC', 'PC', 'PSV', 'OFF'].includes(st.mode) && sim.airway === 'tube';
-  let any = false;
-  for (const [id, val] of Object.entries(ventFields)) {
-    const d = ventActive && Math.abs(+$(id).value - val) > 1e-6;
-    $(id).classList.toggle('dirty', d);
-    any = any || d;
-  }
-  const modeDirty = ventActive && $('vMode').value !== st.mode;
-  $('vMode').classList.toggle('dirty', modeDirty);
-  $('vApply').classList.toggle('attn', any || modeDirty);
-  const nivActive = st.mode === 'NIV';
-  let nd = false;
-  for (const [id, val] of Object.entries({ nPeep: st.peep, nIpap: st.peep + st.pinsp, nFio2: st.fio2, nRise: st.rise ?? 0.15, nCyc: st.cycle ?? 25, nTrig: st.trigger ?? 2, nBr: st.backupRate ?? 12, nTi: st.tiBackup ?? 1 })) {
-    const d = nivActive && Math.abs(+$(id).value - val) > 1e-6;
-    $(id).classList.toggle('dirty', d);
-    nd = nd || d;
-  }
-  const nm = nivActive && $('nMode').value !== st.nivMode;
-  $('nMode').classList.toggle('dirty', nm);
-  $('nivOn').classList.toggle('attn', nd || nm);
+  const st = sim.settings, cur = currentModeKey();
+  const pend = gPending ?? cur;
+  let any = pend !== cur;
+  if (pend === cur && cur !== 'STANDBY') {
+    const v = deviceValues(cur, st);
+    for (const [id, val] of Object.entries(v)) {
+      const el = $(id); if (!el || el.closest('.knob')?.hidden || el.hidden) continue;
+      const d = Number.isFinite(val) && Math.abs(+el.value - val) > 1e-6;
+      el.classList.toggle('dirty', d); any = any || d;
+    }
+  } else document.querySelectorAll('.vd-knobs input').forEach((el) => el.classList.remove('dirty'));
+  $('gApply').classList.toggle('attn', any);
+  $('gPend').textContent = pend !== cur ? `Gewählt: ${MODE_LABEL[pend]} – noch nicht übernommen` : any ? 'Geänderte Werte noch nicht übernommen' : '';
 }
-['vVt', 'vRr', 'vPeep', 'vFio2', 'vPin', 'vTi', 'vIe', 'vPause', 'vPmax', 'vRise', 'vCyc', 'vMode', 'nPeep', 'nIpap', 'nFio2', 'nRise', 'nCyc', 'nTrig', 'nBr', 'nTi', 'nMode'].forEach((id) => $(id).addEventListener('input', markDirty));
 
 // ---- Tastenkürzel (nicht in Eingabefeldern)
 document.addEventListener('keydown', (e) => {
@@ -595,48 +573,147 @@ $('pickGo').addEventListener('click', () => {
 });
 $('pickCancel').addEventListener('click', () => { $('pickOv').classList.remove('show'); if (sim) setSpeed(lastSpeed || 1); });
 $('restart').addEventListener('click', openPick);
-$('o2Sel').addEventListener('change', () => act({ type: 'setO2Device', device: $('o2Sel').value }));
-$('nivOn').addEventListener('click', () => act(nivAction()));
-function nivAction() {
-  const epap = +$('nPeep').value, ipap = +$('nIpap').value;
-  return { type: 'setVentilator', mode: 'NIV', nivMode: $('nMode').value, peep: epap, pinsp: $('nMode').value === 'CPAP' ? 0 : Math.max(0, ipap - epap), fio2: +$('nFio2').value, rise: +$('nRise').value, cycle: +$('nCyc').value, trigger: +$('nTrig').value, backupRate: +$('nBr').value, tiBackup: +$('nTi').value };
+// ---- O2-Applikation: Gerät + Flow
+let o2Sys = 'room';
+function o2Parse(dev) { if (dev === 'room') return { system: 'room', flow: 0 }; const m = /^(nasal|mask|nrb)(\d+)$/.exec(dev || ''); return m ? { system: m[1], flow: +m[2] } : { system: 'room', flow: 0 }; }
+function fillFlow(sys, flow) {
+  const d = E.O2_SYSTEMS[sys];
+  $('o2Flow').innerHTML = sys === 'room' ? '<option value="0">–</option>' : Array.from({ length: d.max - d.min + 1 }, (_, k) => d.min + k).map((f) => `<option value="${f}"${f === flow ? ' selected' : ''}>${f}</option>`).join('');
+  $('o2Flow').disabled = sys === 'room';
 }
-const NIV_HELP = {
-  CPAP: 'CPAP: konstanter Druck ohne Druckunterstützung – rekrutiert und hält offen, entlastet aber die Atemarbeit kaum (z. B. Lungenödem).',
-  S: 'S: jeder Hub wird vom Patienten getriggert und flowgesteuert beendet. Atmet der Patient nicht, gibt es keine Hübe.',
-  ST: 'S/T: wie S, zusätzlich zeitgesteuerte Hübe, wenn die Backup-Frequenz unterschritten wird – z. B. bei Hypoventilation oder während der Narkoseeinleitung (Präoxygenierung und Maskenbeatmung bis zur Laryngoskopie).',
-  T: 'T: nur zeitgesteuerte, druckkontrollierte Hübe mit fester Frequenz und Ti; Patientenanstrengungen lösen keine Hübe aus.',
+function syncO2() {
+  if (!sim) return;
+  const o = o2Parse(sim.o2Device);
+  o2Sys = o.system; fillFlow(o.system, o.flow);
+  document.querySelectorAll('[data-o2sys]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.o2sys === o.system)));
+  const f = E.O2_SYSTEMS[o.system].fio2(o.flow);
+  $('o2Fio2').innerHTML = `FiO2 ≈ <b>${f.toFixed(2).replace('.', ',')}</b>`;
+  const devOn = sim.settings.mode !== 'OFF' || sim.airway === 'tube';
+  $('o2Hint').textContent = devOn ? 'Zurzeit liefert das Beatmungsgerät bzw. der Beutel den Sauerstoff (FiO2 dort einstellen); die O2-Applikation ruht.' : 'FiO2 als Faustregel bei normalem Atemmuster; bei hoher Atemfrequenz real niedriger.';
+}
+document.querySelectorAll('[data-o2sys]').forEach((b) => b.addEventListener('click', () => {
+  const sys = b.dataset.o2sys, d = E.O2_SYSTEMS[sys];
+  act({ type: 'setO2Device', device: sys, flow: d.std }); syncO2();
+}));
+$('o2Flow').addEventListener('change', () => { act({ type: 'setO2Device', device: o2Sys, flow: +$('o2Flow').value }); syncO2(); });
+
+// ---- Beatmungsgerät: ein Gerät für NIV (Maske) und invasive Beatmung (Tubus)
+const MODE_LABEL = { 'NIV:CPAP': 'NIV CPAP', 'NIV:S': 'NIV S', 'NIV:ST': 'NIV S/T', 'NIV:T': 'NIV T', VC: 'VC-CMV', PC: 'PC-CMV', PSV: 'CPAP/ASB', OFF: 'T-Stück', STANDBY: 'Standby' };
+const MODE_KNOBS = {
+  'NIV:CPAP': ['fio2', 'peep'], 'NIV:S': ['fio2', 'peep', 'pin', 'trig', 'rise', 'cyc'], 'NIV:ST': ['fio2', 'peep', 'pin', 'rr', 'ti', 'trig', 'rise', 'cyc'], 'NIV:T': ['fio2', 'peep', 'pin', 'rr', 'ti', 'rise'],
+  VC: ['fio2', 'peep', 'vt', 'rr', 'ti', 'pause', 'pmax'], PC: ['fio2', 'peep', 'pin', 'rr', 'ti', 'pmax', 'rise'], PSV: ['fio2', 'peep', 'pin', 'trig', 'rise', 'cyc'], OFF: ['fio2'],
 };
-function updNivForm() {
-  const m = $('nMode').value;
-  document.querySelectorAll('.nBk').forEach((el) => (el.hidden = !(m === 'ST' || m === 'T')));
-  document.querySelectorAll('.nIp').forEach((el) => (el.hidden = m === 'CPAP'));
-  document.querySelectorAll('.nSp').forEach((el) => (el.hidden = m === 'CPAP'));
-  document.querySelectorAll('.nTr').forEach((el) => (el.hidden = m === 'T'));
-  $('nPsInfo').textContent = m === 'CPAP' ? '' : `= Druckunterstützung ${Math.max(0, +$('nIpap').value - +$('nPeep').value)} cmH2O`;
-  $('nModeHelp').textContent = NIV_HELP[m];
+const MODE_HELP = {
+  'NIV:CPAP': 'CPAP: konstanter Druck ohne Druckunterstützung – rekrutiert und hält offen, entlastet die Atemarbeit kaum (z. B. Lungenödem).',
+  'NIV:S': 'S: jeder Hub wird vom Patienten getriggert und flowgesteuert beendet. Atmet der Patient nicht, gibt es keine Hübe.',
+  'NIV:ST': 'S/T: wie S, zusätzlich zeitgesteuerte Hübe, wenn die Backup-Frequenz unterschritten wird (Hypoventilation, Präoxygenierung bei der Narkoseeinleitung).',
+  'NIV:T': 'T: nur zeitgesteuerte, druckkontrollierte Hübe mit fester Frequenz und Ti.',
+  VC: 'Volumenkontrolliert: festes VT; Druck ergibt sich aus Compliance und Widerstand – Plateaudruck per Insp.-Halt prüfen.',
+  PC: 'Druckkontrolliert: fester Inspirationsdruck über PEEP; VT ergibt sich aus Compliance, Widerstand und Eigenatmung.',
+  PSV: 'CPAP/ASB: spontane Atmung über den Tubus mit Druckunterstützung (ASB über PEEP) – Weaning, Spontanatmungsversuch.',
+  OFF: 'T-Stück: Tubus ohne Unterstützung, nur O2-Zufuhr (Spontanatmungsversuch).',
+};
+let gPending = null;
+function currentModeKey() {
+  const st = sim.settings;
+  if (st.mode === 'NIV') return 'NIV:' + st.nivMode;
+  if (['VC', 'PC', 'PSV'].includes(st.mode) && sim.airway === 'tube') return st.mode;
+  if (st.mode === 'OFF' && sim.airway === 'tube') return 'OFF';
+  return 'STANDBY';
 }
-['nMode', 'nIpap', 'nPeep'].forEach((id) => $(id).addEventListener('input', updNivForm));
-updNivForm();
-$('nivOff').addEventListener('click', () => act({ type: 'setVentilator', mode: 'OFF' }));
-$('bvm').addEventListener('click', () => act({ type: 'setVentilator', mode: 'BVM', peep: 5, pinsp: 15, rr: 12, fio2: 1, ti: 1 }));
+function defaultsFor(key) {
+  const pbw = sim.pbw, st = sim.settings;
+  if (key.startsWith('NIV')) return { gFio2: 0.4, gPeep: 5, gPin: key === 'NIV:CPAP' ? 5 : 15, gRr: 12, gTi: 1.0, gTrig: 2, gRise: 0.15, gCyc: 25 };
+  return { gFio2: 1, gPeep: 5, gPin: key === 'PSV' ? 10 : 15, gVt: Math.round(6 * pbw / 10) * 10, gRr: 14, gTi: 1.0, gIe: 2, gPause: 0, gPmax: 40, gTrig: 2, gRise: 0.15, gCyc: 25 };
+}
+// aktuelle Geräteeinstellungen als Formularwerte (NIV: IPAP absolut, invasiv: Pinsp/ASB über PEEP)
+function deviceValues(key, st) {
+  if (key.startsWith('NIV')) return { gFio2: st.fio2, gPeep: st.peep, gPin: st.peep + st.pinsp, gRr: st.backupRate ?? 12, gTi: st.tiBackup ?? 1, gTrig: st.trigger ?? 2, gRise: st.rise ?? 0.15, gCyc: st.cycle ?? 25 };
+  const v = { gFio2: st.fio2, gPeep: st.peep, gPin: st.pinsp, gVt: Math.round(st.vt * 1000), gRr: st.rr, gPause: st.pause, gPmax: st.pmax ?? 40, gTrig: st.trigger ?? 2, gRise: st.rise ?? 0.15, gCyc: st.cycle ?? 25 };
+  if (st.timing === 'ie') v.gIe = st.ie; else v.gTi = st.ti;
+  return v;
+}
+function layoutDevice(key) {
+  const tube = sim?.airway === 'tube';
+  const ks = MODE_KNOBS[key] ?? [];
+  document.querySelectorAll('.vd-knobs .knob').forEach((el) => (el.hidden = !ks.includes(el.dataset.k)));
+  const niv = key.startsWith('NIV');
+  $('gPeepL').textContent = key === 'NIV:CPAP' ? 'CPAP' : niv ? 'EPAP' : 'PEEP';
+  $('gPinL').textContent = niv ? 'IPAP (absolut)' : key === 'PSV' ? 'ASB über PEEP' : 'Pinsp über PEEP';
+  $('gRrL').textContent = key === 'NIV:ST' ? 'Backup-AF' : 'AF';
+  $('gTiMode').hidden = niv; if (niv) { $('gTiMode').value = 'ti'; $('gTi').hidden = false; $('gIe').hidden = true; }
+  $('gTiL').textContent = niv ? (key === 'NIV:ST' ? 'Backup-Ti s' : 'Ti s') : 'Zeit';
+  $('gHelp').textContent = MODE_HELP[key] ?? (tube ? 'Modus wählen.' : 'Gerät im Standby. NIV-Modus wählen; invasive Modi erst nach Intubation.');
+  document.querySelectorAll('[data-gm]').forEach((b) => {
+    const inv = !b.dataset.gm.startsWith('NIV');
+    b.disabled = !sim || (inv ? !tube : tube);
+    b.title = b.disabled ? (inv ? 'nur mit Tubus' : 'über Tubus invasive Modi wählen') : MODE_HELP[b.dataset.gm];
+    b.setAttribute('aria-pressed', String(b.dataset.gm === key));
+    b.classList.toggle('active', b.dataset.gm === currentModeKey());
+  });
+  ieHint();
+}
+function fillDevice(key, fromSettings) {
+  const vals = { ...defaultsFor(key), ...(fromSettings ? deviceValues(key, sim.settings) : {}) };
+  for (const [id, v] of Object.entries(vals)) if ($(id) && Number.isFinite(v)) $(id).value = v;
+  if (!key.startsWith('NIV')) { const ie = fromSettings && sim.settings.timing === 'ie'; $('gTiMode').value = ie ? 'ie' : 'ti'; $('gTi').hidden = ie; $('gIe').hidden = !ie; }
+}
+function syncDevice(force) {
+  if (!sim) return;
+  const cur = currentModeKey();
+  $('gIface').innerHTML = `Schnittstelle: <b>${sim.airway === 'tube' ? 'Tubus (invasiv)' : 'Maske (NIV)'}</b>`;
+  $('gActive').innerHTML = cur === 'STANDBY' ? (sim.settings.mode === 'BVM' ? 'Beutel-Masken-Beatmung läuft' : 'Gerät: <b>Standby</b>') : `aktiv: <b class="ok">${MODE_LABEL[cur]}</b>`;
+  if (force || gPending === null) { const key = gPending ?? (cur === 'STANDBY' ? (sim.airway === 'tube' ? 'VC' : 'NIV:S') : cur); fillDevice(key, key === cur); layoutDevice(key); }
+  else layoutDevice(gPending);
+  markDirty();
+}
+document.querySelectorAll('[data-gm]').forEach((b) => b.addEventListener('click', () => {
+  const key = b.dataset.gm, cur = currentModeKey();
+  gPending = key === cur ? null : key;
+  fillDevice(key, key === cur || (key.startsWith('NIV') === cur.startsWith('NIV') && cur !== 'STANDBY'));
+  layoutDevice(key); markDirty();
+}));
+$('gTiMode').addEventListener('change', () => { const ie = $('gTiMode').value === 'ie'; $('gTi').hidden = ie; $('gIe').hidden = !ie; ieHint(); markDirty(); });
+const ieHint = () => {
+  const key = gPending ?? currentModeKey(); if (!['VC', 'PC'].includes(key)) { $('ieHint').textContent = ''; return; }
+  const rr = +$('gRr').value, p = key === 'VC' ? +$('gPause').value || 0 : 0; if (!(rr > 0)) return; const tot = 60 / rr;
+  if ($('gTiMode').value === 'ie') { const ti = tot / (1 + +$('gIe').value) - p; $('ieHint').textContent = `→ Ti ${ti.toFixed(2)} s, Te ${(tot - ti - p).toFixed(2)} s`; }
+  else { const ti = +$('gTi').value; $('ieHint').textContent = `→ I:E 1:${((tot - ti - p) / (ti + p)).toFixed(1)}, Te ${(tot - ti - p).toFixed(2)} s`; }
+};
+document.querySelectorAll('.vd-knobs input').forEach((el) => el.addEventListener('input', () => { ieHint(); markDirty(); }));
+$('gApply').addEventListener('click', () => {
+  const key = gPending ?? currentModeKey();
+  if (key === 'STANDBY') { toast('Bitte zuerst einen Modus wählen', true); return; }
+  let a;
+  if (key.startsWith('NIV')) {
+    const nm = key.split(':')[1], epap = +$('gPeep').value, ipap = +$('gPin').value;
+    a = { type: 'setVentilator', mode: 'NIV', nivMode: nm, peep: epap, pinsp: nm === 'CPAP' ? 0 : Math.max(0, ipap - epap), fio2: +$('gFio2').value, rise: +$('gRise').value, cycle: +$('gCyc').value, trigger: +$('gTrig').value, backupRate: +$('gRr').value, tiBackup: +$('gTi').value };
+  } else {
+    const t = $('gTiMode').value === 'ie' ? { ie: +$('gIe').value } : { ti: +$('gTi').value };
+    a = { type: 'setVentilator', mode: key, fio2: +$('gFio2').value, peep: +$('gPeep').value };
+    if (key === 'VC') Object.assign(a, { vtMl: +$('gVt').value, rr: +$('gRr').value, ...t, pause: +$('gPause').value, pmax: +$('gPmax').value });
+    if (key === 'PC') Object.assign(a, { pinsp: +$('gPin').value, rr: +$('gRr').value, ...t, pmax: +$('gPmax').value, rise: +$('gRise').value });
+    if (key === 'PSV') Object.assign(a, { pinsp: +$('gPin').value, trigger: +$('gTrig').value, rise: +$('gRise').value, cycle: +$('gCyc').value });
+  }
+  const r = act(a);
+  if (r?.ok) { gPending = null; syncDevice(true); syncO2(); }
+});
+$('gStandby').addEventListener('click', () => {
+  if (sim.airway === 'tube') { toast('Intubierter Patient: Gerät nicht ausschalten – für den Spontanatmungsversuch „T-Stück“ oder „CPAP/ASB“ wählen', true); return; }
+  act({ type: 'setVentilator', mode: 'OFF' }); gPending = null; syncDevice(true); syncO2();
+});
+$('bvm').addEventListener('click', () => { act({ type: 'setVentilator', mode: 'BVM', peep: 5, pinsp: 15, rr: 12, fio2: 1, ti: 1 }); syncDevice(true); syncO2(); });
+$('bvmOff').addEventListener('click', () => { if (sim.settings.mode !== 'BVM') { toast('Es läuft keine Beutel-Masken-Beatmung', true); return; } act({ type: 'setVentilator', mode: 'OFF' }); syncDevice(true); syncO2(); });
 // Reanimation: Beutel-Masken-Beatmung (ERC: 30:2 bzw. 10/min mit gesichertem Atemweg; hier vereinfacht 10/min)
 $('bvmAls').addEventListener('click', () => act({ type: 'setVentilator', mode: 'BVM', peep: 5, pinsp: 15, rr: 10, fio2: 1, ti: 1 }));
 document.querySelectorAll('[data-drug]').forEach((b) => b.addEventListener('click', () => {
   const id = b.dataset.drug; const inp = { propofol: 'dProp', ketamine: 'dKet', rocuronium: 'dRoc' }[id];
   act({ type: 'drug', id, doseMgPerKg: +$(inp).value });
 }));
-$('intub').addEventListener('click', () => act({ type: 'intubate' }));
+$('intub').addEventListener('click', () => { act({ type: 'intubate' }); });
+$('intub2').addEventListener('click', () => { act({ type: 'intubate' }); });
 $('airwayMan').addEventListener('click', () => act({ type: 'airwayManeuver' }));
-$('vTiMode').addEventListener('change', () => { const ie = $('vTiMode').value === 'ie'; $('vTiL').hidden = ie; $('vIeL').hidden = !ie; markDirty(); ieHint(); });
-const ieHint = () => { const rr = +$('vRr').value, p = +$('vPause').value || 0; if (!(rr > 0)) return; const tot = 60 / rr;
-  if ($('vTiMode').value === 'ie') { const ti = tot / (1 + +$('vIe').value) - p; $('ieHint').textContent = `→ Ti ${ti.toFixed(2)} s, Te ${(tot - ti - p).toFixed(2)} s`; }
-  else { const ti = +$('vTi').value; $('ieHint').textContent = `→ I:E 1:${((tot - ti - p) / (ti + p)).toFixed(1)}, Te ${(tot - ti - p).toFixed(2)} s`; } };
-['vRr', 'vTi', 'vIe', 'vPause'].forEach((id) => $(id).addEventListener('input', ieHint));
-$('vApply').addEventListener('click', () => {
-  const t = $('vTiMode').value === 'ie' ? { ie: +$('vIe').value } : { ti: +$('vTi').value };
-  act({ type: 'setVentilator', mode: $('vMode').value, vtMl: +$('vVt').value, rr: +$('vRr').value, peep: +$('vPeep').value, fio2: +$('vFio2').value, pinsp: +$('vPin').value, ...t, pause: +$('vPause').value, pmax: +$('vPmax').value, rise: +$('vRise').value, cycle: +$('vCyc').value });
-});
+
 $('iHold').addEventListener('click', () => act({ type: 'inspHold' }));
 $('eHold').addEventListener('click', () => act({ type: 'expHold' }));
 $('suction').addEventListener('click', () => act({ type: 'suction', system: 'closed' }));
@@ -894,7 +971,7 @@ function renderNumbers() {
   $('vHr').textContent = m.hr === null ? '---' : m.hr;
   $('vSp').textContent = m.spo2 === null ? '?' : m.spo2;
   lastSpo2 = m.spo2; alarmTone(s);
-  if (m.abp) { $('bpLbl').textContent = 'ABP mmHg (invasiv)'; $('vBp').textContent = `${m.abp.sys}/${m.abp.dia}`; $('vMap').textContent = `(${m.abp.map})`; }
+  if (m.abp) { $('bpLbl').innerHTML = 'ABP mmHg (invasiv)' + (m.ppv ? ` · <span title="Pulsdruckvariation – nur verwertbar unter kontrollierter Beatmung ohne Eigenatmung, Sinusrhythmus, VT ≥ 8 ml/kg; falsch hoch bei Überblähung/Rechtsherzversagen">PPV <b>${m.ppv.value} %</b>${!m.ppv.valid ? ' (Eigenatmung – nicht verwertbar)' : m.ppv.vtKg < 8 ? ' (VT < 8 ml/kg – eingeschränkt)' : ''}</span>` : ''); $('vBp').textContent = `${m.abp.sys}/${m.abp.dia}`; $('vMap').textContent = `(${m.abp.map})`; }
   else if (m.nibp) { $('bpLbl').textContent = `NIBP mmHg · gemessen vor ${mmss(s.t - m.nibp.t)}${s.t - m.nibp.t > 90 ? ' (veraltet)' : ''}`; $('vBp').textContent = `${m.nibp.sys}/${m.nibp.dia}`; $('vMap').textContent = `(${m.nibp.map})`; }
   else { $('bpLbl').textContent = 'NIBP mmHg'; $('vBp').textContent = '–'; $('vMap').textContent = ''; }
   $('vCo2').textContent = m.etco2 === null ? '–' : m.etco2;
@@ -944,8 +1021,11 @@ function renderNumbers() {
   if (s.als.compressing) drugs.push('Herzdruckmassage');
   for (const pf of s.perfusors) drugs.push(`${pf.label} ${pf.ugKgMin} µg/kg/min · ${pf.mlH} ml/h (${pf.concentration} mg/ml)`);
   for (const inf of s.infusions) drugs.push(`${inf.type === 'prbc' ? 'EK' : 'Kristalloid'}: noch ${inf.remainingMl} ml · ${mmss(inf.remainingSec)} min`);
-  if (sim.paralyzed) drugs.push('relaxiert');
-  if (sim.hypnosis > 0.4) drugs.push('narkotisiert/sediert');
+  // dieselben Kriterien wie bei der Intubation (relaxiert: Rocuronium-Wirkung > 0,4; narkotisiert: Hypnose ≥ 0,4)
+  const relax = sim.paralyzed, hyp = sim.hypnosis >= 0.4;
+  const rsiPill = s.airway !== 'tube' && relax && hyp ? '<span class="pill green">narkotisiert + relaxiert – intubationsbereit</span>' : relax && !hyp ? '<span class="pill red">relaxiert, aber nicht narkotisiert – Wachheit!</span>' : '';
+  if (s.airway === 'tube' && relax) drugs.push('relaxiert');
+  if (hyp && !(relax && s.airway !== 'tube')) drugs.push('narkotisiert/sediert');
   const at = s.activeTherapies;
   if (at.norepinephrineBolus > 0.005) drugs.push('Noradrenalin-Bolus wirkt');
   if (at.epinephrineBolus > 0.005) drugs.push('Adrenalin-Bolus wirkt');
@@ -953,14 +1033,22 @@ function renderNumbers() {
   if (at.naloxone > 0.1) drugs.push('Naloxon wirkt');
   if (at.bronchodilation > 0.1) drugs.push('Bronchodilatation');
   if (at.antipyretic > 0.1) drugs.push('Antipyretikum wirkt');
-  $('state').innerHTML = [
+  const visNow = new Set(s.visible ?? []);
+  for (const v of visNow) if (!visFirst.has(v)) visFirst.set(v, performance.now());
+  for (const v of [...visFirst.keys()]) if (!visNow.has(v)) visFirst.delete(v);
+  const stateHtml = [
     `<span class="pill">Atemweg: ${s.airway === 'tube' ? 'intubiert' : 'nicht gesichert'}</span>`,
     s.intubating ? '<span class="pill red">Intubation läuft – Apnoe</span>' : '',
     s.arrest && sim.difficulty.hints ? '<span class="pill red">Kreislaufstillstand</span>' : '',
     s.labsPending ? `<span class="pill">BGA in Bearbeitung</span>` : '',
+    rsiPill,
+    ...(s.visible ?? []).map((v) => `<span class="pill vis${performance.now() - visFirst.get(v) < 2400 ? ' pop' : ''}" title="Blickdiagnose: am Patienten sichtbar">👁 ${esc(v)}</span>`),
     ...drugs.map((d) => `<span class="pill">${esc(d)}</span>`),
   ].join('');
-  ['vVt', 'vRr', 'vPeep', 'vFio2', 'vPin', 'vTi', 'vIe', 'vTiMode', 'vPause', 'vPmax', 'vRise', 'vCyc', 'vApply', 'suction', 'suctionOpen'].forEach((id) => { $(id).disabled = s.airway !== 'tube'; });
+  if (stateHtml !== lastStateHtml) { $('state').innerHTML = stateHtml; lastStateHtml = stateHtml; }
+  ['suction', 'suctionOpen', 'extub'].forEach((id) => { $(id).disabled = s.airway !== 'tube'; });
+  $('intub').disabled = $('intub2').disabled = s.airway === 'tube';
+  if (s.airway !== lastAirway || sim.settings.mode !== lastVentMode) { lastAirway = s.airway; lastVentMode = sim.settings.mode; gPending = null; syncDevice(true); syncO2(); }
   const ctrlVent = s.airway === 'tube' && (st.mode === 'VC' || st.mode === 'PC');
   ['iHold', 'eHold'].forEach((id) => { $(id).disabled = !ctrlVent || !!s.holdActive; });
   renderMechVals(s);
