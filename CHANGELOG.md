@@ -1,5 +1,14 @@
 # Änderungsprotokoll
 
+## 0.12.0 – 04.12.2026
+- **Gerinnungsmanagement beim Polytrauma (Stufe 3–4)** nach der Europäischen Leitlinie (6. Aufl. 2023):
+  - Modell der traumainduzierten Koagulopathie: Fibrinogen, Thrombozyten, Quick, ionisiertes Calcium, Temperatur, pH und (Stufe 4) Hyperfibrinolyse. Verbrauch über die Blutung, Verdünnung durch Kristalloide und EK, Citrat aus Blutprodukten senkt iCa, kalte Infusionen kühlen aus. Die Gerinnungsstörung verstärkt die Blutung; nach Blutungskontrolle bestimmt sie die diffuse Restblutung.
+  - Neue Maßnahmen: Gerinnungslabor (Quick/INR, aPTT, Fibrinogen nach Clauss, Thrombozyten; Ergebnis nach ca. 20 min), Wärmeerhalt mit Infusionswärmer, FFP und Thrombozytenkonzentrat als Blutprodukte, im Ampullarium Gruppe „Gerinnung“ (Tranexamsäure, Fibrinogenkonzentrat, PPSB, Calciumchlorid, Calciumgluconat). iCa in der BGA.
+  - Neue Fallziele ab Stufe 3: Fibrinogen > 1,5 g/l, iCa ≥ 1,1 mmol/l, Temperatur ≥ 36 °C oder steigend unter Wärmung. Checkliste: Tranexamsäure früh, Gerinnungslabor, Wärmeerhalt, Fibrinogen bzw. Calcium bei Indikation.
+  - Befund E: diffuses Nachsickern und Kältezittern als sichtbare Zeichen. Debriefing-Abschnitt „Gerinnungsmanagement“.
+  - Bisheriges pauschales Stufe-4-Ereignis „Koagulopathie“ (feste Restblutung 30 %) durch das Modell ersetzt.
+- **Eigene Zielwerte (Stufe 3–4, alle Fälle):** In der Fallvignette legen Lernende ihre Zielwerte fest (z. B. Trauma: SBP, Hb, Fibrinogen-Schwelle, Thrombozyten, iCa, Temperatur). Das Debriefing vergleicht sie mit der Leitlinie (mit Quelle und Empfehlungsnummer) und zeigt, ob der Endwert im eigenen Ziel lag.
+
 ## 0.11.1 – 04.12.2026
 - Erwachen nach ROSC realistischer: Bisher blieb nach jedem Stillstand, auch nach wenigen Sekunden, eine Vigilanzminderung von mindestens 0,2 (GCS höchstens 13) dauerhaft bestehen, und die Erholung lief immer mit τ 150 s. Jetzt hängen bleibende Minderung und Aufwachgeschwindigkeit von der Ischämie-Dosis der Episode ab (No-Flow + ½ CPR-Zeit); unter 60 s keine bleibende Minderung.
 - Lernpunkt „Atemweg nach ROSC“ im Debriefing: Wird der Patient nach kurzem Stillstand innerhalb von 5 min wieder wach, wird der Verzicht auf eine Intubation als richtige Entscheidung bestätigt bzw. eine Intubation als vermutlich nicht notwendig erklärt (Risiken: Hypotonie bei Stunning, Verzögerung der Diagnostik). Bleibt er komatös ohne Atemwegssicherung, erscheint „Fortbestehendes Koma nach ROSC“.

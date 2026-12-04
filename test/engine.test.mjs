@@ -884,3 +884,37 @@ test('Erwachen nach ROSC hängt von der Stillstandsdauer ab; Debriefing zur Intu
   assert.ok(lang.enc > 0.2 && lang.gcs < 13, `langer Stillstand: bleibend eingeschränkt (GCS ${lang.gcs})`);
   assert.ok(lang.crit.some((t) => /Fortbestehendes Koma/.test(t)), lang.crit.join(' | '));
 });
+
+test('Trauma: Gerinnungsmodell nur ab Stufe 3; Therapie nach Leitlinie korrigiert Fibrinogen und iCa', () => {
+  assert.equal(new Simulation('polytrauma_shock', 2, { seed: 1 }).coag, null);
+  const run = (treat) => {
+    const s = new Simulation('polytrauma_shock', 4, { seed: 1 });
+    s.apply({ type: 'bleedingControl' }); s.apply({ type: 'fluid', fluid: 'prbc', volumeMl: 600, rateMlH: 2400 });
+    if (treat) { s.apply({ type: 'med', id: 'txa_iv' }); s.apply({ type: 'warming' }); s.apply({ type: 'med', id: 'fibrinogen_iv', dose: 4 }); s.apply({ type: 'med', id: 'cacl_iv', dose: 10 }); }
+    s.advance(240); s.apply({ type: 'decompress' }); s.advance(600);
+    if (treat) { s.apply({ type: 'med', id: 'fibrinogen_iv', dose: 4 }); s.apply({ type: 'med', id: 'cacl_iv', dose: 10 }); }
+    s.advance(300);
+    return s;
+  };
+  const ohne = run(false), mit = run(true);
+  assert.ok(ohne.coag.fib < 1.0 && ohne.coag.impair > 0.6, `ohne Therapie: Fibrinogen ${ohne.coag.fib.toFixed(2)}, Störung ${ohne.coag.impair.toFixed(2)}`);
+  assert.ok(mit.coag.fib > 1.5 && mit.coag.ica >= 1.1, `mit Therapie: Fibrinogen ${mit.coag.fib.toFixed(2)}, iCa ${mit.coag.ica.toFixed(2)}`);
+  assert.ok(mit.met.temp > ohne.met.temp + 0.5, 'Wärmeerhalt wirkt');
+  assert.ok(mit.circ.bloodVolume > ohne.circ.bloodVolume + 0.1, `weniger Restblutung mit korrigierter Gerinnung (${mit.circ.bloodVolume.toFixed(2)} vs ${ohne.circ.bloodVolume.toFixed(2)} l)`);
+  const crit = Object.fromEntries(mit._evaluateCriteria().map((c) => [c.id, c.met]));
+  assert.equal(crit.fib, true); assert.equal(crit.ica, true);
+  // Lab-Anforderung liefert Gerinnungswerte mit Verzögerung
+  const r = mit.apply({ type: 'coagLab' }); assert.ok(r.ok);
+  mit.advance(1250);
+  assert.ok(mit.labs.results.some((l) => l.kind === 'coag' && l.values.fib > 0));
+});
+
+test('Eigene Zielwerte ab Stufe 3 werden mit der Leitlinie verglichen', () => {
+  const s = new Simulation('polytrauma_shock', 3, { seed: 1 });
+  assert.equal(new Simulation('polytrauma_shock', 2, { seed: 1 })._targetQuiz().length, 0);
+  const r = s.apply({ type: 'setTargets', targets: { sbp: { min: 80, max: 90 }, hb: { min: 10, max: 12 }, fib: { max: 1.5 } } });
+  assert.ok(r.ok, r.message);
+  s.advance(60);
+  const q = Object.fromEntries(s.debrief().targetQuiz.items.map((x) => [x.id, x.verdict]));
+  assert.equal(q.sbp, 'ok'); assert.equal(q.hb, 'off'); assert.equal(q.fib, 'ok'); assert.equal(q.temp, 'missing');
+});

@@ -342,6 +342,15 @@ const SCENARIOS = {
       },
     ],
     targets: { spo2Min: 88, mapMin: 65, vtPerKgMax: 8, pplatMax: 30, drivingPressureMax: 15 },
+    targetQuiz: {
+      minLevel: 3,
+      items: [
+        { id: 'map', label: 'MAP-Ziel im septischen Schock (mindestens)', unit: 'mmHg', metric: 'map', ref: { min: 65 }, tol: 0, dec: 0, refText: '≥ 65 mmHg', source: 'Surviving Sepsis Campaign 2021' },
+        { id: 'vt', label: 'Tidalvolumen bei ARDS (höchstens)', unit: 'ml/kg PBW', metric: 'vtPerKg', ref: { max: 6 }, accept: { max: [6, 6.5] }, refText: '6 ml/kg PBW (Bereich 4–8)', source: 'Lungenprotektive Beatmung (ARDSNet; ATS/ESICM/SCCM 2017)' },
+        { id: 'pplat', label: 'Plateaudruck (höchstens)', unit: 'cmH2O', metric: 'pplat', ref: { max: 30 }, tol: 0, dec: 0, refText: '≤ 30 cmH2O', source: 'ATS/ESICM/SCCM 2017' },
+        { id: 'dp', label: 'Driving Pressure (höchstens)', unit: 'cmH2O', metric: 'drivingPressure', ref: { max: 15 }, tol: 0, dec: 0, refText: '≤ 15 cmH2O (anzustreben)', source: 'Amato et al., NEJM 2015 (Beobachtungsdaten)' },
+      ],
+    },
     completion: {
       stableSeconds: 300,
       timeLimitSec: 5400, // 90 min, nur Stufe 3–4
@@ -449,6 +458,14 @@ const SCENARIOS = {
       },
     ],
     targets: { spo2Min: 88, spo2Max: 92, mapMin: 65, vtPerKgMax: 8, pplatMax: 30, autoPeepMax: 5 },
+    targetQuiz: {
+      minLevel: 3,
+      items: [
+        { id: 'spo2', label: 'SpO2-Zielbereich bei Hyperkapnie-Risiko', unit: '%', metric: 'spo2', ref: { min: 88, max: 92 }, tol: 0, dec: 0, refText: '88–92 %', source: 'BTS-Leitlinie Sauerstofftherapie 2017' },
+        { id: 'ph', label: 'NIV indiziert bei pH bis …', unit: '', metric: 'ph', threshold: true, ref: { max: 7.35 }, tol: 0.01, dec: 2, refText: 'pH ≤ 7,35 mit PaCO2 > 45 mmHg', source: 'ERS/ATS-Leitlinie NIV bei akuter respiratorischer Insuffizienz 2017' },
+        { id: 'autopeep', label: 'Intrinsischer PEEP unter Beatmung (höchstens)', unit: 'cmH2O', metric: 'autoPeep', ref: { max: 5 }, accept: { max: [5, 8] }, dec: 0, refText: 'möglichst ≤ 5 cmH2O (Exspirationszeit verlängern)', source: 'Simulator-Zielwert, keine Leitlinienzahl' },
+      ],
+    },
     completion: {
       stableSeconds: 300,
       timeLimitSec: 5400, // 90 min, nur Stufe 3–4
@@ -488,6 +505,8 @@ const SCENARIOS = {
       'Hämorrhagischer Schock ohne Schädel-Hirn-Trauma: permissive Hypotension mit systolisch 80–90 mmHg (MAP 50–60) bis zur Blutungskontrolle, zurückhaltender Volumenersatz, früh Blutprodukte (Europäische Leitlinie 2023). Bei schwerem SHT (GCS ≤ 8) dagegen MAP ≥ 80 mmHg.',
       'Kompensierter Schock: Der Blutdruck bleibt lange normal – steigende Herzfrequenz und schmaler Pulsdruck sind die frühen Zeichen; der Abfall kommt spät und steil.',
       'Narkose und Überdruckbeatmung können einen hypovolämen Kreislauf dekompensieren.',
+      'Gerinnung (Stufe 3–4): Tranexamsäure 1 g über 10 min so früh wie möglich, innerhalb von 3 h (R23). Gerinnung früh und wiederholt messen (Quick/INR, Fibrinogen nach Clauss, Thrombozyten, R11). Fibrinogen ≤ 1,5 g/l bei relevanter Blutung: 3–4 g Fibrinogenkonzentrat (R29). Alternativ initial FFP:EK mindestens 1:2 (R25). Thrombozyten > 50/nl, bei SHT > 100/nl (R30). Ionisiertes Calcium im Normbereich, Calciumchlorid bei Hypokalzämie (R31). Auskühlung verhindern, Ziel 36–37 °C (R18). Hb-Ziel bei Transfusion 7–9 g/dl (R16). Quelle: Europäische Leitlinie, 6. Aufl. 2023.',
+      'Kristalloide und kalte Blutprodukte verdünnen Gerinnungsfaktoren und kühlen aus; Citrat aus Blutprodukten senkt das ionisierte Calcium. Azidose, Hypothermie und Koagulopathie verstärken sich gegenseitig.',
     ],
     summary:
       '34-jähriger Motorradfahrer, Thoraxtrauma und Beckenverletzung, Tachykardie und Hypotonie.',
@@ -496,12 +515,22 @@ const SCENARIOS = {
     vignette: {
       setting: 'Schockraum, Voranmeldung über die Leitstelle',
       text: [
-        '34-jähriger Motorradfahrer, Kollision mit einem Pkw bei etwa 70 km/h, mehrere Meter weggeschleudert. Helm getragen, am Unfallort ansprechbar.',
+        '34-jähriger Motorradfahrer, Kollision mit einem Pkw bei etwa 70 km/h, mehrere Meter weggeschleudert. Helm getragen, am Unfallort ansprechbar. Unfallzeitpunkt vor ca. 45 min, prähospital keine Tranexamsäure.',
         'Der Patient klagt über starke Schmerzen im Becken und in der linken Brustkorbseite. Keine Vorerkrankungen, keine Dauermedikation bekannt.',
         'Befund bei Übergabe: blass, kaltschweißig, Prellmarke an der linken Thoraxwand, Becken druckschmerzhaft. Zwei periphere Zugänge, Sauerstoff über Reservoirmaske, Beckenschlinge noch nicht angelegt. Aktuelle Vitalparameter: siehe Monitor.',
       ],
     },
     initial: { o2Device: 'nrb15' },
+    // Traumainduzierte Koagulopathie (nur Stufe 3–4). Ausgangswerte und Raten sind Kalibrierung.
+    coagulation: {
+      minLevel: 3,
+      injuryAgoMin: 45,
+      labDelaySec: 1200,
+      byLevel: {
+        3: { fib: 1.6, plt: 160, quick: 68, ica: 1.05, temp: 35.8, fibrinolysis: 0 },
+        4: { fib: 1.2, plt: 120, quick: 55, ica: 0.98, temp: 35.2, fibrinolysis: 0.02 },
+      },
+    },
     params: {
       ptxSide: 'links',
       complianceOpen: [0.06, 0.045],
@@ -535,16 +564,20 @@ const SCENARIOS = {
         effect: { tensionPneumothorax: true },
         resolvedBy: 'decompress',
       },
-      {
-        id: 'coagulopathy',
-        minLevel: 4,
-        trigger: { type: 'time', seconds: { 4: 0 } },
-        title: 'Traumainduzierte Koagulopathie',
-        effect: { residualBleedingAfterControl: 0.3 },
-        silent: true,
-      },
     ],
     targets: { spo2Min: 92, mapMin: 55 },
+    targetQuiz: {
+      minLevel: 3,
+      citations: ['EU-Leitlinie 2023 = The European guideline on management of major bleeding and coagulopathy following trauma: sixth edition. Rossaint R et al., Crit Care 2023;27:80. R = Empfehlungsnummer, Grad in Klammern.'],
+      items: [
+        { id: 'sbp', label: 'Blutdruck systolisch bis zur Blutungskontrolle (kein SHT)', unit: 'mmHg', metric: 'sbp', ref: { min: 80, max: 90 }, tol: 5, dec: 0, refText: '80–90 mmHg (MAP 50–60)', source: 'EU-Leitlinie 2023, R13 (1B)', note: 'Bei schwerem SHT (GCS ≤ 8) dagegen MAP ≥ 80 mmHg.' },
+        { id: 'hb', label: 'Hb-Zielbereich bei Transfusion', unit: 'g/dl', metric: 'hb', ref: { min: 7, max: 9 }, tol: 0.5, refText: '7–9 g/dl', source: 'EU-Leitlinie 2023, R16 (1C)' },
+        { id: 'fib', label: 'Fibrinogen: substituieren bei Werten bis …', unit: 'g/l', metric: 'fibrinogen', threshold: true, ref: { max: 1.5 }, accept: { max: [1.5, 2.0] }, dec: 2, refText: '≤ 1,5 g/l (Clauss) bei relevanter Blutung', source: 'EU-Leitlinie 2023, R29 (1C)', note: 'Manche viskoelastisch gesteuerten Algorithmen verwenden < 2 g/l (in der Leitlinie zitiert); als richtig gewertet: 1,5–2,0.' },
+        { id: 'plt', label: 'Thrombozyten mindestens', unit: '/nl', metric: 'platelets', ref: { min: 50 }, accept: { min: [50, 60] }, dec: 0, refText: '> 50/nl (bei SHT > 100/nl)', source: 'EU-Leitlinie 2023, R30 (2C)' },
+        { id: 'ica', label: 'Ionisiertes Calcium Zielbereich', unit: 'mmol/l', metric: 'ica', ref: { min: 1.1, max: 1.3 }, tol: 0.05, dec: 2, refText: 'Normbereich 1,1–1,3 mmol/l', source: 'EU-Leitlinie 2023, R31 (1C, Normbereich aus der Begründung)' },
+        { id: 'temp', label: 'Körperkerntemperatur Ziel', unit: '°C', metric: 'temperature', ref: { min: 36, max: 37 }, tol: 0.3, refText: '36–37 °C', source: 'EU-Leitlinie 2023, R18 (1C, Zielbereich aus der Begründung)' },
+      ],
+    },
     completion: {
       stableSeconds: 300,
       timeLimitSec: 5400, // 90 min, nur Stufe 3–4
@@ -555,6 +588,10 @@ const SCENARIOS = {
         { id: 'sbp', label: 'Systolisch ≥ 80 mmHg', metric: 'sbp', min: 80 },
         { id: 'spo2', label: 'SpO2 ≥ 94 %', metric: 'spo2', min: 94 },
         { id: 'hb', label: 'Hb ≥ 7 g/dl', metric: 'hb', min: 7 },
+        // Gerinnung ab Stufe 3 (Europäische Leitlinie 2023: R29 Fibrinogen, R31 iCa im Normbereich, R18 Temperatur 36–37 °C)
+        { id: 'fib', label: 'Fibrinogen > 1,5 g/l', metric: 'fibrinogen', min: 1.5, minLevel: 3 },
+        { id: 'ica', label: 'Ionisiertes Calcium ≥ 1,1 mmol/l', metric: 'ica', min: 1.1, minLevel: 3 },
+        { id: 'temp', label: 'Körpertemperatur ≥ 36 °C oder steigend unter Wärmung', metric: 'tempOk', equals: true, minLevel: 3 },
       ],
       checklist: [
         { id: 'bleed', label: 'Blutungskontrolle eingeleitet', action: 'bleedingControl' },
@@ -562,12 +599,18 @@ const SCENARIOS = {
         { id: 'decomp', label: 'Thoraxentlastung', action: 'decompress', onlyIfEvent: 'tension_ptx' },
         { id: 'abg', label: 'BGA abgenommen', action: 'abg' },
         { id: 'art', label: 'Arterielle Druckmessung', action: 'arterialLine' },
+        { id: 'txa', label: 'Tranexamsäure früh (innerhalb von 15 min nach Aufnahme)', action: 'med', ids: ['txa_iv'], withinSec: 900, minLevel: 3 },
+        { id: 'coaglab', label: 'Gerinnungslabor abgenommen', action: 'coagLab', withinSec: 600, minLevel: 3 },
+        { id: 'warm', label: 'Wärmeerhalt/Infusionswärmer', action: 'warming', minLevel: 3 },
+        { id: 'fibsub', label: 'Fibrinogen substituiert (Fibrinogen ≤ 1,5 g/l)', action: 'med', ids: ['fibrinogen_iv'], onlyIfIndication: 'fibLow', minLevel: 3 },
+        { id: 'ca', label: 'Calcium substituiert (iCa < 1,0 mmol/l)', action: 'med', ids: ['cacl_iv', 'cagluc_iv'], onlyIfIndication: 'icaLow', minLevel: 3 },
       ],
       criticalErrors: ['missedTensionPtx', 'lateBleedingControl', 'crystalloidExcess', 'severeHypoxemia', 'sustainedHypotension', 'paralysisWithoutHypnosis', 'apneaUnventilated'],
     },
     goals: [
       'Blutungskontrolle priorisieren',
       'Volumen- und Transfusionsstrategie, Dilution vermeiden',
+      'Ab Stufe 3: Gerinnungsmanagement (Tranexamsäure, Labor, Fibrinogen, Calcium, Wärme)',
       'Spannungspneumothorax erkennen und entlasten',
     ],
   },
@@ -613,6 +656,14 @@ const SCENARIOS = {
       },
     ],
     targets: { spo2Min: 94, mapMin: 65 },
+    targetQuiz: {
+      minLevel: 3,
+      items: [
+        { id: 'spo2', label: 'SpO2 nach ROSC', unit: '%', metric: 'spo2Rounded', ref: { min: 94, max: 98 }, tol: 0, dec: 0, refText: '94–98 %', source: 'ERC/ESICM-Leitlinie Postreanimationsbehandlung 2021' },
+        { id: 'paco2', label: 'PaCO2 nach ROSC', unit: 'mmHg', metric: 'paco2', ref: { min: 35, max: 45 }, tol: 0, dec: 0, refText: '35–45 mmHg (Normokapnie)', source: 'ERC/ESICM 2021' },
+        { id: 'map', label: 'MAP nach ROSC (mindestens)', unit: 'mmHg', metric: 'map', ref: { min: 65 }, tol: 0, dec: 0, refText: '> 65 mmHg', source: 'ERC/ESICM 2021' },
+      ],
+    },
     completion: {
       stableSeconds: 300,
       timeLimitSec: 5400,
@@ -674,6 +725,7 @@ const DRUG_GROUPS = [
   { id: 'circ', label: 'Kreislauf' },
   { id: 'abx', label: 'Antiinfektiva' },
   { id: 'misc', label: 'Antipyrese' },
+  { id: 'coag', label: 'Gerinnung' },
 ];
 
 const DRUG_CATALOG = [
@@ -743,6 +795,27 @@ const DRUG_CATALOG = [
     prep: '1 g/100 ml', onset: '15–30 min', info: 'Antipyretikum/Analgetikum; max. 4 g/Tag (≥ 50 kg).', model: 'Senkt das Fieber und damit O2-Bedarf und CO2-Produktion.' },
   { id: 'metamizole_iv', group: 'misc', name: 'Metamizol', route: 'i. v. Kurzinfusion', unit: 'g', std: 1, min: 0.5, max: 1, step: 0.5,
     prep: '1 g/2 ml, in 100 ml verdünnt', onset: '15–30 min', info: 'Antipyretisch/analgetisch; Blutdruckabfall bei rascher Gabe möglich.', model: 'Antipyrese, vorübergehender SVR-Abfall.' },
+  // --- Gerinnung (Europäische Leitlinie zur Blutung nach Trauma, 6. Aufl. 2023 – Rossaint et al., Crit Care 2023;27:80)
+  { id: 'txa_iv', group: 'coag', name: 'Tranexamsäure', route: 'i. v.', unit: 'mg', std: 1000, min: 1000, max: 1000, step: 1000,
+    prep: '1 Ampulle = 500 mg/5 ml; 1 g über 10 min, dann 1 g über 8 h', onset: 'sofort',
+    info: 'Antifibrinolytikum. Beim blutenden Traumapatienten so früh wie möglich, innerhalb von 3 h nach dem Trauma (R23, 1A); nicht auf Gerinnungstests warten (1B). Nach 3 h kein Nutzen.',
+    model: 'Beendet die Hyperfibrinolyse (Fibrinogenabbau); Erhaltungsdosis wird angenommen.' },
+  { id: 'fibrinogen_iv', group: 'coag', name: 'Fibrinogenkonzentrat', route: 'i. v.', unit: 'g', std: 4, min: 1, max: 8, step: 1,
+    prep: '1 g bzw. 2 g Trockensubstanz, gelöst', onset: 'sofort',
+    info: 'Bei relevanter Blutung und Fibrinogen ≤ 1,5 g/l (Clauss) bzw. viskoelastischen Zeichen; Initialdosis 3–4 g, weitere Gaben nach Labor (R29). Statt FFP, wenn Fibrinogen das Problem ist (R27).',
+    model: 'Fibrinogenanstieg ca. 0,6 g × Dosis / Plasmavolumen (bei 80 kg etwa +0,2 g/l pro g) – Kalibrierung.' },
+  { id: 'pcc_iv', group: 'coag', name: 'Prothrombinkomplex (PPSB)', route: 'i. v.', unit: 'IE', std: 2000, min: 500, max: 4000, step: 500,
+    prep: 'Flaschen à 500/1000 IE (Faktor IX)', onset: 'sofort',
+    info: 'Bei normalem Fibrinogen und verzögerter Gerinnungsinitiierung erwägen (R28, 2C); Antagonisierung von Vitamin-K-Antagonisten mit 25–50 IE/kg plus Vitamin K (R33). Thromboserisiko.',
+    model: 'Quick-Anstieg ca. 1 % pro IE/kg – Kalibrierung.' },
+  { id: 'cacl_iv', group: 'coag', name: 'Calciumchlorid 10 %', route: 'i. v.', unit: 'ml', std: 10, min: 5, max: 20, step: 5,
+    prep: '10 ml = 1 g CaCl₂·2H₂O = 6,8 mmol Ca²⁺; langsam, möglichst zentral', onset: 'sofort',
+    info: 'Ionisiertes Calcium im Normbereich halten, besonders bei Massivtransfusion; Hypokalzämie mit Calciumchlorid korrigieren (R31, 1C).',
+    model: 'iCa-Anstieg ca. 0,15 mmol/l pro 10 ml – Kalibrierung.' },
+  { id: 'cagluc_iv', group: 'coag', name: 'Calciumgluconat 10 %', route: 'i. v.', unit: 'ml', std: 10, min: 10, max: 30, step: 10,
+    prep: '10 ml = 2,25 mmol Ca²⁺', onset: 'sofort',
+    info: 'Enthält pro ml etwa ein Drittel der Calciummenge von Calciumchlorid 10 %.',
+    model: 'iCa-Anstieg ca. 0,05 mmol/l pro 10 ml – Kalibrierung.' },
 ];
 
 const drugById = (id) => DRUG_CATALOG.find((d) => d.id === id);
@@ -898,8 +971,11 @@ function bsa(heightCm, weightKg) {
   return Math.sqrt((heightCm * weightKg) / 3600); // Mosteller
 }
 
+const FLUID_NAMES = { crystalloid: 'Kristalloid', prbc: 'Erythrozytenkonzentrat', ffp: 'Gefrorenes Frischplasma (FFP)', plt: 'Thrombozytenkonzentrat' };
+const FLUID_SHORT = { crystalloid: 'Kristalloid', prbc: 'EK', ffp: 'FFP', plt: 'TK' };
+
 /** Version der Engine (für Feedback und Debriefing). */
-const ENGINE_VERSION = '0.11.1';
+const ENGINE_VERSION = '0.12.0';
 
 class Simulation {
   constructor(scenarioOrId, level = 1, { seed = 1, warmupSec = 900 } = {}) {
@@ -1017,6 +1093,8 @@ class Simulation {
     this.errorTimers = {};
     this.history = [];
     this.crit = { ptx: [], arrests: [], failedIntubations: [], roscs: [] };
+    this.coag = this._initCoag();
+    this.learnerTargets = null;
     this.warmingUp = true;
 
     this.resp.recruitFrac = this._sustainableFraction(0);
@@ -1576,6 +1654,7 @@ class Simulation {
     const dtMin = dt / 60;
     this._updateDrugs(dtMin);
     this._updateFluidsAndVolume(dtMin);
+    this._updateCoag(dtMin);
     this._updateMetabolicDemand(dtMin);
     this._updateGasExchange(dtMin);
     this._updateCirculation(dt);
@@ -1652,8 +1731,14 @@ class Simulation {
       if (f.remaining <= 0) continue;
       const v = Math.min(f.remaining, f.rate * dtMin);
       f.remaining -= v;
+      if (this.coag) this._coagInflow(f.type, v);
       if (f.type === 'prbc') {
         this.p.hb = (this.p.hb * c.bloodVolume + 20 * v * 0.9) / (c.bloodVolume + v * 0.9);
+        c.bloodVolume += v * 0.9;
+        c.vsBase += v * 0.9;
+      } else if (f.type === 'ffp' || f.type === 'plt') {
+        // Plasma/Thrombozytenkonzentrat: bleibt überwiegend intravasal, ohne Erythrozyten
+        this.p.hb = (this.p.hb * c.bloodVolume) / (c.bloodVolume + v * 0.9);
         c.bloodVolume += v * 0.9;
         c.vsBase += v * 0.9;
       } else {
@@ -1668,12 +1753,82 @@ class Simulation {
     d.fluids = d.fluids.filter((f) => f.remaining > 0);
 
     let bleed = this.p.bleeding;
-    if (this.bleedingControlAt >= 0 && this.t >= this.bleedingControlAt) bleed = this.p.bleeding * this.residualBleeding;
+    const ci = this.coag ? this.coag.impair : 0;
+    if (this.bleedingControlAt >= 0 && this.t >= this.bleedingControlAt) {
+      // Nach chirurgischer/interventioneller Kontrolle: Restblutung durch Koagulopathie (diffuse Blutung), Kalibrierung
+      bleed = this.p.bleeding * (this.coag ? 0.03 + 0.6 * ci : this.residualBleeding);
+    } else bleed *= 1 + 0.8 * ci;
+    if (this.coag) this.coag.bleedRate = bleed;
     const leak = this.p.capillaryLeak / 60;
     // In der Vorlaufphase (Zeit seit dem Ereignis) zählt der Blutverlust nur fürs Gesamtvolumen; der Ausgangszustand
     // des Kreislaufs wird über das gestresste Volumen der Stufe festgelegt (sonst hinge er von der Vorlaufdauer ab).
     if (!this.warmingUp) c.vsBase -= (bleed + leak) * dtMin;
     c.bloodVolume -= (bleed + leak) * dtMin;
+  }
+
+  // ------------------------------------------------------------------ Gerinnung (Trauma, ab Szenario-Mindeststufe)
+  /**
+   * Vereinfachtes Gerinnungsmodell für den blutenden Traumapatienten (traumainduzierte Koagulopathie):
+   * Fibrinogen (g/l), Thrombozyten (/nl), Quick (%), ionisiertes Calcium (mmol/l), Temperatur, pH, Hyperfibrinolyse.
+   * Verlust/Verbrauch über die Blutung, Verdünnung durch Kristalloide und EK, Zufuhr durch FFP, TK, Fibrinogen, PZB, Calcium.
+   * Alle Raten sind Kalibrierung (keine Validierung), Schwellen der Therapie folgen der Europäischen Leitlinie 2023.
+   */
+  _initCoag() {
+    const cfg = this.scenario.coagulation;
+    if (!cfg || this.difficulty.id < (cfg.minLevel ?? 99)) return null;
+    const b = cfg.byLevel?.[this.difficulty.id] ?? {};
+    this.met.temp = b.temp ?? 36;
+    return { fib: b.fib ?? 2, plt: b.plt ?? 200, quick: b.quick ?? 80, ica: b.ica ?? 1.1, fibrinolysis: b.fibrinolysis ?? 0,
+      txaAt: null, warming: false, warmFluids: false, impair: 0, bleedRate: 0, injuryAgoMin: cfg.injuryAgoMin ?? 45,
+      given: { fibG: 0, ffpMl: 0, pltMl: 0, prbcMl: 0, pccIE: 0, caMmol: 0 }, minFib: b.fib ?? 2, minIca: b.ica ?? 1.1 };
+  }
+
+  /** Zufuhr: Konzentrationen im zirkulierenden Volumen mischen; kalte Infusionen kühlen (ohne Infusionswärmer). */
+  _coagInflow(type, v) {
+    const k = this.coag, bv = this.circ.bloodVolume;
+    const src = { crystalloid: { fib: 0, plt: 0, quick: 0 }, prbc: { fib: 0.2, plt: 0, quick: 10 }, ffp: { fib: 2.3, plt: 0, quick: 90 }, plt: { fib: 1.5, plt: 900, quick: 60 } }[type] ?? { fib: 0, plt: 0, quick: 0 };
+    const eff = type === 'crystalloid' ? v * (this.p.capillaryLeak > 0 ? 0.3 : 0.5) : v * 0.9;
+    for (const x of ['fib', 'plt', 'quick']) k[x] = (k[x] * bv + src[x] * eff) / (bv + eff);
+    // Citrat aus Blutprodukten senkt das ionisierte Calcium (Kalibrierung: ca. −0,08 mmol/l pro 300 ml)
+    if (type !== 'crystalloid') k.ica -= 0.08 * (v / 0.3) * (4.5 / Math.max(bv, 2.5));
+    // Wärmebilanz: Kristalloid ca. 20 °C, Blutprodukte aus dem Kühlschrank ca. 4 °C (TK raumtemperiert); spezifische Wärme ≈ 3,5 kJ/(kg·K)
+    if (!k.warmFluids) { const tIn = type === 'crystalloid' || type === 'plt' ? 21 : 4; this.met.temp -= (v * (37 - tIn) * 4.18) / (this.patient.weightKg * 3.5); }
+    if (type === 'ffp') k.given.ffpMl += v * 1000; if (type === 'plt') k.given.pltMl += v * 1000; if (type === 'prbc') k.given.prbcMl += v * 1000;
+  }
+
+  _updateCoag(dtMin) {
+    const k = this.coag;
+    if (!k || this.warmingUp) return;
+    // Verbrauch an der Wundfläche und Hyperfibrinolyse (bis Tranexamsäure)
+    const b = k.bleedRate ?? 0;
+    k.fib -= (0.45 * b + (k.txaAt === null ? k.fibrinolysis : 0)) * dtMin;
+    k.plt -= 20 * b * dtMin;
+    k.quick -= 12 * b * dtMin;
+    // Citratabbau in der Leber: Erholung des iCa Richtung 1,15 mmol/l, im Schock verlangsamt
+    const liver = clamp((this.circ.map - 45) / 25, 0.1, 1);
+    k.ica += (1.15 - k.ica) * (1 - Math.exp(-dtMin * liver / 30));
+    k.fib = clamp(k.fib, 0.2, 6); k.plt = clamp(k.plt, 5, 600); k.quick = clamp(k.quick, 10, 120); k.ica = clamp(k.ica, 0.5, 1.6);
+    k.minFib = Math.min(k.minFib, k.fib); k.minIca = Math.min(k.minIca, k.ica);
+    const comp = {
+      fibrinogen: 0.6 * clamp((1.8 - k.fib) / 1.2, 0, 1),
+      thrombozyten: 0.4 * clamp((80 - k.plt) / 60, 0, 1),
+      faktoren: 0.4 * clamp((60 - k.quick) / 40, 0, 1),
+      calcium: 0.35 * clamp((1.05 - k.ica) / 0.3, 0, 1),
+      hypothermie: 0.35 * clamp((35.5 - this.met.temp) / 2.5, 0, 1),
+      azidose: 0.3 * clamp((7.25 - this.met.ph) / 0.2, 0, 1),
+      fibrinolyse: k.txaAt === null && k.fibrinolysis > 0 ? 0.3 : 0,
+    };
+    k.components = comp;
+    k.impair = 1 - Object.values(comp).reduce((a, x) => a * (1 - x), 1);
+  }
+
+  _coagLabValues() {
+    const k = this.coag, n = (sd) => gaussian(this.rng) * sd;
+    const quick = clamp(k.quick + n(1.5), 10, 120);
+    // INR aus Quick (vereinfachte Umrechnung, Modellannahme)
+    const inr = clamp(1 + (100 - quick) / 50 + Math.max(0, (60 - quick) / 25), 0.9, 6);
+    const aptt = 30 + Math.max(0, 70 - quick) * 0.9 + 10 * clamp((1.0 - k.fib) / 0.8, 0, 1);
+    return { quick: Math.round(quick), inr: +inr.toFixed(2), aptt: Math.round(aptt + n(1)), fib: +(k.fib + n(0.05)).toFixed(2), plt: Math.round(k.plt + n(3)) };
   }
 
   /** Sauerstoffbedarf und CO2-Produktion: Grundumsatz × (Fieber, Stress, β-Mimetika) + Atemarbeit. */
@@ -1682,8 +1837,14 @@ class Simulation {
     const d = this.drugs;
     const anti = clamp(d.antipyretic.ce, 0, 1);
     const fever = Math.max(0, this.p.temperature - 37);
-    const target = 37 + fever * (1 - 0.8 * anti) + Math.min(0, this.p.temperature - 37);
-    m.temp += (target - m.temp) * (1 - Math.exp(-dtMin / 25));
+    if (this.coag && !this.warmingUp) {
+      // Traumapatient: Auskühlung ohne Wärmeerhalt (ca. 0,6 °C/h, Kalibrierung), aktive Wärmung ca. 1 °C/h; kalte Infusionen s. _coagInflow
+      m.temp += (this.coag.warming ? 1.0 : -0.6) * dtMin / 60;
+      m.temp = clamp(m.temp, 31, 37.2);
+    } else if (!this.coag) {
+      const target = 37 + fever * (1 - 0.8 * anti) + Math.min(0, this.p.temperature - 37);
+      m.temp += (target - m.temp) * (1 - Math.exp(-dtMin / 25));
+    }
 
     const feverFactor = 0.1 * (m.temp - 37);
     const relief = clamp(0.7 * this.opioid + 0.5 * clamp(this.hypnosis, 0, 1), 0, 0.9);
@@ -2091,6 +2252,8 @@ class Simulation {
       if (g.paco2 > 60 && !this.paralyzed) f.push('Schweißig, gerötete Gesichtshaut');
       if (m.temp >= 38.5) f.push('Fieberhaft, Schüttelfrost anamnestisch');
       if (this.p.bleeding > 0) f.push('Prellmarken und Schürfwunden an Thorax und Becken');
+      if (this.coag && this.coag.impair > 0.3) f.push('Diffuses Nachsickern aus Schürfwunden und Punktionsstellen (Hinweis auf Koagulopathie)');
+      if (this.coag && this.met.temp < 35.5) f.push(`Kühle Haut, Kältezittern${this.coag.warming ? ' – Wärmeerhalt läuft' : ' – kein Wärmeerhalt'}`);
     } else return null;
     return f;
   }
@@ -2150,6 +2313,11 @@ class Simulation {
     const last = this.resp.last;
     const ctrl = ['VC', 'PC'].includes(this.settings.mode);
     switch (id) {
+      case 'fibrinogen': return this.coag ? this.coag.fib : null;
+      case 'platelets': return this.coag ? this.coag.plt : null;
+      case 'ica': return this.coag ? this.coag.ica : null;
+      case 'temperature': return this.met.temp;
+      case 'tempOk': return this.met.temp >= 36 || (!!this.coag?.warming && this.met.temp >= 34.5);
       case 'airwaySecured': return this.airway === 'tube';
       case 'spo2': return this.gas.sao2 * 100;
       case 'spo2Rounded': return Math.round(this.gas.sao2 * 100);
@@ -2209,7 +2377,7 @@ class Simulation {
   }
 
   _evaluateCriteria() {
-    const crit = (this.scenario.completion?.criteria ?? []).map((c) => this._criterionFor(c));
+    const crit = (this.scenario.completion?.criteria ?? []).filter((c) => !(c.minLevel > this.difficulty.id)).map((c) => this._criterionFor(c));
     return crit.map((c) => {
       const value = this._metric(c.metric);
       let met;
@@ -2368,7 +2536,9 @@ class Simulation {
     const comp = this.scenario.completion;
     if (!comp) return [];
     const done = this.log.filter((l) => l.type === 'action' && l.data?.action);
-    return comp.checklist.map((c) => {
+    return comp.checklist.filter((c) => !(c.minLevel > this.difficulty.id)).map((c) => {
+      if (c.onlyIfIndication === 'fibLow' && !(this.coag && this.coag.minFib <= 1.5)) return { id: c.id, label: c.label, applicable: false, done: false };
+      if (c.onlyIfIndication === 'icaLow' && !(this.coag && this.coag.minIca < 1.0)) return { id: c.id, label: c.label, applicable: false, done: false };
       if (c.onlyIfEvent && !this.firedEvents.has(c.onlyIfEvent)) return { id: c.id, label: c.label, applicable: false, done: false };
       if (c.onlyIfIndication === 'prone' && this.escalation.proneIndicatedAt === null) return { id: c.id, label: c.label, applicable: false, done: false };
       // Atemunterstützung nur gefordert, wenn die Basistherapie (O2, Inhalation, Volumen …) nicht stabilisiert hat
@@ -2757,7 +2927,7 @@ class Simulation {
     const ready = this.labs.pending.filter((l) => this.t >= l.readyAt);
     for (const l of ready) {
       this.labs.results.push(l);
-      this._log('lab', 'BGA-Ergebnis liegt vor', { lab: l.values });
+      this._log('lab', l.kind === 'coag' ? 'Gerinnungslabor liegt vor' : 'BGA-Ergebnis liegt vor', { lab: l.values });
     }
     this.labs.pending = this.labs.pending.filter((l) => this.t < l.readyAt);
   }
@@ -2949,6 +3119,28 @@ class Simulation {
           case 'piptaz_iv': case 'meropenem_iv': this.antibioticAt ??= this.t; return ok(`${lbl} – Wirkung im Simulator nicht messbar, wird als Maßnahme gewertet`);
           case 'paracetamol_iv': d.antipyretic.cp = Math.min(d.antipyretic.cp + 1, 1.3); return ok(lbl);
           case 'metamizole_iv': d.antipyretic.cp = Math.min(d.antipyretic.cp + dose, 1.3); d.metamizole.cp += dose; return ok(lbl);
+          case 'txa_iv': {
+            if (this.coag) {
+              const since = this.coag.injuryAgoMin + this.t / 60;
+              if (since > 180) return ok(`${lbl} – Hinweis: mehr als 3 h nach dem Trauma (${Math.round(since)} min). Nach 3 h kein Nutzen, eher Schaden (CRASH-2).`);
+              this.coag.txaAt ??= this.t;
+            }
+            return ok(`${lbl} über 10 min, danach 1 g über 8 h (Perfusor)`);
+          }
+          case 'fibrinogen_iv': {
+            // Recovery ca. 60 % im Plasmavolumen (Plasma ≈ Blutvolumen × (1 − Hkt)), Kalibrierung
+            if (this.coag) { const pv = this.circ.bloodVolume * (1 - this.p.hb * 0.03); this.coag.fib += (0.6 * dose) / pv; this.coag.given.fibG += dose; }
+            return ok(lbl);
+          }
+          case 'pcc_iv': {
+            if (this.coag) { this.coag.quick = Math.min(110, this.coag.quick + dose / kg); this.coag.given.pccIE += dose; }
+            return ok(`${lbl} (${Math.round(dose / kg)} IE/kg)`);
+          }
+          case 'cacl_iv': case 'cagluc_iv': {
+            const mmol = m.id === 'cacl_iv' ? dose * 0.68 : dose * 0.225;
+            if (this.coag) { this.coag.ica = Math.min(1.45, this.coag.ica + mmol * 0.022 * (4.5 / Math.max(this.circ.bloodVolume, 2.5))); this.coag.given.caMmol += mmol; }
+            return ok(`${lbl} (${mmol.toFixed(1).replace('.', ',')} mmol Ca²⁺)`);
+          }
         }
         return fail('Medikament im Modell nicht hinterlegt');
       }
@@ -3006,10 +3198,10 @@ class Simulation {
         if (vol <= 0 || vol > 5) return fail('Ungültiges Volumen (1–5000 ml)');
         // Laufrate in ml/h (bevorzugt) oder Dauer in min; Druckinfusion max. ca. 6000 ml/h (Modellgrenze)
         const rateMlH = Number(a.rateMlH) > 0 ? clamp(Number(a.rateMlH), 10, 6000) : (vol * 1000 * 60) / Math.max(Number(a.durationMin) || 10, 1);
-        const type = a.fluid === 'prbc' ? 'prbc' : 'crystalloid';
+        const type = ['prbc', 'ffp', 'plt'].includes(a.fluid) ? a.fluid : 'crystalloid';
         const id = (this.drugs.fluidSeq = (this.drugs.fluidSeq ?? 0) + 1);
         this.drugs.fluids.push({ id, type, volume: vol, remaining: vol, rate: rateMlH / 1000 / 60, startedAt: this.t });
-        const name = type === 'prbc' ? 'Erythrozytenkonzentrat' : 'Kristalloid';
+        const name = FLUID_NAMES[type];
         return ok(`${name} ${Math.round(vol * 1000)} ml mit ${Math.round(rateMlH)} ml/h (Dauer ca. ${Math.round((vol * 1000 * 60) / rateMlH)} min)`);
       }
       case 'fluidRate': {
@@ -3017,13 +3209,13 @@ class Simulation {
         if (!f) return fail('Infusion läuft nicht mehr');
         const rateMlH = clamp(Number(a.rateMlH) || 0, 10, 6000);
         f.rate = rateMlH / 1000 / 60;
-        return ok(`${f.type === 'prbc' ? 'EK' : 'Kristalloid'}: Laufrate ${Math.round(rateMlH)} ml/h (Rest ${Math.round(f.remaining * 1000)} ml)`);
+        return ok(`${FLUID_SHORT[f.type]}: Laufrate ${Math.round(rateMlH)} ml/h (Rest ${Math.round(f.remaining * 1000)} ml)`);
       }
       case 'fluidStop': {
         const f = this.drugs.fluids.find((x) => x.id === Number(a.id));
         if (!f) return fail('Infusion läuft nicht mehr');
         this.drugs.fluids = this.drugs.fluids.filter((x) => x !== f);
-        return ok(`${f.type === 'prbc' ? 'EK' : 'Kristalloid'} gestoppt (${Math.round((f.volume - f.remaining) * 1000)} von ${Math.round(f.volume * 1000)} ml gelaufen)`);
+        return ok(`${FLUID_SHORT[f.type]} gestoppt (${Math.round((f.volume - f.remaining) * 1000)} von ${Math.round(f.volume * 1000)} ml gelaufen)`);
       }
       case 'intubate': {
         if (this.airway === 'tube') return fail('Patient ist bereits intubiert');
@@ -3251,9 +3443,35 @@ class Simulation {
         this.nibp.intervalSec = clamp(Number(a.seconds) || 180, 60, 900);
         return ok(`NIBP-Intervall ${this.nibp.intervalSec / 60} min`);
       }
+      case 'coagLab': {
+        if (!this.coag) return fail('Gerinnungslabor in diesem Fall nicht vorgesehen');
+        const delay = this.scenario.coagulation.labDelaySec ?? 1200;
+        this.labs.pending.push({ kind: 'coag', drawnAt: this.t, readyAt: this.t + delay, values: this._coagLabValues() });
+        return ok(`Gerinnungslabor abgenommen (Quick/INR, aPTT, Fibrinogen nach Clauss, Thrombozyten) – Ergebnis in ca. ${Math.round(delay / 60)} min`);
+      }
+      case 'warming': {
+        if (!this.coag) return ok('Wärmeerhalt (Decken)');
+        this.coag.warming = true; this.coag.warmFluids = true;
+        return ok('Wärmeerhalt: Warmluftdecke, Raumtemperatur erhöht, Infusionswärmer für alle Infusionen und Blutprodukte');
+      }
+      case 'setTargets': {
+        const quiz = this._targetQuiz();
+        if (!quiz.length) return fail('Für diesen Fall/Stufe keine eigenen Zielwerte vorgesehen');
+        const t = {};
+        for (const q of quiz) {
+          const v = a.targets?.[q.id];
+          if (!v) continue;
+          const min = v.min === '' || v.min === undefined || v.min === null ? null : Number(v.min);
+          const max = v.max === '' || v.max === undefined || v.max === null ? null : Number(v.max);
+          if ((min !== null && !Number.isFinite(min)) || (max !== null && !Number.isFinite(max))) return fail(`${q.label}: ungültiger Wert`);
+          if (min !== null || max !== null) t[q.id] = { min, max };
+        }
+        this.learnerTargets = { at: this.t, values: t };
+        return ok(`Eigene Zielwerte festgelegt (${Object.keys(t).length} von ${quiz.length})`);
+      }
       case 'abg': {
         const values = this._abgValues();
-        this.labs.pending.push({ drawnAt: this.t, readyAt: this.t + this.difficulty.labDelaySec, values });
+        this.labs.pending.push({ kind: 'abg', drawnAt: this.t, readyAt: this.t + this.difficulty.labDelaySec, values });
         return ok('BGA abgenommen');
       }
       case 'inspHold': {
@@ -3302,6 +3520,7 @@ class Simulation {
       sao2: Math.round(g.sao2 * 100),
       fio2: +this.fio2.toFixed(2),
       pfRatio: Math.round(g.pao2 / this.fio2),
+      ...(this.coag ? { ica: +(this.coag.ica + n(0.01)).toFixed(2) } : {}),
     };
   }
 
@@ -3532,6 +3751,40 @@ class Simulation {
       critical: this._criticalAnalysis(),
       adjustedTargets: this.outcome.adjusted ?? this._evaluateCriteria().filter((c) => c.adjusted).map((c) => ({ label: c.label, originalLabel: c.adjusted.originalLabel, reason: c.adjusted.reason })),
       bestPossible: this.outcome.status === 'solved' && !this.errors.length,
+      targetQuiz: this._targetQuizResult(),
+      coag: this.coag ? { components: { ...this.coag.components }, txaAt: this.coag.txaAt, given: { ...this.coag.given }, warming: this.coag.warming, injuryAgoMin: this.coag.injuryAgoMin } : null,
+    };
+  }
+
+  /** Eigene Zielwerte (ab Szenario-Mindeststufe): Liste der abgefragten Parameter mit Leitlinienwert und Quelle. */
+  _targetQuiz() {
+    const tq = this.scenario.targetQuiz;
+    if (!tq || this.difficulty.id < (tq.minLevel ?? 99)) return [];
+    return tq.items;
+  }
+
+  /** Vergleich: eigene Zielwerte ↔ Leitlinie, dazu der erreichte Wert am Ende. */
+  _targetQuizResult() {
+    const items = this._targetQuiz();
+    if (!items.length) return null;
+    const own = this.learnerTargets?.values ?? {};
+    const near = (a, b, tol) => a !== null && a !== undefined && b !== null && b !== undefined && Math.abs(a - b) <= tol + 1e-9;
+    return {
+      setAt: this.learnerTargets?.at ?? null,
+      citations: this.scenario.targetQuiz.citations ?? [],
+      items: items.map((q) => {
+        const o = own[q.id] ?? null;
+        let verdict = 'missing';
+        if (o) {
+          const okMin = q.ref.min === undefined || (q.accept?.min ? o.min !== null && o.min >= q.accept.min[0] - 1e-9 && o.min <= q.accept.min[1] + 1e-9 : near(o.min, q.ref.min, q.tol ?? 0));
+          const okMax = q.ref.max === undefined || (q.accept?.max ? o.max !== null && o.max >= q.accept.max[0] - 1e-9 && o.max <= q.accept.max[1] + 1e-9 : near(o.max, q.ref.max, q.tol ?? 0));
+          verdict = okMin && okMax ? 'ok' : 'off';
+        }
+        const v = this._metric(q.metric);
+        const val = typeof v === 'number' ? +v.toFixed(q.dec ?? 1) : null;
+        const inOwn = !q.threshold && o && val !== null ? (o.min === null || val >= o.min) && (o.max === null || val <= o.max) : null;
+        return { id: q.id, label: q.label, unit: q.unit, own: o, ref: q.ref, refText: q.refText, source: q.source, note: q.note, verdict, value: val, inOwn };
+      }),
     };
   }
 

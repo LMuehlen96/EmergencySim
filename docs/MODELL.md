@@ -1,6 +1,6 @@
 # Physiologie-Engine Beatmung & Kreislauf – Modellbeschreibung
 
-Stand: 03.12.2026 · Version 0.11.1 (Prototyp)
+Stand: 03.12.2026 · Version 0.12.0 (Prototyp)
 
 > Lehr- und Forschungsmodell. Keine Medizinprodukt-Software, nicht für klinische Entscheidungen oder Dosierungen. Alle Werte mit dem Vermerk **Kalibrierung** sind Annahmen des Modells, die so gewählt wurden, dass sich das Verhalten qualitativ plausibel ergibt. Sie sind **keine** Literaturwerte und müssen vor einem Produkteinsatz fachlich geprüft werden.
 
@@ -579,3 +579,21 @@ sim.debrief();                   // Auswertung
 43. Tuxen DV, Lane S. The effects of ventilatory pattern on hyperinflation, airway pressures, and circulation in mechanical ventilation of patients with severe air-flow obstruction. Am Rev Respir Dis 1987;136:872–9.
 
 Hinweis zu 32–43: Bibliografische Angaben und Kennwerte stammen aus einer KI-gestützten Literaturrecherche (12/2026). Vor einer Veröffentlichung sind sie gegen die Originalarbeiten zu prüfen.
+
+
+## Gerinnung beim Polytrauma (ab Version 0.12.0, Stufe 3–4)
+
+Alle Raten und Ausgangswerte sind **Kalibrierung** (keine Validierung gegen Patientendaten). Therapieschwellen und -dosen folgen der Europäischen Leitlinie, 6. Aufl. (Rossaint et al., Crit Care 2023;27:80).
+
+| Größe | Stufe 3 | Stufe 4 | Dynamik im Modell |
+|---|---|---|---|
+| Fibrinogen (g/l) | 1,6 | 1,2 | Verbrauch 0,45 × Blutungsrate (l/min) pro min; Hyperfibrinolyse Stufe 4: −0,02 g/l/min bis Tranexamsäure; Verdünnung; FFP 2,3 g/l; Konzentrat: 0,6 × Dosis / Plasmavolumen |
+| Thrombozyten (/nl) | 160 | 120 | Verbrauch 20 × Blutungsrate; Verdünnung; TK ca. 900/nl im Beutel |
+| Quick (%) | 68 | 55 | Verbrauch 12 × Blutungsrate; Verdünnung; FFP 90 %; PPSB +1 % pro IE/kg |
+| iCa (mmol/l) | 1,05 | 0,98 | Citrat: −0,08 pro 300 ml Blutprodukt; Erholung Richtung 1,15 (τ 30 min, im Schock langsamer); CaCl₂ 10 ml +0,15 |
+| Temperatur (°C) | 35,8 | 35,2 | ohne Wärmeerhalt −0,6 °C/h, mit +1 °C/h; Kristalloid 21 °C bzw. Blutprodukte 4 °C kühlen ohne Infusionswärmer |
+
+- Gerinnungsstörung `1 − Π(1 − i)` aus Fibrinogen, Thrombozyten, Faktoren (Quick), iCa, Hypothermie, Azidose und Hyperfibrinolyse.
+- Blutung vor Kontrolle × (1 + 0,8 × Störung); nach Kontrolle Restblutung = (0,03 + 0,6 × Störung) × Ausgangsblutung.
+- Gerinnungslabor nach ca. 20 min (vereinfacht); INR aus Quick über eine vereinfachte Umrechnung.
+- Leitlinienbezug der Lernziele: R11 (Monitoring), R13 (SBP 80–90 mmHg), R16 (Hb 7–9 g/dl), R18 (Wärme, 36–37 °C), R23 (Tranexamsäure 1 g/10 min, dann 1 g/8 h, innerhalb 3 h), R25 (FFP:EK ≥ 1:2 oder Fibrinogen), R27 (FFP nach PT/aPTT), R28 (PPSB), R29 (Fibrinogen ≤ 1,5 g/l → 3–4 g), R30 (Thrombozyten > 50/nl, SHT > 100/nl), R31 (iCa im Normbereich, CaCl₂).

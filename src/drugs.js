@@ -10,6 +10,7 @@ export const DRUG_GROUPS = [
   { id: 'circ', label: 'Kreislauf' },
   { id: 'abx', label: 'Antiinfektiva' },
   { id: 'misc', label: 'Antipyrese' },
+  { id: 'coag', label: 'Gerinnung' },
 ];
 
 export const DRUG_CATALOG = [
@@ -79,6 +80,27 @@ export const DRUG_CATALOG = [
     prep: '1 g/100 ml', onset: '15–30 min', info: 'Antipyretikum/Analgetikum; max. 4 g/Tag (≥ 50 kg).', model: 'Senkt das Fieber und damit O2-Bedarf und CO2-Produktion.' },
   { id: 'metamizole_iv', group: 'misc', name: 'Metamizol', route: 'i. v. Kurzinfusion', unit: 'g', std: 1, min: 0.5, max: 1, step: 0.5,
     prep: '1 g/2 ml, in 100 ml verdünnt', onset: '15–30 min', info: 'Antipyretisch/analgetisch; Blutdruckabfall bei rascher Gabe möglich.', model: 'Antipyrese, vorübergehender SVR-Abfall.' },
+  // --- Gerinnung (Europäische Leitlinie zur Blutung nach Trauma, 6. Aufl. 2023 – Rossaint et al., Crit Care 2023;27:80)
+  { id: 'txa_iv', group: 'coag', name: 'Tranexamsäure', route: 'i. v.', unit: 'mg', std: 1000, min: 1000, max: 1000, step: 1000,
+    prep: '1 Ampulle = 500 mg/5 ml; 1 g über 10 min, dann 1 g über 8 h', onset: 'sofort',
+    info: 'Antifibrinolytikum. Beim blutenden Traumapatienten so früh wie möglich, innerhalb von 3 h nach dem Trauma (R23, 1A); nicht auf Gerinnungstests warten (1B). Nach 3 h kein Nutzen.',
+    model: 'Beendet die Hyperfibrinolyse (Fibrinogenabbau); Erhaltungsdosis wird angenommen.' },
+  { id: 'fibrinogen_iv', group: 'coag', name: 'Fibrinogenkonzentrat', route: 'i. v.', unit: 'g', std: 4, min: 1, max: 8, step: 1,
+    prep: '1 g bzw. 2 g Trockensubstanz, gelöst', onset: 'sofort',
+    info: 'Bei relevanter Blutung und Fibrinogen ≤ 1,5 g/l (Clauss) bzw. viskoelastischen Zeichen; Initialdosis 3–4 g, weitere Gaben nach Labor (R29). Statt FFP, wenn Fibrinogen das Problem ist (R27).',
+    model: 'Fibrinogenanstieg ca. 0,6 g × Dosis / Plasmavolumen (bei 80 kg etwa +0,2 g/l pro g) – Kalibrierung.' },
+  { id: 'pcc_iv', group: 'coag', name: 'Prothrombinkomplex (PPSB)', route: 'i. v.', unit: 'IE', std: 2000, min: 500, max: 4000, step: 500,
+    prep: 'Flaschen à 500/1000 IE (Faktor IX)', onset: 'sofort',
+    info: 'Bei normalem Fibrinogen und verzögerter Gerinnungsinitiierung erwägen (R28, 2C); Antagonisierung von Vitamin-K-Antagonisten mit 25–50 IE/kg plus Vitamin K (R33). Thromboserisiko.',
+    model: 'Quick-Anstieg ca. 1 % pro IE/kg – Kalibrierung.' },
+  { id: 'cacl_iv', group: 'coag', name: 'Calciumchlorid 10 %', route: 'i. v.', unit: 'ml', std: 10, min: 5, max: 20, step: 5,
+    prep: '10 ml = 1 g CaCl₂·2H₂O = 6,8 mmol Ca²⁺; langsam, möglichst zentral', onset: 'sofort',
+    info: 'Ionisiertes Calcium im Normbereich halten, besonders bei Massivtransfusion; Hypokalzämie mit Calciumchlorid korrigieren (R31, 1C).',
+    model: 'iCa-Anstieg ca. 0,15 mmol/l pro 10 ml – Kalibrierung.' },
+  { id: 'cagluc_iv', group: 'coag', name: 'Calciumgluconat 10 %', route: 'i. v.', unit: 'ml', std: 10, min: 10, max: 30, step: 10,
+    prep: '10 ml = 2,25 mmol Ca²⁺', onset: 'sofort',
+    info: 'Enthält pro ml etwa ein Drittel der Calciummenge von Calciumchlorid 10 %.',
+    model: 'iCa-Anstieg ca. 0,05 mmol/l pro 10 ml – Kalibrierung.' },
 ];
 
 export const drugById = (id) => DRUG_CATALOG.find((d) => d.id === id);

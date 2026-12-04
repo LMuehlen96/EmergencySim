@@ -20,6 +20,24 @@ const titrateFio2 = (s, lo, hi, min = 0.21) => {
   else if (sp > hi && f > min) s.apply({ type: 'setVentilator', fio2: Math.max(min, +(f - 0.05).toFixed(2)) });
 };
 
+// Gerinnungsmanagement nach Europäischer Leitlinie 2023, gesteuert über Labor (Quick, Fibrinogen, Thrombozyten) und BGA (iCa)
+const coagState = new WeakMap();
+function coagExpert(s) {
+  const st = coagState.get(s) ?? { nextLab: 1200, seen: 0, caAt: -1e9 };
+  coagState.set(s, st);
+  if (s.t >= st.nextLab && !s.labs.pending.some((l) => l.kind === 'coag')) { s.apply({ type: 'coagLab' }); st.nextLab = s.t + 1200; }
+  if (!s.labs.pending.some((l) => l.kind === 'abg') && s.t % 300 < 1) s.apply({ type: 'abg' });
+  const coag = s.labs.results.filter((l) => l.kind === 'coag'), abg = s.labs.results.filter((l) => l.kind !== 'coag');
+  const c = coag[coag.length - 1]?.values, a = abg[abg.length - 1];
+  if (c && coag.length > st.seen) {
+    st.seen = coag.length;
+    if (c.fib <= 1.5) s.apply({ type: 'med', id: 'fibrinogen_iv', dose: 4 });
+    else if (c.quick < 50) s.apply({ type: 'med', id: 'pcc_iv', dose: 2000 });
+    if (c.plt < 60) s.apply({ type: 'fluid', fluid: 'plt', volumeMl: 250, rateMlH: 1000 });
+  }
+  if (a?.values.ica !== undefined && a.values.ica < 1.12 && s.t - st.caAt > 600 && a.readyAt > st.caAt) { s.apply({ type: 'med', id: 'cacl_iv', dose: 10 }); st.caAt = s.t; }
+}
+
 export const EXPERT = {
   copd_hypercapnia(s) {
     s.apply({ type: 'abg' }); s.apply({ type: 'nebulize', id: 'combo' }); s.apply({ type: 'setO2Device', device: 'nasal2' });
@@ -92,6 +110,7 @@ export const EXPERT = {
     };
   },
   polytrauma_shock(s) {
+    if (s.coag) { s.apply({ type: 'med', id: 'txa_iv' }); s.apply({ type: 'warming' }); s.apply({ type: 'coagLab' }); }
     s.apply({ type: 'abg' }); s.apply({ type: 'arterialLine' }); s.apply({ type: 'bleedingControl' }); s.apply({ type: 'setO2Device', device: 'nrb15' });
     s.apply({ type: 'fluid', fluid: 'prbc', volumeMl: 600, durationMin: 10 });
     let given = 600;
@@ -101,6 +120,7 @@ export const EXPERT = {
       if (!s.ptx.active && s.gas.sao2 < 0.94 && s.settings.mode === 'OFF' && s.t > 600) s.apply({ type: 'setVentilator', mode: 'NIV', nivMode: 'CPAP', peep: 8, fio2: 0.8 });
       if (s.niv) titrateFio2(s, 95, 98, 0.4);
       if (s.circ.sys < 85 && given < 3000 && !s.drugs.fluids.length) { s.apply({ type: 'fluid', fluid: 'prbc', volumeMl: 300, durationMin: 5 }); given += 300; }
+      if (s.coag) coagExpert(s);
     };
   },
   vf_acs(s) {

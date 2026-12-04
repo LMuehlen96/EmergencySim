@@ -121,6 +121,15 @@ export const SCENARIOS = {
       },
     ],
     targets: { spo2Min: 88, mapMin: 65, vtPerKgMax: 8, pplatMax: 30, drivingPressureMax: 15 },
+    targetQuiz: {
+      minLevel: 3,
+      items: [
+        { id: 'map', label: 'MAP-Ziel im septischen Schock (mindestens)', unit: 'mmHg', metric: 'map', ref: { min: 65 }, tol: 0, dec: 0, refText: '≥ 65 mmHg', source: 'Surviving Sepsis Campaign 2021' },
+        { id: 'vt', label: 'Tidalvolumen bei ARDS (höchstens)', unit: 'ml/kg PBW', metric: 'vtPerKg', ref: { max: 6 }, accept: { max: [6, 6.5] }, refText: '6 ml/kg PBW (Bereich 4–8)', source: 'Lungenprotektive Beatmung (ARDSNet; ATS/ESICM/SCCM 2017)' },
+        { id: 'pplat', label: 'Plateaudruck (höchstens)', unit: 'cmH2O', metric: 'pplat', ref: { max: 30 }, tol: 0, dec: 0, refText: '≤ 30 cmH2O', source: 'ATS/ESICM/SCCM 2017' },
+        { id: 'dp', label: 'Driving Pressure (höchstens)', unit: 'cmH2O', metric: 'drivingPressure', ref: { max: 15 }, tol: 0, dec: 0, refText: '≤ 15 cmH2O (anzustreben)', source: 'Amato et al., NEJM 2015 (Beobachtungsdaten)' },
+      ],
+    },
     completion: {
       stableSeconds: 300,
       timeLimitSec: 5400, // 90 min, nur Stufe 3–4
@@ -228,6 +237,14 @@ export const SCENARIOS = {
       },
     ],
     targets: { spo2Min: 88, spo2Max: 92, mapMin: 65, vtPerKgMax: 8, pplatMax: 30, autoPeepMax: 5 },
+    targetQuiz: {
+      minLevel: 3,
+      items: [
+        { id: 'spo2', label: 'SpO2-Zielbereich bei Hyperkapnie-Risiko', unit: '%', metric: 'spo2', ref: { min: 88, max: 92 }, tol: 0, dec: 0, refText: '88–92 %', source: 'BTS-Leitlinie Sauerstofftherapie 2017' },
+        { id: 'ph', label: 'NIV indiziert bei pH bis …', unit: '', metric: 'ph', threshold: true, ref: { max: 7.35 }, tol: 0.01, dec: 2, refText: 'pH ≤ 7,35 mit PaCO2 > 45 mmHg', source: 'ERS/ATS-Leitlinie NIV bei akuter respiratorischer Insuffizienz 2017' },
+        { id: 'autopeep', label: 'Intrinsischer PEEP unter Beatmung (höchstens)', unit: 'cmH2O', metric: 'autoPeep', ref: { max: 5 }, accept: { max: [5, 8] }, dec: 0, refText: 'möglichst ≤ 5 cmH2O (Exspirationszeit verlängern)', source: 'Simulator-Zielwert, keine Leitlinienzahl' },
+      ],
+    },
     completion: {
       stableSeconds: 300,
       timeLimitSec: 5400, // 90 min, nur Stufe 3–4
@@ -267,6 +284,8 @@ export const SCENARIOS = {
       'Hämorrhagischer Schock ohne Schädel-Hirn-Trauma: permissive Hypotension mit systolisch 80–90 mmHg (MAP 50–60) bis zur Blutungskontrolle, zurückhaltender Volumenersatz, früh Blutprodukte (Europäische Leitlinie 2023). Bei schwerem SHT (GCS ≤ 8) dagegen MAP ≥ 80 mmHg.',
       'Kompensierter Schock: Der Blutdruck bleibt lange normal – steigende Herzfrequenz und schmaler Pulsdruck sind die frühen Zeichen; der Abfall kommt spät und steil.',
       'Narkose und Überdruckbeatmung können einen hypovolämen Kreislauf dekompensieren.',
+      'Gerinnung (Stufe 3–4): Tranexamsäure 1 g über 10 min so früh wie möglich, innerhalb von 3 h (R23). Gerinnung früh und wiederholt messen (Quick/INR, Fibrinogen nach Clauss, Thrombozyten, R11). Fibrinogen ≤ 1,5 g/l bei relevanter Blutung: 3–4 g Fibrinogenkonzentrat (R29). Alternativ initial FFP:EK mindestens 1:2 (R25). Thrombozyten > 50/nl, bei SHT > 100/nl (R30). Ionisiertes Calcium im Normbereich, Calciumchlorid bei Hypokalzämie (R31). Auskühlung verhindern, Ziel 36–37 °C (R18). Hb-Ziel bei Transfusion 7–9 g/dl (R16). Quelle: Europäische Leitlinie, 6. Aufl. 2023.',
+      'Kristalloide und kalte Blutprodukte verdünnen Gerinnungsfaktoren und kühlen aus; Citrat aus Blutprodukten senkt das ionisierte Calcium. Azidose, Hypothermie und Koagulopathie verstärken sich gegenseitig.',
     ],
     summary:
       '34-jähriger Motorradfahrer, Thoraxtrauma und Beckenverletzung, Tachykardie und Hypotonie.',
@@ -275,12 +294,22 @@ export const SCENARIOS = {
     vignette: {
       setting: 'Schockraum, Voranmeldung über die Leitstelle',
       text: [
-        '34-jähriger Motorradfahrer, Kollision mit einem Pkw bei etwa 70 km/h, mehrere Meter weggeschleudert. Helm getragen, am Unfallort ansprechbar.',
+        '34-jähriger Motorradfahrer, Kollision mit einem Pkw bei etwa 70 km/h, mehrere Meter weggeschleudert. Helm getragen, am Unfallort ansprechbar. Unfallzeitpunkt vor ca. 45 min, prähospital keine Tranexamsäure.',
         'Der Patient klagt über starke Schmerzen im Becken und in der linken Brustkorbseite. Keine Vorerkrankungen, keine Dauermedikation bekannt.',
         'Befund bei Übergabe: blass, kaltschweißig, Prellmarke an der linken Thoraxwand, Becken druckschmerzhaft. Zwei periphere Zugänge, Sauerstoff über Reservoirmaske, Beckenschlinge noch nicht angelegt. Aktuelle Vitalparameter: siehe Monitor.',
       ],
     },
     initial: { o2Device: 'nrb15' },
+    // Traumainduzierte Koagulopathie (nur Stufe 3–4). Ausgangswerte und Raten sind Kalibrierung.
+    coagulation: {
+      minLevel: 3,
+      injuryAgoMin: 45,
+      labDelaySec: 1200,
+      byLevel: {
+        3: { fib: 1.6, plt: 160, quick: 68, ica: 1.05, temp: 35.8, fibrinolysis: 0 },
+        4: { fib: 1.2, plt: 120, quick: 55, ica: 0.98, temp: 35.2, fibrinolysis: 0.02 },
+      },
+    },
     params: {
       ptxSide: 'links',
       complianceOpen: [0.06, 0.045],
@@ -314,16 +343,20 @@ export const SCENARIOS = {
         effect: { tensionPneumothorax: true },
         resolvedBy: 'decompress',
       },
-      {
-        id: 'coagulopathy',
-        minLevel: 4,
-        trigger: { type: 'time', seconds: { 4: 0 } },
-        title: 'Traumainduzierte Koagulopathie',
-        effect: { residualBleedingAfterControl: 0.3 },
-        silent: true,
-      },
     ],
     targets: { spo2Min: 92, mapMin: 55 },
+    targetQuiz: {
+      minLevel: 3,
+      citations: ['EU-Leitlinie 2023 = The European guideline on management of major bleeding and coagulopathy following trauma: sixth edition. Rossaint R et al., Crit Care 2023;27:80. R = Empfehlungsnummer, Grad in Klammern.'],
+      items: [
+        { id: 'sbp', label: 'Blutdruck systolisch bis zur Blutungskontrolle (kein SHT)', unit: 'mmHg', metric: 'sbp', ref: { min: 80, max: 90 }, tol: 5, dec: 0, refText: '80–90 mmHg (MAP 50–60)', source: 'EU-Leitlinie 2023, R13 (1B)', note: 'Bei schwerem SHT (GCS ≤ 8) dagegen MAP ≥ 80 mmHg.' },
+        { id: 'hb', label: 'Hb-Zielbereich bei Transfusion', unit: 'g/dl', metric: 'hb', ref: { min: 7, max: 9 }, tol: 0.5, refText: '7–9 g/dl', source: 'EU-Leitlinie 2023, R16 (1C)' },
+        { id: 'fib', label: 'Fibrinogen: substituieren bei Werten bis …', unit: 'g/l', metric: 'fibrinogen', threshold: true, ref: { max: 1.5 }, accept: { max: [1.5, 2.0] }, dec: 2, refText: '≤ 1,5 g/l (Clauss) bei relevanter Blutung', source: 'EU-Leitlinie 2023, R29 (1C)', note: 'Manche viskoelastisch gesteuerten Algorithmen verwenden < 2 g/l (in der Leitlinie zitiert); als richtig gewertet: 1,5–2,0.' },
+        { id: 'plt', label: 'Thrombozyten mindestens', unit: '/nl', metric: 'platelets', ref: { min: 50 }, accept: { min: [50, 60] }, dec: 0, refText: '> 50/nl (bei SHT > 100/nl)', source: 'EU-Leitlinie 2023, R30 (2C)' },
+        { id: 'ica', label: 'Ionisiertes Calcium Zielbereich', unit: 'mmol/l', metric: 'ica', ref: { min: 1.1, max: 1.3 }, tol: 0.05, dec: 2, refText: 'Normbereich 1,1–1,3 mmol/l', source: 'EU-Leitlinie 2023, R31 (1C, Normbereich aus der Begründung)' },
+        { id: 'temp', label: 'Körperkerntemperatur Ziel', unit: '°C', metric: 'temperature', ref: { min: 36, max: 37 }, tol: 0.3, refText: '36–37 °C', source: 'EU-Leitlinie 2023, R18 (1C, Zielbereich aus der Begründung)' },
+      ],
+    },
     completion: {
       stableSeconds: 300,
       timeLimitSec: 5400, // 90 min, nur Stufe 3–4
@@ -334,6 +367,10 @@ export const SCENARIOS = {
         { id: 'sbp', label: 'Systolisch ≥ 80 mmHg', metric: 'sbp', min: 80 },
         { id: 'spo2', label: 'SpO2 ≥ 94 %', metric: 'spo2', min: 94 },
         { id: 'hb', label: 'Hb ≥ 7 g/dl', metric: 'hb', min: 7 },
+        // Gerinnung ab Stufe 3 (Europäische Leitlinie 2023: R29 Fibrinogen, R31 iCa im Normbereich, R18 Temperatur 36–37 °C)
+        { id: 'fib', label: 'Fibrinogen > 1,5 g/l', metric: 'fibrinogen', min: 1.5, minLevel: 3 },
+        { id: 'ica', label: 'Ionisiertes Calcium ≥ 1,1 mmol/l', metric: 'ica', min: 1.1, minLevel: 3 },
+        { id: 'temp', label: 'Körpertemperatur ≥ 36 °C oder steigend unter Wärmung', metric: 'tempOk', equals: true, minLevel: 3 },
       ],
       checklist: [
         { id: 'bleed', label: 'Blutungskontrolle eingeleitet', action: 'bleedingControl' },
@@ -341,12 +378,18 @@ export const SCENARIOS = {
         { id: 'decomp', label: 'Thoraxentlastung', action: 'decompress', onlyIfEvent: 'tension_ptx' },
         { id: 'abg', label: 'BGA abgenommen', action: 'abg' },
         { id: 'art', label: 'Arterielle Druckmessung', action: 'arterialLine' },
+        { id: 'txa', label: 'Tranexamsäure früh (innerhalb von 15 min nach Aufnahme)', action: 'med', ids: ['txa_iv'], withinSec: 900, minLevel: 3 },
+        { id: 'coaglab', label: 'Gerinnungslabor abgenommen', action: 'coagLab', withinSec: 600, minLevel: 3 },
+        { id: 'warm', label: 'Wärmeerhalt/Infusionswärmer', action: 'warming', minLevel: 3 },
+        { id: 'fibsub', label: 'Fibrinogen substituiert (Fibrinogen ≤ 1,5 g/l)', action: 'med', ids: ['fibrinogen_iv'], onlyIfIndication: 'fibLow', minLevel: 3 },
+        { id: 'ca', label: 'Calcium substituiert (iCa < 1,0 mmol/l)', action: 'med', ids: ['cacl_iv', 'cagluc_iv'], onlyIfIndication: 'icaLow', minLevel: 3 },
       ],
       criticalErrors: ['missedTensionPtx', 'lateBleedingControl', 'crystalloidExcess', 'severeHypoxemia', 'sustainedHypotension', 'paralysisWithoutHypnosis', 'apneaUnventilated'],
     },
     goals: [
       'Blutungskontrolle priorisieren',
       'Volumen- und Transfusionsstrategie, Dilution vermeiden',
+      'Ab Stufe 3: Gerinnungsmanagement (Tranexamsäure, Labor, Fibrinogen, Calcium, Wärme)',
       'Spannungspneumothorax erkennen und entlasten',
     ],
   },
@@ -392,6 +435,14 @@ export const SCENARIOS = {
       },
     ],
     targets: { spo2Min: 94, mapMin: 65 },
+    targetQuiz: {
+      minLevel: 3,
+      items: [
+        { id: 'spo2', label: 'SpO2 nach ROSC', unit: '%', metric: 'spo2Rounded', ref: { min: 94, max: 98 }, tol: 0, dec: 0, refText: '94–98 %', source: 'ERC/ESICM-Leitlinie Postreanimationsbehandlung 2021' },
+        { id: 'paco2', label: 'PaCO2 nach ROSC', unit: 'mmHg', metric: 'paco2', ref: { min: 35, max: 45 }, tol: 0, dec: 0, refText: '35–45 mmHg (Normokapnie)', source: 'ERC/ESICM 2021' },
+        { id: 'map', label: 'MAP nach ROSC (mindestens)', unit: 'mmHg', metric: 'map', ref: { min: 65 }, tol: 0, dec: 0, refText: '> 65 mmHg', source: 'ERC/ESICM 2021' },
+      ],
+    },
     completion: {
       stableSeconds: 300,
       timeLimitSec: 5400,
