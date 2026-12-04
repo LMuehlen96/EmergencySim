@@ -178,7 +178,7 @@ const FLUID_NAMES = { crystalloid: 'Kristalloid', prbc: 'Erythrozytenkonzentrat'
 const FLUID_SHORT = { crystalloid: 'Kristalloid', prbc: 'EK', ffp: 'FFP', plt: 'TK' };
 
 /** Version der Engine (für Feedback und Debriefing). */
-export const ENGINE_VERSION = '0.13.0';
+export const ENGINE_VERSION = '0.14.0';
 
 export class Simulation {
   constructor(scenarioOrId, level = 1, { seed = 1, warmupSec = 900 } = {}) {
@@ -1028,6 +1028,44 @@ export class Simulation {
     k.impair = 1 - Object.values(comp).reduce((a, x) => a * (1 - x), 1);
   }
 
+  /** Spezifikation eines 12-Kanal-EKGs aus Modellzustand und Fallkonfiguration (Zeichnung in ecg12.js). */
+  _ecg12Spec() {
+    const e = this._ecg(), cfg = this.scenario.ecg12 ?? {};
+    const rhythm = e.rhythm === 'ST' || e.rhythm === 'SR' ? 'SR' : e.rhythm;
+    const hr = rhythm === 'VF' || rhythm === 'ASY' ? null : Math.round(e.baseRate ?? this.circ.hr);
+    const lytes = this._electrolytes(() => 0);
+    const k = lytes.k;
+    const features = { axisDeg: 50, ...(cfg.features ?? {}) };
+    const wide = rhythm === 'pVT';
+    const qrs = wide ? 0.16 : features.qrs ?? 0.09;
+    const rr = hr ? 60 / hr : 1;
+    const qtc = (k < 3.6 ? 0.46 : 0.42) + (this.met.temp < 34 ? 0.04 : 0);
+    const qt = qtc * Math.sqrt(rr);
+    const n = (this.ecgs?.length ?? 0) + 1;
+    const organized = rhythm === 'SR' || rhythm === 'PEA';
+    const measure = [
+      `EKG Nr. ${n} · ${Math.floor(this.t / 60)}:${String(Math.round(this.t % 60)).padStart(2, '0')} min`,
+      hr === null ? 'Herzfrequenz: nicht bestimmbar' : `Herzfrequenz ${hr}/min`,
+      organized ? `PQ ${Math.round((features.pr ?? 0.16) * 1000)} ms · QRS ${Math.round(qrs * 1000)} ms · QT ${Math.round(qt * 1000)} ms · QTc ${Math.round(qtc * 1000)} ms (Bazett)` : 'Intervalle nicht messbar',
+      organized ? `QRS-Achse ca. ${features.axisDeg}°` : '',
+      'Automatische Messung ohne Interpretation – Befundung durch dich; Auflösung im Debriefing',
+    ].filter(Boolean);
+    return { n, t: this.t, rhythm, hr, pr: features.pr ?? 0.16, qrs, qt, qtc, k, temp: this.met.temp, vfPP: e.vfPP, features, seed: 17 + n, measure, key: this._ecgKey(rhythm, hr, k, cfg) };
+  }
+
+  /** Lösung (Debriefing): Rhythmus aus dem Modell, Morphologie aus der Fallkonfiguration, Kaliumzeichen aus den Elektrolyten. */
+  _ecgKey(rhythm, hr, k, cfg) {
+    const r = { SR: hr > 100 ? `Sinustachykardie ${hr}/min` : hr < 60 ? `Sinusbradykardie ${hr}/min` : `Sinusrhythmus ${hr}/min`, VF: 'Kammerflimmern', pVT: 'Ventrikuläre Tachykardie (pulslos)', ASY: 'Asystolie', PEA: `Organisierter Rhythmus ${hr}/min ohne Puls (PEA)` }[rhythm] ?? rhythm;
+    const parts = [r];
+    if (rhythm === 'SR' || rhythm === 'PEA') {
+      if (cfg.key) parts.push(cfg.key);
+      if (k > 5.5) parts.push(`hohe, spitze T-Wellen (K⁺ ${k.toFixed(1)} mmol/l)`);
+      if (k < 3.6) parts.push(`flache T-Wellen, U-Wellen, verlängerte QTc (K⁺ ${k.toFixed(1)} mmol/l)`);
+      if (this.met.temp < 32.5) parts.push('Osborn-(J-)Wellen bei Hypothermie');
+    }
+    return parts.join('; ');
+  }
+
   /**
    * Point-of-Care-Sonographie: eFAST (Trauma) bzw. RUSH (Pump – Tank – Pipes) beim Schock.
    * Befunde werden aus dem Modellzustand abgeleitet (Kontraktilität, rechtsatrialer Druck → V. cava, Pneumothorax,
@@ -1788,6 +1826,7 @@ export class Simulation {
     if (!comp) return [];
     const done = this.log.filter((l) => (l.type === 'action' || l.type === 'exam') && l.data?.action);
     return comp.checklist.filter((c) => !(c.minLevel > this.difficulty.id)).map((c) => {
+      if (c.onlyIfIndication === 'afterRosc' && !this.als.rosc.length) return { id: c.id, label: c.label, applicable: false, done: false };
       if (c.onlyIfIndication === 'fibLow' && !(this.coag && this.coag.minFib <= 1.5)) return { id: c.id, label: c.label, applicable: false, done: false };
       if (c.onlyIfIndication === 'icaLow' && !(this.coag && this.coag.minIca < 1.0)) return { id: c.id, label: c.label, applicable: false, done: false };
       if (c.onlyIfEvent && !this.firedEvents.has(c.onlyIfEvent)) return { id: c.id, label: c.label, applicable: false, done: false };
@@ -1803,6 +1842,7 @@ export class Simulation {
       const hit = done.find(
         (l) =>
           types.includes(l.data.action.type) &&
+          (c.onlyIfIndication !== 'afterRosc' || l.t >= this.als.rosc[0]) &&
           (c.mode === undefined || l.data.action.mode === c.mode) &&
           (c.anyMode === undefined || l.data.action.type !== 'setVentilator' || c.anyMode.includes(l.data.action.mode)) &&
           (c.fluid === undefined || l.data.action.fluid === c.fluid) &&
@@ -2668,6 +2708,13 @@ export class Simulation {
         this._log('exam', 'Vigilanz geprüft', { findings: [txt], action: a });
         return { ok: true, message: txt, vigilance: v };
       }
+      case 'ecg12': {
+        if (this.als.cpr && this.t >= this.als.pauseUntil) return fail('12-Kanal-EKG unter laufenden Thoraxkompressionen nicht verwertbar – Rhythmus in der Analysepause beurteilen');
+        const spec = this._ecg12Spec();
+        (this.ecgs ??= []).push(spec);
+        this._log('exam', '12-Kanal-EKG geschrieben', { findings: spec.measure, action: a, ecg: spec.n });
+        return { ok: true, message: '12-Kanal-EKG geschrieben', ecg: spec };
+      }
       case 'sono': {
         const proto = a.protocol === 'rush' ? 'rush' : 'efast';
         const f = this.sonography(proto);
@@ -3081,6 +3128,7 @@ export class Simulation {
       adjustedTargets: this.outcome.adjusted ?? this._evaluateCriteria().filter((c) => c.adjusted).map((c) => ({ label: c.label, originalLabel: c.adjusted.originalLabel, reason: c.adjusted.reason })),
       bestPossible: this.outcome.status === 'solved' && !this.errors.length,
       targetQuiz: this._targetQuizResult(),
+      ecgs: (this.ecgs ?? []).map((e) => ({ n: e.n, t: e.t, key: e.key })),
       alarms: { changes: this.alarmLog.changes, limits: JSON.parse(JSON.stringify(this.alarmLimits)), outside: Object.fromEntries(Object.entries(this.alarmLog.outside).map(([k, v]) => [k, Math.round(v)])), params: ALARM_PARAMS },
       coag: this.coag ? { components: { ...this.coag.components }, txaAt: this.coag.txaAt, given: { ...this.coag.given }, warming: this.coag.warming, injuryAgoMin: this.coag.injuryAgoMin } : null,
     };

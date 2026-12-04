@@ -1,6 +1,6 @@
 # Physiologie-Engine Beatmung & Kreislauf – Modellbeschreibung
 
-Stand: 03.12.2026 · Version 0.13.0 (Prototyp)
+Stand: 03.12.2026 · Version 0.14.0 (Prototyp)
 
 > Lehr- und Forschungsmodell. Keine Medizinprodukt-Software, nicht für klinische Entscheidungen oder Dosierungen. Alle Werte mit dem Vermerk **Kalibrierung** sind Annahmen des Modells, die so gewählt wurden, dass sich das Verhalten qualitativ plausibel ergibt. Sie sind **keine** Literaturwerte und müssen vor einem Produkteinsatz fachlich geprüft werden.
 
@@ -604,3 +604,19 @@ Alle Raten und Ausgangswerte sind **Kalibrierung** (keine Validierung gegen Pati
 - **Elektrolyte** (Ausgangswerte je Fall = Falldesign): K⁺ = K₀ + 0,15 je 0,1 pH unter 7,40 + 0,05 je mmol/l Basendefizit − 0,25 × β2-Effekt; iCa²⁺ = iCa₀ + 0,04 je 0,1 pH unter 7,40 (Trauma Stufe 3–4: aus dem Gerinnungsmodell); Anionenlücke = Na⁺ − Cl⁻ − HCO₃⁻. Koeffizienten: **Kalibrierung**, Größenordnung angelehnt an die klassische Beobachtung, dass metabolische Azidosen Kalium stärker verschieben als respiratorische.
 - **Sonographie:** Pumpe aus der Modell-Kontraktilität (< 0,65 deutlich, < 0,85 leicht–mäßig eingeschränkt; hyperdynam bei RAP < 3 mmHg und HF > 105). V. cava aus dem rechtsatrialen Druck (< 4 schmal/kollabierend, > 11 bzw. Spannungspneu plethorisch); unter Überdruckbeatmung als eingeschränkt verwertbar markiert. Lungen- und FAST-Befunde fallabhängig. Vereinfachte Lehrbefunde.
 - **Alarmgrenzen:** geprüft gegen die angezeigten Werte ohne Messrauschen (RR aus Arterie bzw. letzter NIBP).
+
+
+## 12-Kanal-EKG (ab Version 0.14.0)
+
+Synthetisches Lehr-EKG (`src/ecg12.js`), kein diagnostisches Signal. Jede Welle ist ein räumlicher Vektor (x links, y kaudal, z anterior), projiziert auf die Ableitungsachsen (Extremitäten nach Cabrera-Winkeln, Brustwand in der Horizontalebene, Brustwandamplituden × 1,6); Zeitverlauf als Gauß-Kurven. Amplituden und Zeiten: **Kalibrierung** für typische Lehrbefunde.
+
+Konfiguration je Szenario (`ecg12`):
+
+| Feld | Bedeutung |
+|---|---|
+| `features.axisDeg` | QRS-Achse (Grad, Normal ca. +50°) |
+| `features.st` | ST-Vektor `{ vector: [x, y, z], mV }` – Hebung in Ableitungen in Vektorrichtung, reziproke Senkung gegenüber |
+| `features.hyperacuteT`, `pPulmonale`, `lowVoltage`, `poorRProgression`, `pr`, `qrs` | Morphologie |
+| `key` | Befundtext für die Auflösung im Debriefing |
+
+Aus dem Modell: Rhythmus/Frequenz, QT (QTc 420 ms, 460 ms bei K⁺ < 3,6, +40 ms bei < 34 °C), T-Wellen-Amplitude/Breite und U-Welle aus K⁺, Osborn-Welle < 32,5 °C, Kammerflimmer-Amplitude aus der VF-Dauer.

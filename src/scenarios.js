@@ -77,6 +77,7 @@ export const SCENARIOS = {
       lvNote: 'bei septischer Kardiomyopathie Funktion wiederholt beurteilen',
     },
     lytes: { na: 133, k: 4.8, cl: 102 }, // Elektrolyte zu Fallbeginn (Falldesign)
+    ecg12: { features: { axisDeg: 50 }, key: 'keine ischämietypischen Veränderungen' },
     params: {
       crackles: true,
       complianceOpen: [0.045, 0.03],
@@ -196,6 +197,10 @@ export const SCENARIOS = {
       lung: ['Lunge beidseits: Lungengleiten vorhanden, A-Linien-Muster, keine B-Linien (kein Hinweis auf Lungenödem oder Pneumonie)'],
     },
     lytes: { na: 139, k: 4.3, cl: 94 }, // Elektrolyte zu Fallbeginn (Falldesign)
+    ecg12: { // Falldesign
+      features: { axisDeg: 100, pPulmonale: true, lowVoltage: true, poorRProgression: true },
+      key: 'P pulmonale (überhöhte P-Wellen in II, III, aVF), Rechtslagetyp, Niedervoltage, verzögerte R-Progression – vereinbar mit chronischer Lungenerkrankung (Lungenüberblähung, Rechtsherzbelastung)',
+    },
     params: {
       complianceOpen: [0.07, 0.06],
       rInsp: [12, 18],
@@ -326,6 +331,7 @@ export const SCENARIOS = {
       },
     },
     lytes: { na: 140, k: 3.9, cl: 106 }, // Elektrolyte zu Fallbeginn (Falldesign)
+    ecg12: { features: { axisDeg: 45 }, key: 'keine Ischämiezeichen; Tachykardie als Kompensation des Volumenmangels' },
     params: {
       ptxSide: 'links',
       complianceOpen: [0.06, 0.045],
@@ -437,6 +443,10 @@ export const SCENARIOS = {
       lvNote: 'regionale Wandbewegungsstörung der Vorderwand (Hinweis auf Ischämie, Falldesign)',
     },
     lytes: { na: 138, k: 3.4, cl: 101 }, // Elektrolyte zu Fallbeginn (Falldesign)
+    ecg12: { // Falldesign: akuter Vorderwandinfarkt
+      features: { axisDeg: 30, st: { vector: [0.15, -0.35, 1], mV: 0.25 }, hyperacuteT: true, poorRProgression: true },
+      key: 'ST-Hebungen V1–V4 sowie I/aVL, reziproke ST-Senkungen inferior (III, aVF): akuter Vorderwand-STEMI → sofortige Koronarangiographie',
+    },
     params: {
       contractility: [0.85, 0.75],
       lactate0: [1.8, 2.5],
@@ -479,6 +489,7 @@ export const SCENARIOS = {
         { id: 'adr', label: 'Adrenalin', action: 'arrestDrug' },
         { id: 'airway', label: 'Atemweg/Beatmung im Stillstand (Beutel oder Tubus)', action: ['setVentilator', 'intubate'], anyMode: ['BVM', 'VC', 'PC'], onlyIfIndication: 'arrestVent' },
         { id: 'abg', label: 'BGA nach ROSC', action: 'abg' },
+        { id: 'ecg12', label: '12-Kanal-EKG nach ROSC', action: 'ecg12', onlyIfIndication: 'afterRosc' },
       ],
       criticalErrors: ['severeHypoxemia', 'sustainedHypotension', 'paralysisWithoutHypnosis', 'apneaUnventilated', 'injuriousVentilation'],
     },

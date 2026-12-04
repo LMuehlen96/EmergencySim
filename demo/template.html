@@ -98,7 +98,9 @@ table.sc{border-collapse:collapse;font-size:13px;width:100%}table.sc td{padding:
 button.danger{background:#c62f26;color:#fff;border-color:#c62f26}
 .als.arrest{outline:3px solid var(--warn)}
 .alsinfo{font-size:13px;display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:2px 12px;margin:4px 0 6px}.alsinfo b{font-size:16px}
-@media print{body>*:not(#ov){display:none!important}#ov{position:static;display:block!important;background:none;padding:0}#ov .card{max-height:none;box-shadow:none;border:0}#ov .noprint{display:none}}
+@media print{body:not([data-print=ecg])>*:not(#ov){display:none!important}#ov{position:static;display:block!important;background:none;padding:0}#ov .card{max-height:none;box-shadow:none;border:0}#ov .noprint{display:none}
+  body[data-print=ecg]>*:not(#ecgOv){display:none!important}body[data-print=ecg] #ecgOv{position:static;display:block!important;background:none;padding:0}body[data-print=ecg] #ecgOv .card{max-width:none;max-height:none;box-shadow:none;border:0;padding:0}body[data-print=ecg] #ecgOv .noprint{display:none}body[data-print=ecg] #ecgOv svg{width:100%;height:auto}}
+#ecgOv .card{max-width:1100px}.ecgwrap{overflow:auto;border:1px solid var(--line);border-radius:6px;background:#fff}.ecgwrap svg{display:block;width:100%;height:auto;min-width:760px}.ecgln{font-size:12px;padding:1px 8px;min-height:0;margin-left:4px}.ecgmeta{font-size:13px;margin:4px 0 8px}.ecgmeta span{margin-right:14px}
 .valarm{background:#7a1410;color:#fff;padding:2px 8px;border-radius:4px;font-weight:600;animation:blink 1s steps(2) infinite}
 .curcase{display:flex;flex-direction:column;line-height:1.2;max-width:280px}.curcase b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pick{max-width:820px}
@@ -234,7 +236,7 @@ button.attn{animation:pulse 1.2s ease-in-out infinite}
     <section class="card" aria-labelledby="hExam" data-tab="exam">
       <h2 id="hExam"><span class="abc">U</span>Untersuchen & Diagnostik</h2>
       <div class="row"><button data-exam="B">Atmung (B)</button><button data-exam="C">Kreislauf (C)</button><button data-exam="D">Neurologie (D)</button><button data-exam="E">Exposition (E)</button></div>
-      <div class="row"><button data-sono="efast" title="extended FAST: freie Flüssigkeit, Perikard, Pneumothorax">Sono eFAST</button><button data-sono="rush" title="Rapid Ultrasound in Shock: Pumpe – Tank – Gefäße">Sono RUSH</button></div>
+      <div class="row"><button id="ecgBtn" title="12-Kanal-EKG schreiben (Anzeige und Ausdruck)">12-Kanal-EKG</button><button data-sono="efast" title="extended FAST: freie Flüssigkeit, Perikard, Pneumothorax">Sono eFAST</button><button data-sono="rush" title="Rapid Ultrasound in Shock: Pumpe – Tank – Gefäße">Sono RUSH</button></div>
       <div class="exam" id="examOut" aria-live="polite"></div>
       <div class="row"><button id="abg" class="pri">BGA</button><button id="art">Arterie legen</button><button id="nibp">NIBP jetzt</button>
         <label>NIBP-Intervall<select id="nibpInt"><option value="60">1 min</option><option value="180" selected>3 min</option><option value="300">5 min</option></select></label></div>
@@ -414,6 +416,7 @@ button.attn{animation:pulse 1.2s ease-in-out infinite}
   <div class="lvlist" id="lvList" role="radiogroup" aria-label="Stufe"></div>
   <div class="row" style="margin-top:14px"><button id="pickGo" class="pri">Fall starten</button><button id="pickCancel">Abbrechen</button></div>
 </div></div>
+<div class="ov" id="ecgOv"><div class="card"><div class="row noprint" style="justify-content:space-between"><h2 style="margin:0">12-Kanal-EKG</h2><span style="display:flex;gap:8px;align-items:center"><select id="ecgSel" aria-label="EKG auswählen"></select><button id="ecgPrint" class="pri">Drucken / als PDF</button> <button id="ecgClose">Schließen</button></span></div><div class="ecgmeta" id="ecgMeta"></div><div class="ecgwrap" id="ecgSvg"></div><p class="hint noprint">Synthetisches Lehr-EKG aus dem Modell (25 mm/s, 10 mm/mV) – keine Patientenaufzeichnung. Die Auflösung des Befunds steht im Debriefing.</p></div></div>
 <div class="ov" id="alOv"><div class="card"><h2>Alarmgrenzen und eigene Zielwerte</h2><p class="hint" style="margin-top:0">Grenzen jederzeit anpassbar. Außerhalb der Grenzen blinkt der Wert; mit eingeschaltetem Ton ertönt ein Alarm. Grenzen, die einem Zielwert entsprechen (z. B. RR systolisch, SpO2, MAP, Temperatur), gelten zugleich als deine Zielwerte fürs Debriefing. Voreinstellungen sind Beispielwerte, keine Empfehlung.</p><div id="alBody"></div><div class="row" style="margin-top:12px"><button id="alSave" class="pri">Übernehmen</button><button id="alCancel">Abbrechen</button></div></div></div>
 <div class="ov" id="vgOv"><div class="card"><h2 id="vgTitle">Fallvignette</h2><p class="sub" id="vgSet"></p><div id="vgText"></div><p class="hint">Fiktiver Fall für die Simulation.</p><div id="tqBox" hidden></div><div class="row" style="margin-top:12px"><button id="vgGo" class="pri">Fall übernehmen</button></div></div></div>
 <div class="ov" id="ov"><div class="card"><h2>Debriefing</h2><div id="dbBody"></div><div class="row noprint" style="margin-top:12px"><button id="dbClose" class="pri">Schließen</button><button id="dbPrint">Drucken / als PDF speichern</button></div></div></div>
@@ -522,7 +525,7 @@ function markDirty() {
 // ---- Tastenkürzel (nicht in Eingabefeldern)
 document.addEventListener('keydown', (e) => {
   const tag = (e.target.tagName || '').toLowerCase();
-  if (e.key === 'Escape') { ['ov', 'vgOv', 'helpOv', 'fbOv'].forEach((id) => $(id) && $(id).classList.remove('show')); if (sim) $('pickOv').classList.remove('show'); return; }
+  if (e.key === 'Escape') { ['ov', 'vgOv', 'helpOv', 'fbOv', 'ecgOv', 'alOv'].forEach((id) => $(id) && $(id).classList.remove('show')); if (sim) $('pickOv').classList.remove('show'); return; }
   if (['input', 'select', 'textarea'].includes(tag) || e.ctrlKey || e.metaKey || e.altKey || !sim) return;
   const tabs = ['exam', 'air', 'rsi', 'vent', 'circ', 'als', 'med'];
   if (e.key === ' ') { e.preventDefault(); setSpeed(speed === 0 ? lastSpeed || 1 : 0); }
@@ -775,6 +778,27 @@ document.querySelectorAll('[data-exam]').forEach((b) => b.addEventListener('clic
   const r = act({ type: 'examine', region: b.dataset.exam });
   if (r && r.findings) { examAt = sim.t; $('examOut').classList.remove('stale'); $('examOut').innerHTML = `<b>${esc(b.textContent)}</b> <span class="sub" id="examAge">(${mmss(sim.t)})</span><ul>${r.findings.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`; }
 }));
+// ---- 12-Kanal-EKG: schreiben, anzeigen, drucken
+function showEcg(n) {
+  const list = sim.ecgs ?? []; if (!list.length) return;
+  const e = list.find((x) => x.n === n) ?? list[list.length - 1];
+  $('ecgSel').innerHTML = list.map((x) => `<option value="${x.n}"${x.n === e.n ? ' selected' : ''}>Nr. ${x.n} · ${mmss(x.t)}</option>`).join('');
+  const sc = sim.scenario;
+  const head = `${sim.difficulty.showGoalsLive ? sc.title : sc.caseTitle || 'Fall'} · ${sim.patient.age ?? ''} J., ${sim.patient.sex === 'w' ? 'w' : 'm'} · EKG Nr. ${e.n} · Simulationszeit ${mmss(e.t)}`;
+  $('ecgMeta').innerHTML = e.measure.map((x) => `<span>${esc(x)}</span>`).join('');
+  $('ecgSvg').innerHTML = E.renderEcg12Svg(e, { pxPerMm: 4, header: esc(head) });
+  $('ecgOv').classList.add('show');
+}
+$('ecgBtn').addEventListener('click', () => { const r = act({ type: 'ecg12' }); if (r?.ok) showEcg(r.ecg.n); });
+$('ecgSel').addEventListener('change', () => showEcg(+$('ecgSel').value));
+$('ecgClose').addEventListener('click', () => $('ecgOv').classList.remove('show'));
+$('ecgPrint').addEventListener('click', () => {
+  const st = document.createElement('style'); st.textContent = '@page{size:A4 landscape;margin:8mm}'; document.head.appendChild(st);
+  document.body.dataset.print = 'ecg';
+  const done = () => { delete document.body.dataset.print; st.remove(); window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done); window.print(); setTimeout(done, 1500);
+});
+$('log').addEventListener('click', (e) => { const b = e.target.closest('[data-ecgn]'); if (b) showEcg(+b.dataset.ecgn); });
 document.querySelectorAll('[data-sono]').forEach((b) => b.addEventListener('click', () => {
   const r = act({ type: 'sono', protocol: b.dataset.sono });
   if (r && r.findings) { examAt = sim.t; $('examOut').classList.remove('stale'); $('examOut').innerHTML = `<b>${esc(b.textContent)}</b> <span class="sub" id="examAge">(${mmss(sim.t)})</span><ul>${r.findings.map((x) => `<li>${esc(x)}</li>`).join('')}</ul><p class="hint">Vereinfachte Lehrbefunde aus dem Modell.</p>`; }
@@ -978,6 +1002,7 @@ function showDebrief() {
       <p class="ch">Deine Reaktion</p><p>${esc(c.own)}</p>
       <p class="ch">Lernpunkt</p><p class="lp">${esc(c.lesson)}</p></div>`).join('') + '<p class="hint">Zahlen stammen aus dem Simulationsmodell; Abläufe sind didaktisch vereinfacht.</p>' : '') +
     tqHtml(d) + alarmHtml(d) + coagHtml(d) +
+    (d.ecgs?.length ? `<h2>12-Kanal-EKG – Auflösung</h2><ul style="padding-left:18px">${d.ecgs.map((e) => `<li>Nr. ${e.n} (${mmss(e.t)}): ${esc(e.key)}</li>`).join('')}</ul><p class="hint">Befundmuster sind Falldesign; Ableitungen synthetisch erzeugt.</p>` : '') +
     `<h2>Zielkriterien (aktueller Stand)</h2><ol style="padding-left:18px">${d.criteria.map((c) => `<li><span class="${c.met ? 'ok' : 'bad'}">${c.met ? '✓' : '✗'}</span> ${esc(c.label)}${c.na ? ' <span class="sub">(nicht anwendbar)</span>' : typeof c.value === 'number' ? ` <span class="sub">(${c.value})</span>` : ''}</li>`).join('')}</ol>` +
     `<h2>Zentrale Maßnahmen</h2><ol style="padding-left:18px">${d.checklist.filter((c) => c.applicable).map((c) => `<li><span class="${c.done ? 'ok' : 'bad'}">${c.done ? '✓' : '✗'}</span> ${esc(c.label)}${c.done ? ` <span class="sub">(${mmss(c.t)})</span>` : c.late ? ` <span class="sub">(erst ${mmss(c.t)} – zu spät)</span>` : ''}</li>`).join('')}</ol>` +
     `<h2>Schwere Fehler</h2><ol style="padding-left:18px">${d.errors.map((e) => `<li><span class="bad">✗</span> ${mmss(e.t)} <b>${esc(e.label)}</b>${e.detail ? ` <span class="sub">(${esc(e.detail)})</span>` : ''}${e.why ? `<br><span class="sub">${esc(e.why)}</span>` : ''}</li>`).join('') || '<li><span class="ok">✓</span> keine</li>'}</ol>` +
@@ -1052,6 +1077,7 @@ function renderLog() {
     if (l.data?.hidden) return '';
     let body = esc(l.text);
     if (l.type === 'exam') body += `<ul style="margin:2px 0;padding-left:16px">${l.data.findings.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
+    if (l.type === 'exam' && l.data.ecg) body += ` <button class="ecgln" data-ecgn="${l.data.ecg}">EKG anzeigen</button>`;
     if (l.type === 'lab') body += labTable(l.data.lab);
     return `<li><time>${mmss(l.t)}</time><span class="t-${l.type}">${body}</span></li>`;
   }).reverse().join('');

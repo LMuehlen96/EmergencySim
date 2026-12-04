@@ -950,3 +950,22 @@ test('BGA mit Elektrolyten in allen Fällen; Sonographie eFAST/RUSH aus dem Mode
   assert.ok(r.findings.some((x) => /^Pumpe/.test(x)) && r.findings.some((x) => /^Tank/.test(x)) && r.findings.some((x) => /^Gefäße/.test(x)));
   assert.ok(new Simulation('sepsis_ards', 1, { seed: 1 }).sonography('efast').some((x) => /B-Linien/.test(x)));
 });
+
+test('12-Kanal-EKG: Spezifikation aus Modell und Fall, Zeichnung als SVG, Auflösung im Debriefing', async () => {
+  const { renderEcg12Svg, leadSignal } = await import('../src/ecg12.js');
+  const s = new Simulation('vf_acs', 1, { seed: 1 });
+  s.advance(10);
+  const r = s.apply({ type: 'ecg12' });
+  assert.ok(r.ok && r.ecg.rhythm === 'SR' && r.ecg.hr > 40);
+  assert.match(r.ecg.key, /STEMI/);
+  // ST-Hebung V2 (Mittelwert in der ST-Strecke) positiv, reziproke Senkung in III
+  const st = (lead) => { const e = r.ecg, sig = leadSignal(e, lead, 0, 60 / e.hr, 1000); const i0 = Math.round((e.pr + 0.11) * 1000); return sig.slice(i0, i0 + 40).reduce((a, b) => a + b, 0) / 40; };
+  assert.ok(st('V2') > 0.15, `ST V2 ${st('V2').toFixed(2)} mV`);
+  assert.ok(st('III') < -0.03, `ST III ${st('III').toFixed(2)} mV`);
+  const svg = renderEcg12Svg(r.ecg);
+  for (const l of ['I', 'aVR', 'V1', 'V6']) assert.ok(svg.includes(`>${l}<`));
+  while (!s.arrest.active) s.advance(5);
+  s.apply({ type: 'cpr', quality: 'good' }); s.advance(5);
+  assert.equal(s.apply({ type: 'ecg12' }).ok, false, 'unter Kompressionen abgelehnt');
+  assert.equal(s.debrief().ecgs.length, 1);
+});

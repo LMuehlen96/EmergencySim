@@ -1,5 +1,12 @@
 # Änderungsprotokoll
 
+## 0.14.0 – 04.12.2026
+- **12-Kanal-EKG in allen Fällen:** Button „12-Kanal-EKG“ unter „Untersuchen“. Standardausdruck 3 × 4 Ableitungen plus Rhythmusstreifen II, 25 mm/s, 10 mm/mV, Millimeterraster; digitale Anzeige mit Auswahl früherer EKGs, „Drucken / als PDF“ im A4-Querformat; im Verlauf „EKG anzeigen“.
+  - Synthese aus Herzvektoren (P, QRS, ST, T, U projiziert auf die Ableitungsachsen, neues Modul `src/ecg12.js`). Rhythmus und Frequenz aus dem Modell (Sinus, Kammerflimmern, pVT, Asystolie, PEA), QT nach Bazett, Kaliumzeichen (Hyper-/Hypokaliämie) aus den Elektrolyten, Osborn-Welle bei Hypothermie < 32,5 °C.
+  - Befundmuster je Fall über `ecg12` in der Szenario-Konfiguration (für künftige Fälle wiederverwendbar): VF/ACS Vorderwand-STEMI mit reziproken Senkungen; COPD P pulmonale, Rechtslage, Niedervoltage; Sepsis/Trauma Sinustachykardie.
+  - Automatische Messung (HF, PQ, QRS, QT/QTc, Achse) ohne Interpretation; Auflösung im Debriefing. Unter laufenden Kompressionen abgelehnt.
+  - VF/ACS: Checklistenpunkt „12-Kanal-EKG nach ROSC“.
+
 ## 0.13.0 – 04.12.2026
 - **Alarmgrenzen am Monitor (alle Fälle, alle Stufen):** Grenzen für HF, SpO2, RR systolisch, MAP, etCO2, AF und Temperatur jederzeit anpassbar (Button „Grenzen“, Taste A). Außerhalb der Grenzen blinkt der Wert, mit Ton ertönt ein Alarm mittlerer Priorität (zwei Töne, alle 12 s); kritische Werte weiter mit dem bisherigen Alarm. Die Grenzen stehen klein an den Monitorwerten. Voreinstellungen sind Beispielwerte.
 - Eigene Zielwerte mit Monitorbezug (z. B. Trauma: RR systolisch, Temperatur; COPD/Reanimation: SpO2; Sepsis/Reanimation: MAP) und Alarmgrenzen sind gekoppelt; Laborziele sind im selben Dialog während des Falls änderbar. Debriefing: Grenzen am Ende, Anzahl Anpassungen, Zeit außerhalb der eigenen Grenzen.
