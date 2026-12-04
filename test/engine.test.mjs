@@ -340,7 +340,7 @@ test('Ungültige Beatmungsparameter werden abgelehnt und die Beatmung läuft wei
 // ---------------------------------------------------------------- Fallabschluss und Bewertung
 test('Trauma Stufe 2: Blutungskontrolle, EK und Entlastung führen zu „gelöst“ mit Punktzahl', () => {
   const s = new Simulation('polytrauma_shock', 2, { seed: 4 });
-  for (const a of [{ type: 'abg' }, { type: 'bleedingControl' }, { type: 'fluid', fluid: 'prbc', volumeMl: 600, durationMin: 10 }, { type: 'arterialLine' }]) assert.ok(s.apply(a).ok);
+  for (const a of [{ type: 'abg' }, { type: 'bleedingControl' }, { type: 'fluid', fluid: 'prbc', volumeMl: 600, durationMin: 10 }, { type: 'arterialLine' }, { type: 'sono', protocol: 'efast' }]) assert.ok(s.apply(a).ok);
   s.advance(320);
   s.apply({ type: 'decompress' });
   s.apply({ type: 'fluid', fluid: 'prbc', volumeMl: 600, durationMin: 10 });
@@ -917,4 +917,36 @@ test('Eigene Zielwerte ab Stufe 3 werden mit der Leitlinie verglichen', () => {
   s.advance(60);
   const q = Object.fromEntries(s.debrief().targetQuiz.items.map((x) => [x.id, x.verdict]));
   assert.equal(q.sbp, 'ok'); assert.equal(q.hb, 'off'); assert.equal(q.fib, 'ok'); assert.equal(q.temp, 'missing');
+});
+
+test('Alarmgrenzen: anpassbar, Alarm bei Verletzung, synchron mit eigenen Zielwerten', () => {
+  const s = new Simulation('polytrauma_shock', 3, { seed: 1 });
+  assert.equal(s.apply({ type: 'setAlarmLimits', limits: { hr: { lo: 120, hi: 100 } } }).ok, false, 'untere ≥ obere Grenze abgelehnt');
+  assert.ok(s.apply({ type: 'setAlarmLimits', limits: { hr: { lo: 50, hi: 60 }, sys: { lo: 80, hi: 90 } } }).ok);
+  s.advance(30);
+  assert.ok(s.snapshot().monitor.alarms.some((a) => a.param === 'hr' && a.side === 'hi'), 'HF über eigener Grenze → Alarm');
+  assert.ok(s.alarmLog.outside.hr >= 25);
+  // Grenze RR systolisch = Zielwert SBP im Debriefing
+  const q = s.debrief().targetQuiz.items.find((x) => x.id === 'sbp');
+  assert.deepEqual(q.own, { min: 80, max: 90 }); assert.equal(q.verdict, 'ok');
+  // umgekehrt: Zielwert setzt Alarmgrenze
+  s.apply({ type: 'setTargets', targets: { temp: { min: 36, max: 37 } } });
+  assert.deepEqual(s.alarmLimits.temp, { lo: 36, hi: 37 });
+});
+
+test('BGA mit Elektrolyten in allen Fällen; Sonographie eFAST/RUSH aus dem Modellzustand', () => {
+  for (const sc of ['sepsis_ards', 'copd_hypercapnia', 'polytrauma_shock', 'vf_acs']) {
+    const s = new Simulation(sc, 1, { seed: 1 });
+    const v = s._abgValues();
+    for (const k of ['na', 'k', 'cl', 'ica', 'ag']) assert.ok(Number.isFinite(v[k]), `${sc}: ${k} fehlt`);
+  }
+  const t = new Simulation('polytrauma_shock', 2, { seed: 1 });
+  while (!t.ptx.active && t.t < 400) t.advance(5);
+  const e1 = t.apply({ type: 'sono', protocol: 'efast' });
+  assert.ok(e1.findings.some((x) => /kein Lungengleiten.*Pneumothorax links/.test(x)), 'eFAST zeigt den Pneumothorax');
+  t.apply({ type: 'decompress' }); t.advance(120);
+  assert.ok(t.apply({ type: 'sono', protocol: 'efast' }).findings.some((x) => /wieder nachweisbar/.test(x)));
+  const r = t.apply({ type: 'sono', protocol: 'rush' });
+  assert.ok(r.findings.some((x) => /^Pumpe/.test(x)) && r.findings.some((x) => /^Tank/.test(x)) && r.findings.some((x) => /^Gefäße/.test(x)));
+  assert.ok(new Simulation('sepsis_ards', 1, { seed: 1 }).sonography('efast').some((x) => /B-Linien/.test(x)));
 });

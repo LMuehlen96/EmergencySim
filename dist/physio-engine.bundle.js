@@ -293,6 +293,11 @@ const SCENARIOS = {
       ],
     },
     initial: { o2Device: 'nasal4' },
+    sono: {
+      lung: ['Lunge beidseits: Lungengleiten vorhanden, multiple B-Linien (konfluierend), subpleurale Konsolidierungen dorsobasal'],
+      lvNote: 'bei septischer Kardiomyopathie Funktion wiederholt beurteilen',
+    },
+    lytes: { na: 133, k: 4.8, cl: 102 }, // Elektrolyte zu Fallbeginn (Falldesign)
     params: {
       crackles: true,
       complianceOpen: [0.045, 0.03],
@@ -345,7 +350,7 @@ const SCENARIOS = {
     targetQuiz: {
       minLevel: 3,
       items: [
-        { id: 'map', label: 'MAP-Ziel im septischen Schock (mindestens)', unit: 'mmHg', metric: 'map', ref: { min: 65 }, tol: 0, dec: 0, refText: '≥ 65 mmHg', source: 'Surviving Sepsis Campaign 2021' },
+        { id: 'map', label: 'MAP-Ziel im septischen Schock (mindestens)', unit: 'mmHg', metric: 'map', alarm: 'map', ref: { min: 65 }, tol: 0, dec: 0, refText: '≥ 65 mmHg', source: 'Surviving Sepsis Campaign 2021' },
         { id: 'vt', label: 'Tidalvolumen bei ARDS (höchstens)', unit: 'ml/kg PBW', metric: 'vtPerKg', ref: { max: 6 }, accept: { max: [6, 6.5] }, refText: '6 ml/kg PBW (Bereich 4–8)', source: 'Lungenprotektive Beatmung (ARDSNet; ATS/ESICM/SCCM 2017)' },
         { id: 'pplat', label: 'Plateaudruck (höchstens)', unit: 'cmH2O', metric: 'pplat', ref: { max: 30 }, tol: 0, dec: 0, refText: '≤ 30 cmH2O', source: 'ATS/ESICM/SCCM 2017' },
         { id: 'dp', label: 'Driving Pressure (höchstens)', unit: 'cmH2O', metric: 'drivingPressure', ref: { max: 15 }, tol: 0, dec: 0, refText: '≤ 15 cmH2O (anzustreben)', source: 'Amato et al., NEJM 2015 (Beobachtungsdaten)' },
@@ -408,6 +413,10 @@ const SCENARIOS = {
       ],
     },
     initial: { o2Device: 'mask10' },
+    sono: {
+      lung: ['Lunge beidseits: Lungengleiten vorhanden, A-Linien-Muster, keine B-Linien (kein Hinweis auf Lungenödem oder Pneumonie)'],
+    },
+    lytes: { na: 139, k: 4.3, cl: 94 }, // Elektrolyte zu Fallbeginn (Falldesign)
     params: {
       complianceOpen: [0.07, 0.06],
       rInsp: [12, 18],
@@ -461,7 +470,7 @@ const SCENARIOS = {
     targetQuiz: {
       minLevel: 3,
       items: [
-        { id: 'spo2', label: 'SpO2-Zielbereich bei Hyperkapnie-Risiko', unit: '%', metric: 'spo2', ref: { min: 88, max: 92 }, tol: 0, dec: 0, refText: '88–92 %', source: 'BTS-Leitlinie Sauerstofftherapie 2017' },
+        { id: 'spo2', label: 'SpO2-Zielbereich bei Hyperkapnie-Risiko', unit: '%', metric: 'spo2', alarm: 'spo2', ref: { min: 88, max: 92 }, tol: 0, dec: 0, refText: '88–92 %', source: 'BTS-Leitlinie Sauerstofftherapie 2017' },
         { id: 'ph', label: 'NIV indiziert bei pH bis …', unit: '', metric: 'ph', threshold: true, ref: { max: 7.35 }, tol: 0.01, dec: 2, refText: 'pH ≤ 7,35 mit PaCO2 > 45 mmHg', source: 'ERS/ATS-Leitlinie NIV bei akuter respiratorischer Insuffizienz 2017' },
         { id: 'autopeep', label: 'Intrinsischer PEEP unter Beatmung (höchstens)', unit: 'cmH2O', metric: 'autoPeep', ref: { max: 5 }, accept: { max: [5, 8] }, dec: 0, refText: 'möglichst ≤ 5 cmH2O (Exspirationszeit verlängern)', source: 'Simulator-Zielwert, keine Leitlinienzahl' },
       ],
@@ -521,6 +530,12 @@ const SCENARIOS = {
       ],
     },
     initial: { o2Device: 'nrb15' },
+    // Sonographie (Lehrbefunde, Falldesign): Beckenblutung überwiegend retroperitoneal – FAST kann sie nicht ausschließen
+    sono: {
+      freeFluid: { pelvis: 'schmaler Saum freier Flüssigkeit retrovesikal' },
+      fastNote: 'Hinweis: Eine retroperitoneale Blutung (z. B. bei Beckenfraktur) ist mit FAST nicht ausreichend beurteilbar – negativer bzw. geringer Befund schließt sie nicht aus.',
+      pleura: 'Pleura links basal: kein relevanter Erguss',
+    },
     // Traumainduzierte Koagulopathie (nur Stufe 3–4). Ausgangswerte und Raten sind Kalibrierung.
     coagulation: {
       minLevel: 3,
@@ -531,6 +546,7 @@ const SCENARIOS = {
         4: { fib: 1.2, plt: 120, quick: 55, ica: 0.98, temp: 35.2, fibrinolysis: 0.02 },
       },
     },
+    lytes: { na: 140, k: 3.9, cl: 106 }, // Elektrolyte zu Fallbeginn (Falldesign)
     params: {
       ptxSide: 'links',
       complianceOpen: [0.06, 0.045],
@@ -570,12 +586,12 @@ const SCENARIOS = {
       minLevel: 3,
       citations: ['EU-Leitlinie 2023 = The European guideline on management of major bleeding and coagulopathy following trauma: sixth edition. Rossaint R et al., Crit Care 2023;27:80. R = Empfehlungsnummer, Grad in Klammern.'],
       items: [
-        { id: 'sbp', label: 'Blutdruck systolisch bis zur Blutungskontrolle (kein SHT)', unit: 'mmHg', metric: 'sbp', ref: { min: 80, max: 90 }, tol: 5, dec: 0, refText: '80–90 mmHg (MAP 50–60)', source: 'EU-Leitlinie 2023, R13 (1B)', note: 'Bei schwerem SHT (GCS ≤ 8) dagegen MAP ≥ 80 mmHg.' },
+        { id: 'sbp', label: 'Blutdruck systolisch bis zur Blutungskontrolle (kein SHT)', unit: 'mmHg', metric: 'sbp', alarm: 'sys', ref: { min: 80, max: 90 }, tol: 5, dec: 0, refText: '80–90 mmHg (MAP 50–60)', source: 'EU-Leitlinie 2023, R13 (1B)', note: 'Bei schwerem SHT (GCS ≤ 8) dagegen MAP ≥ 80 mmHg.' },
         { id: 'hb', label: 'Hb-Zielbereich bei Transfusion', unit: 'g/dl', metric: 'hb', ref: { min: 7, max: 9 }, tol: 0.5, refText: '7–9 g/dl', source: 'EU-Leitlinie 2023, R16 (1C)' },
         { id: 'fib', label: 'Fibrinogen: substituieren bei Werten bis …', unit: 'g/l', metric: 'fibrinogen', threshold: true, ref: { max: 1.5 }, accept: { max: [1.5, 2.0] }, dec: 2, refText: '≤ 1,5 g/l (Clauss) bei relevanter Blutung', source: 'EU-Leitlinie 2023, R29 (1C)', note: 'Manche viskoelastisch gesteuerten Algorithmen verwenden < 2 g/l (in der Leitlinie zitiert); als richtig gewertet: 1,5–2,0.' },
         { id: 'plt', label: 'Thrombozyten mindestens', unit: '/nl', metric: 'platelets', ref: { min: 50 }, accept: { min: [50, 60] }, dec: 0, refText: '> 50/nl (bei SHT > 100/nl)', source: 'EU-Leitlinie 2023, R30 (2C)' },
         { id: 'ica', label: 'Ionisiertes Calcium Zielbereich', unit: 'mmol/l', metric: 'ica', ref: { min: 1.1, max: 1.3 }, tol: 0.05, dec: 2, refText: 'Normbereich 1,1–1,3 mmol/l', source: 'EU-Leitlinie 2023, R31 (1C, Normbereich aus der Begründung)' },
-        { id: 'temp', label: 'Körperkerntemperatur Ziel', unit: '°C', metric: 'temperature', ref: { min: 36, max: 37 }, tol: 0.3, refText: '36–37 °C', source: 'EU-Leitlinie 2023, R18 (1C, Zielbereich aus der Begründung)' },
+        { id: 'temp', label: 'Körperkerntemperatur Ziel', unit: '°C', metric: 'temperature', alarm: 'temp', ref: { min: 36, max: 37 }, tol: 0.3, refText: '36–37 °C', source: 'EU-Leitlinie 2023, R18 (1C, Zielbereich aus der Begründung)' },
       ],
     },
     completion: {
@@ -599,6 +615,7 @@ const SCENARIOS = {
         { id: 'decomp', label: 'Thoraxentlastung', action: 'decompress', onlyIfEvent: 'tension_ptx' },
         { id: 'abg', label: 'BGA abgenommen', action: 'abg' },
         { id: 'art', label: 'Arterielle Druckmessung', action: 'arterialLine' },
+        { id: 'efast', label: 'eFAST im Schockraum', action: 'sono', withinSec: 600 },
         { id: 'txa', label: 'Tranexamsäure früh (innerhalb von 15 min nach Aufnahme)', action: 'med', ids: ['txa_iv'], withinSec: 900, minLevel: 3 },
         { id: 'coaglab', label: 'Gerinnungslabor abgenommen', action: 'coagLab', withinSec: 600, minLevel: 3 },
         { id: 'warm', label: 'Wärmeerhalt/Infusionswärmer', action: 'warming', minLevel: 3 },
@@ -637,6 +654,10 @@ const SCENARIOS = {
       ],
     },
     initial: { o2Device: 'room' },
+    sono: {
+      lvNote: 'regionale Wandbewegungsstörung der Vorderwand (Hinweis auf Ischämie, Falldesign)',
+    },
+    lytes: { na: 138, k: 3.4, cl: 101 }, // Elektrolyte zu Fallbeginn (Falldesign)
     params: {
       contractility: [0.85, 0.75],
       lactate0: [1.8, 2.5],
@@ -659,9 +680,9 @@ const SCENARIOS = {
     targetQuiz: {
       minLevel: 3,
       items: [
-        { id: 'spo2', label: 'SpO2 nach ROSC', unit: '%', metric: 'spo2Rounded', ref: { min: 94, max: 98 }, tol: 0, dec: 0, refText: '94–98 %', source: 'ERC/ESICM-Leitlinie Postreanimationsbehandlung 2021' },
+        { id: 'spo2', label: 'SpO2 nach ROSC', unit: '%', metric: 'spo2Rounded', alarm: 'spo2', ref: { min: 94, max: 98 }, tol: 0, dec: 0, refText: '94–98 %', source: 'ERC/ESICM-Leitlinie Postreanimationsbehandlung 2021' },
         { id: 'paco2', label: 'PaCO2 nach ROSC', unit: 'mmHg', metric: 'paco2', ref: { min: 35, max: 45 }, tol: 0, dec: 0, refText: '35–45 mmHg (Normokapnie)', source: 'ERC/ESICM 2021' },
-        { id: 'map', label: 'MAP nach ROSC (mindestens)', unit: 'mmHg', metric: 'map', ref: { min: 65 }, tol: 0, dec: 0, refText: '> 65 mmHg', source: 'ERC/ESICM 2021' },
+        { id: 'map', label: 'MAP nach ROSC (mindestens)', unit: 'mmHg', metric: 'map', alarm: 'map', ref: { min: 65 }, tol: 0, dec: 0, refText: '> 65 mmHg', source: 'ERC/ESICM 2021' },
       ],
     },
     completion: {
@@ -971,11 +992,22 @@ function bsa(heightCm, weightKg) {
   return Math.sqrt((heightCm * weightKg) / 3600); // Mosteller
 }
 
+/** Monitor-Alarmgrenzen: Voreinstellung (Beispielwerte eines Monitors, keine Leitlinie) – von Lernenden anpassbar. */
+const ALARM_PARAMS = {
+  hr: { label: 'HF', unit: '/min', lo: 50, hi: 120, step: 5 },
+  spo2: { label: 'SpO2', unit: '%', lo: 90, hi: null, step: 1 },
+  sys: { label: 'RR systolisch', unit: 'mmHg', lo: 90, hi: 180, step: 5 },
+  map: { label: 'MAP', unit: 'mmHg', lo: 65, hi: null, step: 5 },
+  etco2: { label: 'etCO2', unit: 'mmHg', lo: 30, hi: 50, step: 1 },
+  rr: { label: 'AF', unit: '/min', lo: 8, hi: 30, step: 1 },
+  temp: { label: 'Temperatur', unit: '°C', lo: 35.5, hi: 38.5, step: 0.1 },
+};
+
 const FLUID_NAMES = { crystalloid: 'Kristalloid', prbc: 'Erythrozytenkonzentrat', ffp: 'Gefrorenes Frischplasma (FFP)', plt: 'Thrombozytenkonzentrat' };
 const FLUID_SHORT = { crystalloid: 'Kristalloid', prbc: 'EK', ffp: 'FFP', plt: 'TK' };
 
 /** Version der Engine (für Feedback und Debriefing). */
-const ENGINE_VERSION = '0.12.0';
+const ENGINE_VERSION = '0.13.0';
 
 class Simulation {
   constructor(scenarioOrId, level = 1, { seed = 1, warmupSec = 900 } = {}) {
@@ -987,6 +1019,7 @@ class Simulation {
     this.pbw = predictedBodyWeight(this.patient.sex, this.patient.heightCm);
     this.bsa = bsa(this.patient.heightCm, this.patient.weightKg);
     this.rng = makeRng(seed);
+    this.labRng = makeRng(seed + 7919); // eigener Zufallsstrom für zusätzliche Laborwerte (verändert den Physiologie-Verlauf nicht)
 
     this.t = 0;
     this.stepCount = 0;
@@ -1095,6 +1128,8 @@ class Simulation {
     this.crit = { ptx: [], arrests: [], failedIntubations: [], roscs: [] };
     this.coag = this._initCoag();
     this.learnerTargets = null;
+    this.alarmLimits = Object.fromEntries(Object.entries(ALARM_PARAMS).map(([k, v]) => [k, { lo: v.lo, hi: v.hi, ...(this.scenario.alarmDefaults?.[k] ?? {}) }]));
+    this.alarmLog = { changes: 0, outside: Object.fromEntries(Object.keys(ALARM_PARAMS).map((k) => [k, 0])) };
     this.warmingUp = true;
 
     this.resp.recruitFrac = this._sustainableFraction(0);
@@ -1822,6 +1857,50 @@ class Simulation {
     k.impair = 1 - Object.values(comp).reduce((a, x) => a * (1 - x), 1);
   }
 
+  /**
+   * Point-of-Care-Sonographie: eFAST (Trauma) bzw. RUSH (Pump – Tank – Pipes) beim Schock.
+   * Befunde werden aus dem Modellzustand abgeleitet (Kontraktilität, rechtsatrialer Druck → V. cava, Pneumothorax,
+   * Lungenbild des Szenarios) und aus szenariospezifischen festen Befunden (`scenario.sono`). Vereinfachte Lehrbefunde.
+   */
+  sonography(proto) {
+    const sc = this.scenario.sono ?? {};
+    const c = this.circ, side = this.p.ptxSide ?? 'rechts', other = side === 'links' ? 'rechts' : 'links';
+    const out = [];
+    const ptxNow = this.ptx.active, ptxDone = !this.ptx.active && this.crit.ptx.some((x) => x.decompressAt !== null);
+    const lung = () => {
+      if (ptxNow) out.push(`Lunge ${side}: kein Lungengleiten, keine B-Linien, Lungenpunkt nicht sicher abgrenzbar – Pneumothorax ${side}`);
+      else if (ptxDone) out.push(`Lunge ${side}: Lungengleiten nach Entlastung wieder nachweisbar`);
+      out.push(...(sc.lung ?? [`Lunge ${ptxNow || ptxDone ? other : 'beidseits'}: Lungengleiten vorhanden, A-Linien-Muster`]));
+      if (sc.pleura) out.push(sc.pleura);
+    };
+    const fast = () => {
+      const ff = sc.freeFluid ?? {};
+      out.push(`Morison-Pouch (rechter Oberbauch): ${ff.ruq ?? 'keine freie Flüssigkeit'}`);
+      out.push(`Perisplenisch (linker Oberbauch): ${ff.luq ?? 'keine freie Flüssigkeit'}`);
+      out.push(`Becken (retrovesikal): ${ff.pelvis ?? 'keine freie Flüssigkeit'}`);
+      out.push('Subxiphoidal: kein Perikarderguss');
+      if (sc.fastNote) out.push(sc.fastNote);
+    };
+    if (proto === 'efast') { fast(); lung(); return out; }
+    // RUSH: Pump
+    if (this.arrest.active) {
+      const r = this.arrest.rhythm;
+      out.push(`Pumpe: ${r === 'VF' || r === 'pVT' ? 'flimmernde, ungeordnete Myokardbewegung ohne effektive Kontraktion' : r === 'ASY' ? 'keine Myokardbewegung (kardialer Stillstand)' : 'keine bzw. minimale, ineffektive Kontraktion'} – Untersuchung nur in der Rhythmuskontrolle, Pause ≤ 10 s`);
+    } else {
+      const k = c.contractility ?? 1, hyper = c.rap < 3 && c.hr > 105;
+      out.push(`Pumpe – linker Ventrikel: ${k < 0.65 ? 'deutlich eingeschränkte Pumpfunktion' : k < 0.85 ? 'leicht bis mäßig eingeschränkte Pumpfunktion' : hyper ? 'hyperdynam, kleines Cavum (Wände berühren sich endsystolisch)' : 'gute Pumpfunktion'}${sc.lvNote ? ` – ${sc.lvNote}` : ''}`);
+      out.push(`Pumpe – rechter Ventrikel: ${this.ptx.active ? 'klein, schlecht gefüllt' : 'normal groß'}; kein Perikarderguss`);
+    }
+    // Tank
+    const rap = c.rap ?? 5, ppv = this.ventilated && this.settings.mode !== 'BVM';
+    const ivc = this.ptx.active || rap > 11 ? 'V. cava inferior plethorisch (> 2,5 cm), kaum atemvariabel' : rap < 4 ? 'V. cava inferior schmal (< 1,5 cm), atemabhängig > 50 % kollabierend' : 'V. cava inferior 1,5–2,5 cm, atemabhängig < 50 % kollabierend';
+    out.push(`Tank – ${ivc}${ppv ? ' (unter Überdruckbeatmung nur eingeschränkt verwertbar)' : ''}${this.ptx.active ? ' – bei Spannungspneumothorax Stauung trotz Volumenmangels möglich' : ''}`);
+    fast(); lung();
+    // Pipes
+    out.push(`Gefäße: Aorta abdominalis ${sc.aorta ?? 'normal weit (< 3 cm), keine Dissektionsmembran'}; Beinvenen beidseits kompressibel`);
+    return out;
+  }
+
   _coagLabValues() {
     const k = this.coag, n = (sd) => gaussian(this.rng) * sd;
     const quick = clamp(k.quick + n(1.5), 10, 120);
@@ -2016,6 +2095,7 @@ class Simulation {
       (1 - 0.15 * prop) *
       (1 - 0.05 * ket);
 
+    c.contractility = contractility;
     const venousShift = clamp(K.gainVenous * e * res, -0.2, 0.8);
     const vs = c.vsBase + venousShift + 0.2 * ne - 0.25 * Math.min(prop, 1) - 0.1 * Math.min(this.opioid, 1);
     const msfp = Math.max(vs / K.cSys, 0.5);
@@ -2535,7 +2615,7 @@ class Simulation {
   _checklist() {
     const comp = this.scenario.completion;
     if (!comp) return [];
-    const done = this.log.filter((l) => l.type === 'action' && l.data?.action);
+    const done = this.log.filter((l) => (l.type === 'action' || l.type === 'exam') && l.data?.action);
     return comp.checklist.filter((c) => !(c.minLevel > this.difficulty.id)).map((c) => {
       if (c.onlyIfIndication === 'fibLow' && !(this.coag && this.coag.minFib <= 1.5)) return { id: c.id, label: c.label, applicable: false, done: false };
       if (c.onlyIfIndication === 'icaLow' && !(this.coag && this.coag.minIca < 1.0)) return { id: c.id, label: c.label, applicable: false, done: false };
@@ -2906,7 +2986,34 @@ class Simulation {
     this._log('event', 'ROSC – Rückkehr eines Spontankreislaufs (etCO2-Anstieg, Puls tastbar)');
   }
 
+  /** Aktuelle Monitorwerte für die Alarmprüfung (wie angezeigt, ohne Messrauschen; RR aus Arterie bzw. letzter NIBP). */
+  _alarmValues() {
+    const c = this.circ, art = this.artLine.placed, nb = this.nibp.value;
+    return {
+      hr: this.arrest.active ? 0 : c.hr,
+      spo2: this.arrest.active ? null : this.monitor.spo2Lag * 100,
+      sys: art ? c.sys : nb?.sys ?? null,
+      map: art ? c.map : nb?.map ?? null,
+      etco2: this.capnography ? this._etco2() : null,
+      rr: this.ventilated ? this.settings.rr : this.resp.timeSinceBreath > 10 || this.arrest.active ? 0 : this.resp.spont.rr,
+      temp: this.met.temp,
+    };
+  }
+
+  /** Verletzte eigene Alarmgrenzen. */
+  _monitorAlarms() {
+    const v = this._alarmValues(), out = [];
+    for (const [k, lim] of Object.entries(this.alarmLimits)) {
+      const x = v[k];
+      if (x === null || x === undefined) continue;
+      if (lim.lo !== null && x < lim.lo) out.push({ param: k, side: 'lo', value: x, limit: lim.lo });
+      else if (lim.hi !== null && x > lim.hi) out.push({ param: k, side: 'hi', value: x, limit: lim.hi });
+    }
+    return out;
+  }
+
   _updateMetrics(dt) {
+    for (const a of this._monitorAlarms()) this.alarmLog.outside[a.param] += dt;
     const m = this.metrics;
     const tg = this.scenario.targets ?? {};
     if (this.arrest.active) return;
@@ -3390,6 +3497,14 @@ class Simulation {
         this._log('exam', 'Vigilanz geprüft', { findings: [txt], action: a });
         return { ok: true, message: txt, vigilance: v };
       }
+      case 'sono': {
+        const proto = a.protocol === 'rush' ? 'rush' : 'efast';
+        const f = this.sonography(proto);
+        this.sonoDone ??= {};
+        this.sonoDone[proto] ??= this.t;
+        this._log('exam', proto === 'rush' ? 'Sonographie RUSH' : 'Sonographie eFAST', { findings: f, action: a });
+        return { ok: true, message: `${proto === 'rush' ? 'RUSH' : 'eFAST'} durchgeführt – Befund unter „Untersuchen“`, findings: f };
+      }
       case 'examine': {
         const names = { B: 'Atmung', C: 'Kreislauf', D: 'Neurologie', E: 'Exposition/Temperatur' };
         const f = this.examine(a.region);
@@ -3454,6 +3569,28 @@ class Simulation {
         this.coag.warming = true; this.coag.warmFluids = true;
         return ok('Wärmeerhalt: Warmluftdecke, Raumtemperatur erhöht, Infusionswärmer für alle Infusionen und Blutprodukte');
       }
+      case 'setAlarmLimits': {
+        const changed = [];
+        for (const [k, lim] of Object.entries(a.limits ?? {})) {
+          if (!ALARM_PARAMS[k]) continue;
+          const num = (x) => (x === '' || x === null || x === undefined ? null : Number(x));
+          const lo = num(lim.lo), hi = num(lim.hi);
+          if ((lo !== null && !Number.isFinite(lo)) || (hi !== null && !Number.isFinite(hi))) return fail(`${ALARM_PARAMS[k].label}: ungültiger Wert`);
+          if (lo !== null && hi !== null && lo >= hi) return fail(`${ALARM_PARAMS[k].label}: untere Grenze muss unter der oberen liegen`);
+          const old = this.alarmLimits[k];
+          if (old.lo !== lo || old.hi !== hi) { this.alarmLimits[k] = { lo, hi }; changed.push(k); }
+        }
+        if (!changed.length) return ok('Alarmgrenzen unverändert');
+        this.alarmLog.changes++;
+        // Zielwerte, die einer Monitorgröße entsprechen, folgen den Alarmgrenzen
+        const quiz = this._targetQuiz().filter((q) => q.alarm && changed.includes(q.alarm));
+        if (quiz.length) {
+          const vals = { ...(this.learnerTargets?.values ?? {}) };
+          for (const q of quiz) { const l = this.alarmLimits[q.alarm]; vals[q.id] = { min: q.ref.min !== undefined ? l.lo : null, max: q.ref.max !== undefined ? l.hi : null }; }
+          this.learnerTargets = { at: this.t, values: vals };
+        }
+        return ok(`Alarmgrenzen: ${changed.map((k) => { const l = this.alarmLimits[k]; return `${ALARM_PARAMS[k].label} ${l.lo ?? '–'}–${l.hi ?? '–'} ${ALARM_PARAMS[k].unit}`; }).join(', ')}`);
+      }
       case 'setTargets': {
         const quiz = this._targetQuiz();
         if (!quiz.length) return fail('Für diesen Fall/Stufe keine eigenen Zielwerte vorgesehen');
@@ -3466,7 +3603,12 @@ class Simulation {
           if ((min !== null && !Number.isFinite(min)) || (max !== null && !Number.isFinite(max))) return fail(`${q.label}: ungültiger Wert`);
           if (min !== null || max !== null) t[q.id] = { min, max };
         }
-        this.learnerTargets = { at: this.t, values: t };
+        this.learnerTargets = { at: this.t, values: { ...(this.learnerTargets?.values ?? {}), ...t } };
+        // Zielwerte mit Monitorbezug setzen die Alarmgrenzen
+        for (const q of quiz) if (q.alarm && t[q.id]) {
+          const l = this.alarmLimits[q.alarm];
+          this.alarmLimits[q.alarm] = { lo: q.ref.min !== undefined ? t[q.id].min : l.lo, hi: q.ref.max !== undefined ? t[q.id].max : l.hi };
+        }
         return ok(`Eigene Zielwerte festgelegt (${Object.keys(t).length} von ${quiz.length})`);
       }
       case 'abg': {
@@ -3505,6 +3647,20 @@ class Simulation {
     }
   }
 
+  /**
+   * Elektrolyte der BGA. Ausgangswerte je Fall (Falldesign, `params.lytes`); Kalium steigt bei Azidose (Shift: 0,15 mmol/l je 0,1 pH-Abfall
+   * plus 0,05 je mmol/l Basendefizit – metabolische Azidose verschiebt stärker als respiratorische) und sinkt unter β2-Mimetika; ionisiertes Calcium steigt bei Azidose leicht (0,04 je 0,1 pH).
+   * Beim Trauma (Stufe 3–4) stammt iCa aus dem Gerinnungsmodell. Alle Koeffizienten: Kalibrierung.
+   */
+  _electrolytes(n) {
+    const L = { na: 140, k: 4.1, cl: 104, ica: 1.18, ...(this.scenario.lytes ?? {}) };
+    const dpH = (7.4 - this.met.ph) / 0.1;
+    const k = clamp(L.k + 0.15 * dpH + 0.05 * Math.max(0, -this.met.be) - 0.25 * Math.min(this.drugs.broncho?.beta ?? 0, 1.5) + n(0.05), 2, 8);
+    const ica = this.coag ? this.coag.ica : clamp(L.ica + 0.04 * dpH, 0.8, 1.5);
+    const na = Math.round(L.na + n(0.6)), cl = Math.round(L.cl + n(0.6));
+    return { na, k: +k.toFixed(1), cl, ica: +(ica + n(0.01)).toFixed(2), ag: Math.round(na - cl - this.met.hco3) };
+  }
+
   _abgValues() {
     const g = this.gas;
     const m = this.met;
@@ -3520,7 +3676,7 @@ class Simulation {
       sao2: Math.round(g.sao2 * 100),
       fio2: +this.fio2.toFixed(2),
       pfRatio: Math.round(g.pao2 / this.fio2),
-      ...(this.coag ? { ica: +(this.coag.ica + n(0.01)).toFixed(2) } : {}),
+      ...this._electrolytes((sd) => gaussian(this.labRng) * sd),
     };
   }
 
@@ -3569,6 +3725,8 @@ class Simulation {
           ? { value: Math.round(c.ppv), valid: this.paralyzed || this._spontaneousDrive() < 0.1, vtKg: +((this.settings.mode === 'VC' ? this.settings.vt * 1000 : (this.resp.last?.vtOut ?? 0) * 1000) / this.pbw).toFixed(1) }
           : null,
         nibp: this.nibp.value,
+        alarms: this._monitorAlarms(),
+        alarmLimits: JSON.parse(JSON.stringify(this.alarmLimits)),
         temperature: +this.met.temp.toFixed(1),
         vigilance: this._vigilance(),
       },
@@ -3752,6 +3910,7 @@ class Simulation {
       adjustedTargets: this.outcome.adjusted ?? this._evaluateCriteria().filter((c) => c.adjusted).map((c) => ({ label: c.label, originalLabel: c.adjusted.originalLabel, reason: c.adjusted.reason })),
       bestPossible: this.outcome.status === 'solved' && !this.errors.length,
       targetQuiz: this._targetQuizResult(),
+      alarms: { changes: this.alarmLog.changes, limits: JSON.parse(JSON.stringify(this.alarmLimits)), outside: Object.fromEntries(Object.entries(this.alarmLog.outside).map(([k, v]) => [k, Math.round(v)])), params: ALARM_PARAMS },
       coag: this.coag ? { components: { ...this.coag.components }, txaAt: this.coag.txaAt, given: { ...this.coag.given }, warming: this.coag.warming, injuryAgoMin: this.coag.injuryAgoMin } : null,
     };
   }
@@ -3975,5 +4134,5 @@ function createSimulation(scenarioId, level = 1, options = {}) {
   return new Simulation(scenarioId, level, options);
 }
 
-return { Simulation, ENGINE_VERSION, VF_LIBRARY, SCENARIOS, DIFFICULTY_LEVELS, O2_DEVICES, PERFUSORS, RATE_UNITS, O2_SYSTEMS, parseO2, CRITICAL_ERRORS, RHYTHMS, ARREST_CAUSES, toUgKgMin, perfusorEquivalents, listScenarios, DRUG_CATALOG, DRUG_GROUPS };
+return { Simulation, ENGINE_VERSION, VF_LIBRARY, SCENARIOS, DIFFICULTY_LEVELS, O2_DEVICES, PERFUSORS, RATE_UNITS, O2_SYSTEMS, parseO2, CRITICAL_ERRORS, RHYTHMS, ARREST_CAUSES, toUgKgMin, perfusorEquivalents, listScenarios, DRUG_CATALOG, DRUG_GROUPS, ALARM_PARAMS };
 })();

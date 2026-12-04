@@ -111,7 +111,7 @@ button.danger{background:#c62f26;color:#fff;border-color:#c62f26}
 .sub2{font-size:12px;font-weight:600;color:var(--mut);margin:10px 0 4px;text-transform:uppercase;letter-spacing:.04em}
 .row{align-items:flex-end}
 .best{background:rgba(46,125,50,.12);border-left:4px solid #2e7d32;padding:8px 12px;border-radius:6px;font-weight:600}
-.crit{border:1px solid var(--line,#ccc);border-left:4px solid #c0392b;border-radius:8px;padding:8px 12px;margin:10px 0}.crit h3{margin:0 0 4px;font-size:15px}.crit .ch{margin:8px 0 2px;font-weight:600;font-size:13px}.crit ol,.crit ul{margin:2px 0;padding-left:18px}.tq td{padding:3px 6px 3px 0;vertical-align:middle}.tq input{width:78px}.tq td:first-child{font-size:13.5px}.tqr td,.tqr th{padding:4px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-size:13px}.labh{font-size:13px;margin:8px 0 2px}.crit .lp{background:rgba(46,125,50,.08);padding:6px 8px;border-radius:6px}.crit.good{border-left-color:#2e7d32}
+.crit{border:1px solid var(--line,#ccc);border-left:4px solid #c0392b;border-radius:8px;padding:8px 12px;margin:10px 0}.crit h3{margin:0 0 4px;font-size:15px}.crit .ch{margin:8px 0 2px;font-weight:600;font-size:13px}.crit ol,.crit ul{margin:2px 0;padding-left:18px}.lim{font-style:normal;font-size:11px;opacity:.75;margin-left:4px;white-space:nowrap}.limrow{display:block;font-size:11px;opacity:.8;margin-top:2px}.lim:empty{display:none}.tile.al{animation:blink .9s steps(2) infinite}.tile.al .v{color:#ff6b5e}@media (prefers-reduced-motion:reduce){.tile.al{animation:none;background:#5a1412}}.altab td{padding:3px 6px 3px 0}.altab input{width:76px}.altab th{text-align:left;font-size:12px;color:var(--mut);font-weight:600;padding:2px 6px 2px 0}.tq td{padding:3px 6px 3px 0;vertical-align:middle}.tq input{width:78px}.tq td:first-child{font-size:13.5px}.tqr td,.tqr th{padding:4px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-size:13px}.labh{font-size:13px;margin:8px 0 2px}.crit .lp{background:rgba(46,125,50,.08);padding:6px 8px;border-radius:6px}.crit.good{border-left-color:#2e7d32}
 .exam.stale{opacity:.55}.exam{font-size:13px;margin:0 0 8px}.exam ul{margin:4px 0;padding-left:18px}.exam:empty{display:none}
 .mech{background:#0a1116;color:#cfd8de;border-top:1px solid #16212a;padding:4px max(3vw,14px) 10px}
 .mech summary{cursor:pointer;font-size:13px;padding:6px 0;color:#9fb0bb}
@@ -190,7 +190,7 @@ button.attn{animation:pulse 1.2s ease-in-out infinite}
     <button data-sp="0" id="pauseBtn" title="Pause (Leertaste)">❚❚</button><button data-sp="1" title="Echtzeit (+/− ändert das Tempo)">1×</button><button data-sp="2" title="Zeitraffer 2×">2×</button><button data-sp="4" title="Zeitraffer 4×">4×</button><button data-sp="8" title="Zeitraffer 8×">8×</button><button data-sp="16" title="Zeitraffer 16×">16×</button>
   </div>
   <div class="seg" role="group" aria-label="Fall">
-    <button id="soundBtn" title="Pulston (Tonhöhe folgt der SpO2) und Alarmtöne ein/aus (Taste T)" aria-pressed="false">🔇 Ton</button><button id="vigBtn">Vignette</button><button id="debriefBtn">Debriefing</button><button id="trainerBtn" title="Öffnet ein zweites Fenster zur Steuerung durch Trainer">Trainer</button><button id="fbBtn" title="Rückmeldung an die Entwickler (mit Fallkontext)">Feedback</button><button id="helpBtn" title="Kurzanleitung und Tastenkürzel">?</button>
+    <button id="soundBtn" title="Pulston (Tonhöhe folgt der SpO2) und Alarmtöne ein/aus (Taste T)" aria-pressed="false">🔇 Ton</button><button id="alBtn" title="Alarmgrenzen und eigene Zielwerte (Taste A)">🔔 Grenzen</button><button id="vigBtn">Vignette</button><button id="debriefBtn">Debriefing</button><button id="trainerBtn" title="Öffnet ein zweites Fenster zur Steuerung durch Trainer">Trainer</button><button id="fbBtn" title="Rückmeldung an die Entwickler (mit Fallkontext)">Feedback</button><button id="helpBtn" title="Kurzanleitung und Tastenkürzel">?</button>
   </div>
 </div>
 <div class="scen" id="scen"></div>
@@ -205,13 +205,13 @@ button.attn{animation:pulse 1.2s ease-in-out infinite}
     <div class="wv"><span id="lblArt" style="color:var(--bp)">Pleth</span><canvas id="cArt"></canvas></div>
   </div>
   <div class="vit">
-    <div class="tile" id="tHr" style="color:var(--hr)"><small>HF /min</small><span class="v" id="vHr">–</span></div>
-    <div class="tile" id="tSp" style="color:var(--spo2)"><small>SpO2 %</small><span class="v" id="vSp">–</span></div>
-    <div class="tile wide" id="tBp" style="color:var(--bp)"><small id="bpLbl">NIBP mmHg</small><span class="v" id="vBp">–</span><span class="u" id="vMap"></span></div>
-    <div class="tile" style="color:var(--co2)"><small id="co2Lbl">etCO2 mmHg</small><span class="v" id="vCo2">–</span></div>
-    <div class="tile" style="color:#dfe6ea"><small>AF /min</small><span class="v" id="mRr">–</span></div>
+    <div class="tile" id="tHr" style="color:var(--hr)"><small>HF /min <i class="lim" data-lim="hr"></i></small><span class="v" id="vHr">–</span></div>
+    <div class="tile" id="tSp" style="color:var(--spo2)"><small>SpO2 % <i class="lim" data-lim="spo2"></i></small><span class="v" id="vSp">–</span></div>
+    <div class="tile wide" id="tBp" style="color:var(--bp)"><small id="bpLbl">NIBP mmHg</small><span class="v" id="vBp">–</span><span class="u" id="vMap"></span><small class="limrow">sys <i class="lim" data-lim="sys"></i> · MAP <i class="lim" data-lim="map"></i></small></div>
+    <div class="tile" id="tCo2" style="color:var(--co2)"><small id="co2Lbl">etCO2 mmHg</small><small><i class="lim" data-lim="etco2"></i></small><span class="v" id="vCo2">–</span></div>
+    <div class="tile" id="tRr" style="color:#dfe6ea"><small>AF /min <i class="lim" data-lim="rr"></i></small><span class="v" id="mRr">–</span></div>
     <div class="tile wide" id="tVig" style="color:#e9c6ff"><small>Vigilanz (Modellschätzung)</small><span class="v" id="vGcs">–</span><span class="u" id="vVig"></span><button id="vigCheck" class="vigbtn" hidden>Vigilanz prüfen</button></div>
-    <div class="tile wide" style="color:#dfe6ea"><small>Temperatur · Simulationszeit</small><span class="v" id="vTmp">–</span><span class="u" id="vTime"></span></div>
+    <div class="tile wide" id="tTmp" style="color:#dfe6ea"><small>Temperatur <i class="lim" data-lim="temp"></i> · Simulationszeit</small><span class="v" id="vTmp">–</span><span class="u" id="vTime"></span></div>
   </div>
 </section>
 <div class="vent" id="vent"></div>
@@ -234,6 +234,7 @@ button.attn{animation:pulse 1.2s ease-in-out infinite}
     <section class="card" aria-labelledby="hExam" data-tab="exam">
       <h2 id="hExam"><span class="abc">U</span>Untersuchen & Diagnostik</h2>
       <div class="row"><button data-exam="B">Atmung (B)</button><button data-exam="C">Kreislauf (C)</button><button data-exam="D">Neurologie (D)</button><button data-exam="E">Exposition (E)</button></div>
+      <div class="row"><button data-sono="efast" title="extended FAST: freie Flüssigkeit, Perikard, Pneumothorax">Sono eFAST</button><button data-sono="rush" title="Rapid Ultrasound in Shock: Pumpe – Tank – Gefäße">Sono RUSH</button></div>
       <div class="exam" id="examOut" aria-live="polite"></div>
       <div class="row"><button id="abg" class="pri">BGA</button><button id="art">Arterie legen</button><button id="nibp">NIBP jetzt</button>
         <label>NIBP-Intervall<select id="nibpInt"><option value="60">1 min</option><option value="180" selected>3 min</option><option value="300">5 min</option></select></label></div>
@@ -413,6 +414,7 @@ button.attn{animation:pulse 1.2s ease-in-out infinite}
   <div class="lvlist" id="lvList" role="radiogroup" aria-label="Stufe"></div>
   <div class="row" style="margin-top:14px"><button id="pickGo" class="pri">Fall starten</button><button id="pickCancel">Abbrechen</button></div>
 </div></div>
+<div class="ov" id="alOv"><div class="card"><h2>Alarmgrenzen und eigene Zielwerte</h2><p class="hint" style="margin-top:0">Grenzen jederzeit anpassbar. Außerhalb der Grenzen blinkt der Wert; mit eingeschaltetem Ton ertönt ein Alarm. Grenzen, die einem Zielwert entsprechen (z. B. RR systolisch, SpO2, MAP, Temperatur), gelten zugleich als deine Zielwerte fürs Debriefing. Voreinstellungen sind Beispielwerte, keine Empfehlung.</p><div id="alBody"></div><div class="row" style="margin-top:12px"><button id="alSave" class="pri">Übernehmen</button><button id="alCancel">Abbrechen</button></div></div></div>
 <div class="ov" id="vgOv"><div class="card"><h2 id="vgTitle">Fallvignette</h2><p class="sub" id="vgSet"></p><div id="vgText"></div><p class="hint">Fiktiver Fall für die Simulation.</p><div id="tqBox" hidden></div><div class="row" style="margin-top:12px"><button id="vgGo" class="pri">Fall übernehmen</button></div></div></div>
 <div class="ov" id="ov"><div class="card"><h2>Debriefing</h2><div id="dbBody"></div><div class="row noprint" style="margin-top:12px"><button id="dbClose" class="pri">Schließen</button><button id="dbPrint">Drucken / als PDF speichern</button></div></div></div>
 <div class="busy" id="busy">Patient wird vorbereitet …</div>
@@ -536,6 +538,7 @@ document.addEventListener('keydown', (e) => {
     setSpeed(next); toast(`Tempo ${next}×`);
   }
   else if (e.key === 't' || e.key === 'T') $('soundBtn').click();
+  else if (e.key === 'a' || e.key === 'A') openAlarms();
   else if ((e.key === 'v' || e.key === 'V') && sim) { const vb = $('vigCheck'); if (vb && vb.offsetParent !== null) vb.click(); else toast('Vigilanz wird auf dieser Stufe dauerhaft angezeigt'); }
 });
 $('helpBtn').addEventListener('click', () => $('helpOv').classList.add('show'));
@@ -772,6 +775,10 @@ document.querySelectorAll('[data-exam]').forEach((b) => b.addEventListener('clic
   const r = act({ type: 'examine', region: b.dataset.exam });
   if (r && r.findings) { examAt = sim.t; $('examOut').classList.remove('stale'); $('examOut').innerHTML = `<b>${esc(b.textContent)}</b> <span class="sub" id="examAge">(${mmss(sim.t)})</span><ul>${r.findings.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`; }
 }));
+document.querySelectorAll('[data-sono]').forEach((b) => b.addEventListener('click', () => {
+  const r = act({ type: 'sono', protocol: b.dataset.sono });
+  if (r && r.findings) { examAt = sim.t; $('examOut').classList.remove('stale'); $('examOut').innerHTML = `<b>${esc(b.textContent)}</b> <span class="sub" id="examAge">(${mmss(sim.t)})</span><ul>${r.findings.map((x) => `<li>${esc(x)}</li>`).join('')}</ul><p class="hint">Vereinfachte Lehrbefunde aus dem Modell.</p>`; }
+}));
 $('prone').addEventListener('click', () => act({ type: 'requestProne' }));
 $('supine').addEventListener('click', () => act({ type: 'supine' }));
 $('sedSet').addEventListener('click', () => act({ type: 'sedation', level: +$('sedSel').value }));
@@ -910,6 +917,11 @@ function saveTargets() {
 $('vigBtn').addEventListener('click', () => sim && showVignette());
 $('vgGo').addEventListener('click', () => { saveTargets(); $('vgOv').classList.remove('show'); setSpeed(1); });
 
+function alarmHtml(d) {
+  const a = d.alarms; if (!a) return '';
+  const rows = Object.entries(a.params).map(([k, p]) => `<tr><td>${p.label}</td><td>${fmtLim(a.limits[k], k === 'temp' ? 1 : 0)} ${p.unit}</td><td>${a.outside[k] ? `<span class="${a.outside[k] > 120 ? 'bad' : ''}">${mmss(a.outside[k])} min</span>` : '–'}</td></tr>`).join('');
+  return `<h2>Alarmgrenzen</h2><p class="sub">Grenzen ${a.changes ? `${a.changes}× angepasst` : 'nicht angepasst (Voreinstellung)'}. Zeit außerhalb der eigenen Grenzen (nur bei gemessenem Wert):</p><table class="tqr"><thead><tr><th>Parameter</th><th>Grenzen am Ende</th><th>außerhalb</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
 function coagHtml(d) {
   const c = d.coag; if (!c) return '';
   const g = c.given, txa = c.txaAt === null ? '<span class="bad">nicht gegeben</span>' : `${mmss(c.txaAt)} (ca. ${Math.round(c.injuryAgoMin + c.txaAt / 60)} min nach dem Unfall)`;
@@ -965,7 +977,7 @@ function showDebrief() {
       <p class="ch">Woran man es erkennen konnte</p><ul>${c.signs.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
       <p class="ch">Deine Reaktion</p><p>${esc(c.own)}</p>
       <p class="ch">Lernpunkt</p><p class="lp">${esc(c.lesson)}</p></div>`).join('') + '<p class="hint">Zahlen stammen aus dem Simulationsmodell; Abläufe sind didaktisch vereinfacht.</p>' : '') +
-    tqHtml(d) + coagHtml(d) +
+    tqHtml(d) + alarmHtml(d) + coagHtml(d) +
     `<h2>Zielkriterien (aktueller Stand)</h2><ol style="padding-left:18px">${d.criteria.map((c) => `<li><span class="${c.met ? 'ok' : 'bad'}">${c.met ? '✓' : '✗'}</span> ${esc(c.label)}${c.na ? ' <span class="sub">(nicht anwendbar)</span>' : typeof c.value === 'number' ? ` <span class="sub">(${c.value})</span>` : ''}</li>`).join('')}</ol>` +
     `<h2>Zentrale Maßnahmen</h2><ol style="padding-left:18px">${d.checklist.filter((c) => c.applicable).map((c) => `<li><span class="${c.done ? 'ok' : 'bad'}">${c.done ? '✓' : '✗'}</span> ${esc(c.label)}${c.done ? ` <span class="sub">(${mmss(c.t)})</span>` : c.late ? ` <span class="sub">(erst ${mmss(c.t)} – zu spät)</span>` : ''}</li>`).join('')}</ol>` +
     `<h2>Schwere Fehler</h2><ol style="padding-left:18px">${d.errors.map((e) => `<li><span class="bad">✗</span> ${mmss(e.t)} <b>${esc(e.label)}</b>${e.detail ? ` <span class="sub">(${esc(e.detail)})</span>` : ''}${e.why ? `<br><span class="sub">${esc(e.why)}</span>` : ''}</li>`).join('') || '<li><span class="ok">✓</span> keine</li>'}</ol>` +
@@ -986,13 +998,13 @@ function showDebrief() {
   $('ov').classList.add('show');
 }
 
-const labNames = { ica: 'iCa²⁺', quick: 'Quick', inr: 'INR', aptt: 'aPTT', fib: 'Fibrinogen (Clauss)', plt: 'Thrombozyten', ph: 'pH', paco2: 'PaCO2', pao2: 'PaO2', hco3: 'HCO3⁻', be: 'BE', lactate: 'Laktat', hb: 'Hb', sao2: 'SaO2', fio2: 'FiO2', pfRatio: 'P/F' };
+const labNames = { na: 'Na⁺', k: 'K⁺', cl: 'Cl⁻', ag: 'Anionenlücke', ica: 'iCa²⁺', quick: 'Quick', inr: 'INR', aptt: 'aPTT', fib: 'Fibrinogen (Clauss)', plt: 'Thrombozyten', ph: 'pH', paco2: 'PaCO2', pao2: 'PaO2', hco3: 'HCO3⁻', be: 'BE', lactate: 'Laktat', hb: 'Hb', sao2: 'SaO2', fio2: 'FiO2', pfRatio: 'P/F' };
 // Einheiten und orientierende Referenzbereiche (arteriell, Erwachsene; PaO2-Bereich bei Raumluft) – zur Markierung auffälliger Werte
 const LAB_META = {
   ph: { u: '', lo: 7.35, hi: 7.45 }, paco2: { u: 'mmHg', lo: 35, hi: 45 }, pao2: { u: 'mmHg', lo: 75, hi: 100, hiOk: true }, hco3: { u: 'mmol/l', lo: 22, hi: 26 },
   be: { u: 'mmol/l', lo: -2, hi: 2 }, lactate: { u: 'mmol/l', lo: 0.5, hi: 2, loOk: true }, hb: { u: 'g/dl', lo: 13, hi: 17 }, sao2: { u: '%', lo: 94, hi: 100 },
   fio2: { u: '', lo: 0, hi: 1, info: true }, pfRatio: { u: 'mmHg', lo: 300, hi: 1000, hiOk: true },
-  ica: { u: 'mmol/l', lo: 1.1, hi: 1.3 },
+  ica: { u: 'mmol/l', lo: 1.1, hi: 1.3 }, na: { u: 'mmol/l', lo: 135, hi: 145 }, k: { u: 'mmol/l', lo: 3.5, hi: 5.0 }, cl: { u: 'mmol/l', lo: 98, hi: 107 }, ag: { u: 'mmol/l', lo: 8, hi: 16 },
   quick: { u: '%', lo: 70, hi: 120 }, inr: { u: '', lo: 0.85, hi: 1.2 }, aptt: { u: 's', lo: 25, hi: 38 }, fib: { u: 'g/l', lo: 2, hi: 4 }, plt: { u: '/nl', lo: 150, hi: 400 },
 };
 function labTable(lab, prev) {
@@ -1066,12 +1078,45 @@ function renderGoals(s) {
 }
 
 function tile(id, bad) { $(id).classList.toggle('alarm', !!bad); }
+// ---- Alarmgrenzen
+const AL_TILE = { hr: 'tHr', spo2: 'tSp', sys: 'tBp', map: 'tBp', etco2: 'tCo2', rr: 'tRr', temp: 'tTmp' };
+const fmtLim = (l, dec) => { const f = (x) => (+x).toFixed(dec); return l.lo === null && l.hi === null ? 'aus' : l.hi === null ? `≥ ${f(l.lo)}` : l.lo === null ? `≤ ${f(l.hi)}` : `${f(l.lo)}–${f(l.hi)}`; };
+function renderAlarmLimits(m) {
+  const P = E.ALARM_PARAMS;
+  document.querySelectorAll('[data-lim]').forEach((el) => { const k = el.dataset.lim; el.textContent = fmtLim(m.alarmLimits[k], k === 'temp' ? 1 : 0); });
+  const bad = new Set(m.alarms.map((a) => AL_TILE[a.param]));
+  for (const id of new Set(Object.values(AL_TILE))) $(id).classList.toggle('al', bad.has(id));
+  $('alBtn').classList.toggle('danger', m.alarms.length > 0);
+  $('alBtn').title = m.alarms.length ? 'Alarm: ' + m.alarms.map((a) => `${P[a.param].label} ${a.side === 'lo' ? '<' : '>'} ${a.limit}`).join(', ') : 'Alarmgrenzen und eigene Zielwerte (Taste A)';
+}
+function openAlarms() {
+  if (!sim) return;
+  const P = E.ALARM_PARAMS, L = sim.alarmLimits, q = sim._targetQuiz().filter((x) => !x.alarm), own = sim.learnerTargets?.values ?? {};
+  const inp = (k, side) => `<input type="number" step="${P[k].step}" data-al="${k}" data-side="${side}" value="${L[k][side] ?? ''}" placeholder="aus">`;
+  const tin = (id, k) => `<input type="number" step="any" class="tqIn2" data-q="${id}" data-k="${k}" value="${own[id]?.[k] ?? ''}">`;
+  $('alBody').innerHTML = `<table class="altab"><thead><tr><th>Parameter</th><th>untere</th><th>obere Grenze</th><th></th></tr></thead><tbody>${Object.keys(P).map((k) => `<tr><td>${P[k].label}</td><td>${inp(k, 'lo')}</td><td>${inp(k, 'hi')}</td><td class="sub">${P[k].unit}</td></tr>`).join('')}</tbody></table>` +
+    (q.length ? `<h3 style="margin:14px 0 4px">Weitere eigene Zielwerte (Labor)</h3><table class="altab"><tbody>${q.map((x) => `<tr><td>${esc(x.label)}</td><td>${x.ref.min !== undefined ? tin(x.id, 'min') : ''}</td><td>${x.ref.max !== undefined ? tin(x.id, 'max') : ''}</td><td class="sub">${esc(x.unit)}</td></tr>`).join('')}</tbody></table>` : '') +
+    '<p class="hint">Leeres Feld = Grenze aus.</p>';
+  $('alOv').classList.add('show');
+}
+$('alBtn').addEventListener('click', openAlarms);
+$('alCancel').addEventListener('click', () => $('alOv').classList.remove('show'));
+$('alSave').addEventListener('click', () => {
+  const lim = {};
+  document.querySelectorAll('[data-al]').forEach((el) => { const v = el.value.trim().replace(',', '.'); (lim[el.dataset.al] ??= {})[el.dataset.side] = v === '' ? null : Number(v); });
+  const r = act({ type: 'setAlarmLimits', limits: lim });
+  if (r && !r.ok) return;
+  const t = {}; let any = false;
+  document.querySelectorAll('.tqIn2').forEach((el) => { const v = el.value.trim().replace(',', '.'); (t[el.dataset.q] ??= {})[el.dataset.k] = v === '' ? null : Number(v); if (v !== '') any = true; });
+  if (any) act({ type: 'setTargets', targets: t });
+  $('alOv').classList.remove('show');
+});
 
 function renderNumbers() {
   const s = sim.snapshot(), m = s.monitor, c = sim.circ;
   $('vHr').textContent = m.hr === null ? '---' : m.hr;
   $('vSp').textContent = m.spo2 === null ? '?' : m.spo2;
-  lastSpo2 = m.spo2; alarmTone(s);
+  lastSpo2 = m.spo2; alarmTone(s); renderAlarmLimits(m);
   if (m.abp) { $('bpLbl').innerHTML = 'ABP mmHg (invasiv)' + (m.ppv ? ` · <span title="Pulsdruckvariation – nur verwertbar unter kontrollierter Beatmung ohne Eigenatmung, Sinusrhythmus, VT ≥ 8 ml/kg; falsch hoch bei Überblähung/Rechtsherzversagen">PPV <b>${m.ppv.value} %</b>${!m.ppv.valid ? ' (Eigenatmung – nicht verwertbar)' : m.ppv.vtKg < 8 ? ' (VT < 8 ml/kg – eingeschränkt)' : ''}</span>` : ''); $('vBp').textContent = `${m.abp.sys}/${m.abp.dia}`; $('vMap').textContent = `(${m.abp.map})`; }
   else if (m.nibp) { $('bpLbl').textContent = `NIBP mmHg · gemessen vor ${mmss(s.t - m.nibp.t)}${s.t - m.nibp.t > 90 ? ' (veraltet)' : ''}`; $('vBp').textContent = `${m.nibp.sys}/${m.nibp.dia}`; $('vMap').textContent = `(${m.nibp.map})`; }
   else { $('bpLbl').textContent = 'NIBP mmHg'; $('vBp').textContent = '–'; $('vMap').textContent = ''; }
@@ -1282,9 +1327,9 @@ function alarmTone(s) {
   if (!soundOn || speed === 0) return;
   const m = s.monitor, crit = s.arrest || (m.spo2 !== null && m.spo2 < 85) || (m.hr !== null && (m.hr < 40 || m.hr > 150)) || (m.abp ?? m.nibp)?.map < 55;
   const now = performance.now();
-  if (!crit || now - lastAlarm < 10000) return;
-  lastAlarm = now;
-  [0, 0.18, 0.36].forEach((d) => beep(960, 0.14, 0.16, d));
+  if (crit) { if (now - lastAlarm < 10000) return; lastAlarm = now; [0, 0.18, 0.36].forEach((d) => beep(960, 0.14, 0.16, d)); return; }
+  // eigene Alarmgrenzen verletzt: mittlere Priorität (zwei tiefere Töne, alle 12 s)
+  if (m.alarms?.length && now - lastAlarm >= 12000) { lastAlarm = now; [0, 0.22].forEach((d) => beep(660, 0.16, 0.13, d)); }
 }
 $('soundBtn').addEventListener('click', () => {
   soundOn = !soundOn;

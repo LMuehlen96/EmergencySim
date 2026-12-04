@@ -111,7 +111,7 @@ export const EXPERT = {
   },
   polytrauma_shock(s) {
     if (s.coag) { s.apply({ type: 'med', id: 'txa_iv' }); s.apply({ type: 'warming' }); s.apply({ type: 'coagLab' }); }
-    s.apply({ type: 'abg' }); s.apply({ type: 'arterialLine' }); s.apply({ type: 'bleedingControl' }); s.apply({ type: 'setO2Device', device: 'nrb15' });
+    s.apply({ type: 'abg' }); s.apply({ type: 'sono', protocol: 'efast' }); s.apply({ type: 'arterialLine' }); s.apply({ type: 'bleedingControl' }); s.apply({ type: 'setO2Device', device: 'nrb15' });
     s.apply({ type: 'fluid', fluid: 'prbc', volumeMl: 600, durationMin: 10 });
     let given = 600;
     return () => {

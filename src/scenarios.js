@@ -72,6 +72,11 @@ export const SCENARIOS = {
       ],
     },
     initial: { o2Device: 'nasal4' },
+    sono: {
+      lung: ['Lunge beidseits: Lungengleiten vorhanden, multiple B-Linien (konfluierend), subpleurale Konsolidierungen dorsobasal'],
+      lvNote: 'bei septischer Kardiomyopathie Funktion wiederholt beurteilen',
+    },
+    lytes: { na: 133, k: 4.8, cl: 102 }, // Elektrolyte zu Fallbeginn (Falldesign)
     params: {
       crackles: true,
       complianceOpen: [0.045, 0.03],
@@ -124,7 +129,7 @@ export const SCENARIOS = {
     targetQuiz: {
       minLevel: 3,
       items: [
-        { id: 'map', label: 'MAP-Ziel im septischen Schock (mindestens)', unit: 'mmHg', metric: 'map', ref: { min: 65 }, tol: 0, dec: 0, refText: '≥ 65 mmHg', source: 'Surviving Sepsis Campaign 2021' },
+        { id: 'map', label: 'MAP-Ziel im septischen Schock (mindestens)', unit: 'mmHg', metric: 'map', alarm: 'map', ref: { min: 65 }, tol: 0, dec: 0, refText: '≥ 65 mmHg', source: 'Surviving Sepsis Campaign 2021' },
         { id: 'vt', label: 'Tidalvolumen bei ARDS (höchstens)', unit: 'ml/kg PBW', metric: 'vtPerKg', ref: { max: 6 }, accept: { max: [6, 6.5] }, refText: '6 ml/kg PBW (Bereich 4–8)', source: 'Lungenprotektive Beatmung (ARDSNet; ATS/ESICM/SCCM 2017)' },
         { id: 'pplat', label: 'Plateaudruck (höchstens)', unit: 'cmH2O', metric: 'pplat', ref: { max: 30 }, tol: 0, dec: 0, refText: '≤ 30 cmH2O', source: 'ATS/ESICM/SCCM 2017' },
         { id: 'dp', label: 'Driving Pressure (höchstens)', unit: 'cmH2O', metric: 'drivingPressure', ref: { max: 15 }, tol: 0, dec: 0, refText: '≤ 15 cmH2O (anzustreben)', source: 'Amato et al., NEJM 2015 (Beobachtungsdaten)' },
@@ -187,6 +192,10 @@ export const SCENARIOS = {
       ],
     },
     initial: { o2Device: 'mask10' },
+    sono: {
+      lung: ['Lunge beidseits: Lungengleiten vorhanden, A-Linien-Muster, keine B-Linien (kein Hinweis auf Lungenödem oder Pneumonie)'],
+    },
+    lytes: { na: 139, k: 4.3, cl: 94 }, // Elektrolyte zu Fallbeginn (Falldesign)
     params: {
       complianceOpen: [0.07, 0.06],
       rInsp: [12, 18],
@@ -240,7 +249,7 @@ export const SCENARIOS = {
     targetQuiz: {
       minLevel: 3,
       items: [
-        { id: 'spo2', label: 'SpO2-Zielbereich bei Hyperkapnie-Risiko', unit: '%', metric: 'spo2', ref: { min: 88, max: 92 }, tol: 0, dec: 0, refText: '88–92 %', source: 'BTS-Leitlinie Sauerstofftherapie 2017' },
+        { id: 'spo2', label: 'SpO2-Zielbereich bei Hyperkapnie-Risiko', unit: '%', metric: 'spo2', alarm: 'spo2', ref: { min: 88, max: 92 }, tol: 0, dec: 0, refText: '88–92 %', source: 'BTS-Leitlinie Sauerstofftherapie 2017' },
         { id: 'ph', label: 'NIV indiziert bei pH bis …', unit: '', metric: 'ph', threshold: true, ref: { max: 7.35 }, tol: 0.01, dec: 2, refText: 'pH ≤ 7,35 mit PaCO2 > 45 mmHg', source: 'ERS/ATS-Leitlinie NIV bei akuter respiratorischer Insuffizienz 2017' },
         { id: 'autopeep', label: 'Intrinsischer PEEP unter Beatmung (höchstens)', unit: 'cmH2O', metric: 'autoPeep', ref: { max: 5 }, accept: { max: [5, 8] }, dec: 0, refText: 'möglichst ≤ 5 cmH2O (Exspirationszeit verlängern)', source: 'Simulator-Zielwert, keine Leitlinienzahl' },
       ],
@@ -300,6 +309,12 @@ export const SCENARIOS = {
       ],
     },
     initial: { o2Device: 'nrb15' },
+    // Sonographie (Lehrbefunde, Falldesign): Beckenblutung überwiegend retroperitoneal – FAST kann sie nicht ausschließen
+    sono: {
+      freeFluid: { pelvis: 'schmaler Saum freier Flüssigkeit retrovesikal' },
+      fastNote: 'Hinweis: Eine retroperitoneale Blutung (z. B. bei Beckenfraktur) ist mit FAST nicht ausreichend beurteilbar – negativer bzw. geringer Befund schließt sie nicht aus.',
+      pleura: 'Pleura links basal: kein relevanter Erguss',
+    },
     // Traumainduzierte Koagulopathie (nur Stufe 3–4). Ausgangswerte und Raten sind Kalibrierung.
     coagulation: {
       minLevel: 3,
@@ -310,6 +325,7 @@ export const SCENARIOS = {
         4: { fib: 1.2, plt: 120, quick: 55, ica: 0.98, temp: 35.2, fibrinolysis: 0.02 },
       },
     },
+    lytes: { na: 140, k: 3.9, cl: 106 }, // Elektrolyte zu Fallbeginn (Falldesign)
     params: {
       ptxSide: 'links',
       complianceOpen: [0.06, 0.045],
@@ -349,12 +365,12 @@ export const SCENARIOS = {
       minLevel: 3,
       citations: ['EU-Leitlinie 2023 = The European guideline on management of major bleeding and coagulopathy following trauma: sixth edition. Rossaint R et al., Crit Care 2023;27:80. R = Empfehlungsnummer, Grad in Klammern.'],
       items: [
-        { id: 'sbp', label: 'Blutdruck systolisch bis zur Blutungskontrolle (kein SHT)', unit: 'mmHg', metric: 'sbp', ref: { min: 80, max: 90 }, tol: 5, dec: 0, refText: '80–90 mmHg (MAP 50–60)', source: 'EU-Leitlinie 2023, R13 (1B)', note: 'Bei schwerem SHT (GCS ≤ 8) dagegen MAP ≥ 80 mmHg.' },
+        { id: 'sbp', label: 'Blutdruck systolisch bis zur Blutungskontrolle (kein SHT)', unit: 'mmHg', metric: 'sbp', alarm: 'sys', ref: { min: 80, max: 90 }, tol: 5, dec: 0, refText: '80–90 mmHg (MAP 50–60)', source: 'EU-Leitlinie 2023, R13 (1B)', note: 'Bei schwerem SHT (GCS ≤ 8) dagegen MAP ≥ 80 mmHg.' },
         { id: 'hb', label: 'Hb-Zielbereich bei Transfusion', unit: 'g/dl', metric: 'hb', ref: { min: 7, max: 9 }, tol: 0.5, refText: '7–9 g/dl', source: 'EU-Leitlinie 2023, R16 (1C)' },
         { id: 'fib', label: 'Fibrinogen: substituieren bei Werten bis …', unit: 'g/l', metric: 'fibrinogen', threshold: true, ref: { max: 1.5 }, accept: { max: [1.5, 2.0] }, dec: 2, refText: '≤ 1,5 g/l (Clauss) bei relevanter Blutung', source: 'EU-Leitlinie 2023, R29 (1C)', note: 'Manche viskoelastisch gesteuerten Algorithmen verwenden < 2 g/l (in der Leitlinie zitiert); als richtig gewertet: 1,5–2,0.' },
         { id: 'plt', label: 'Thrombozyten mindestens', unit: '/nl', metric: 'platelets', ref: { min: 50 }, accept: { min: [50, 60] }, dec: 0, refText: '> 50/nl (bei SHT > 100/nl)', source: 'EU-Leitlinie 2023, R30 (2C)' },
         { id: 'ica', label: 'Ionisiertes Calcium Zielbereich', unit: 'mmol/l', metric: 'ica', ref: { min: 1.1, max: 1.3 }, tol: 0.05, dec: 2, refText: 'Normbereich 1,1–1,3 mmol/l', source: 'EU-Leitlinie 2023, R31 (1C, Normbereich aus der Begründung)' },
-        { id: 'temp', label: 'Körperkerntemperatur Ziel', unit: '°C', metric: 'temperature', ref: { min: 36, max: 37 }, tol: 0.3, refText: '36–37 °C', source: 'EU-Leitlinie 2023, R18 (1C, Zielbereich aus der Begründung)' },
+        { id: 'temp', label: 'Körperkerntemperatur Ziel', unit: '°C', metric: 'temperature', alarm: 'temp', ref: { min: 36, max: 37 }, tol: 0.3, refText: '36–37 °C', source: 'EU-Leitlinie 2023, R18 (1C, Zielbereich aus der Begründung)' },
       ],
     },
     completion: {
@@ -378,6 +394,7 @@ export const SCENARIOS = {
         { id: 'decomp', label: 'Thoraxentlastung', action: 'decompress', onlyIfEvent: 'tension_ptx' },
         { id: 'abg', label: 'BGA abgenommen', action: 'abg' },
         { id: 'art', label: 'Arterielle Druckmessung', action: 'arterialLine' },
+        { id: 'efast', label: 'eFAST im Schockraum', action: 'sono', withinSec: 600 },
         { id: 'txa', label: 'Tranexamsäure früh (innerhalb von 15 min nach Aufnahme)', action: 'med', ids: ['txa_iv'], withinSec: 900, minLevel: 3 },
         { id: 'coaglab', label: 'Gerinnungslabor abgenommen', action: 'coagLab', withinSec: 600, minLevel: 3 },
         { id: 'warm', label: 'Wärmeerhalt/Infusionswärmer', action: 'warming', minLevel: 3 },
@@ -416,6 +433,10 @@ export const SCENARIOS = {
       ],
     },
     initial: { o2Device: 'room' },
+    sono: {
+      lvNote: 'regionale Wandbewegungsstörung der Vorderwand (Hinweis auf Ischämie, Falldesign)',
+    },
+    lytes: { na: 138, k: 3.4, cl: 101 }, // Elektrolyte zu Fallbeginn (Falldesign)
     params: {
       contractility: [0.85, 0.75],
       lactate0: [1.8, 2.5],
@@ -438,9 +459,9 @@ export const SCENARIOS = {
     targetQuiz: {
       minLevel: 3,
       items: [
-        { id: 'spo2', label: 'SpO2 nach ROSC', unit: '%', metric: 'spo2Rounded', ref: { min: 94, max: 98 }, tol: 0, dec: 0, refText: '94–98 %', source: 'ERC/ESICM-Leitlinie Postreanimationsbehandlung 2021' },
+        { id: 'spo2', label: 'SpO2 nach ROSC', unit: '%', metric: 'spo2Rounded', alarm: 'spo2', ref: { min: 94, max: 98 }, tol: 0, dec: 0, refText: '94–98 %', source: 'ERC/ESICM-Leitlinie Postreanimationsbehandlung 2021' },
         { id: 'paco2', label: 'PaCO2 nach ROSC', unit: 'mmHg', metric: 'paco2', ref: { min: 35, max: 45 }, tol: 0, dec: 0, refText: '35–45 mmHg (Normokapnie)', source: 'ERC/ESICM 2021' },
-        { id: 'map', label: 'MAP nach ROSC (mindestens)', unit: 'mmHg', metric: 'map', ref: { min: 65 }, tol: 0, dec: 0, refText: '> 65 mmHg', source: 'ERC/ESICM 2021' },
+        { id: 'map', label: 'MAP nach ROSC (mindestens)', unit: 'mmHg', metric: 'map', alarm: 'map', ref: { min: 65 }, tol: 0, dec: 0, refText: '> 65 mmHg', source: 'ERC/ESICM 2021' },
       ],
     },
     completion: {

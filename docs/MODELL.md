@@ -1,6 +1,6 @@
 # Physiologie-Engine Beatmung & Kreislauf – Modellbeschreibung
 
-Stand: 03.12.2026 · Version 0.12.0 (Prototyp)
+Stand: 03.12.2026 · Version 0.13.0 (Prototyp)
 
 > Lehr- und Forschungsmodell. Keine Medizinprodukt-Software, nicht für klinische Entscheidungen oder Dosierungen. Alle Werte mit dem Vermerk **Kalibrierung** sind Annahmen des Modells, die so gewählt wurden, dass sich das Verhalten qualitativ plausibel ergibt. Sie sind **keine** Literaturwerte und müssen vor einem Produkteinsatz fachlich geprüft werden.
 
@@ -597,3 +597,10 @@ Alle Raten und Ausgangswerte sind **Kalibrierung** (keine Validierung gegen Pati
 - Blutung vor Kontrolle × (1 + 0,8 × Störung); nach Kontrolle Restblutung = (0,03 + 0,6 × Störung) × Ausgangsblutung.
 - Gerinnungslabor nach ca. 20 min (vereinfacht); INR aus Quick über eine vereinfachte Umrechnung.
 - Leitlinienbezug der Lernziele: R11 (Monitoring), R13 (SBP 80–90 mmHg), R16 (Hb 7–9 g/dl), R18 (Wärme, 36–37 °C), R23 (Tranexamsäure 1 g/10 min, dann 1 g/8 h, innerhalb 3 h), R25 (FFP:EK ≥ 1:2 oder Fibrinogen), R27 (FFP nach PT/aPTT), R28 (PPSB), R29 (Fibrinogen ≤ 1,5 g/l → 3–4 g), R30 (Thrombozyten > 50/nl, SHT > 100/nl), R31 (iCa im Normbereich, CaCl₂).
+
+
+## Elektrolyte, Sonographie, Alarmgrenzen (ab Version 0.13.0)
+
+- **Elektrolyte** (Ausgangswerte je Fall = Falldesign): K⁺ = K₀ + 0,15 je 0,1 pH unter 7,40 + 0,05 je mmol/l Basendefizit − 0,25 × β2-Effekt; iCa²⁺ = iCa₀ + 0,04 je 0,1 pH unter 7,40 (Trauma Stufe 3–4: aus dem Gerinnungsmodell); Anionenlücke = Na⁺ − Cl⁻ − HCO₃⁻. Koeffizienten: **Kalibrierung**, Größenordnung angelehnt an die klassische Beobachtung, dass metabolische Azidosen Kalium stärker verschieben als respiratorische.
+- **Sonographie:** Pumpe aus der Modell-Kontraktilität (< 0,65 deutlich, < 0,85 leicht–mäßig eingeschränkt; hyperdynam bei RAP < 3 mmHg und HF > 105). V. cava aus dem rechtsatrialen Druck (< 4 schmal/kollabierend, > 11 bzw. Spannungspneu plethorisch); unter Überdruckbeatmung als eingeschränkt verwertbar markiert. Lungen- und FAST-Befunde fallabhängig. Vereinfachte Lehrbefunde.
+- **Alarmgrenzen:** geprüft gegen die angezeigten Werte ohne Messrauschen (RR aus Arterie bzw. letzter NIBP).

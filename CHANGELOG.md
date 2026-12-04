@@ -1,5 +1,11 @@
 # Änderungsprotokoll
 
+## 0.13.0 – 04.12.2026
+- **Alarmgrenzen am Monitor (alle Fälle, alle Stufen):** Grenzen für HF, SpO2, RR systolisch, MAP, etCO2, AF und Temperatur jederzeit anpassbar (Button „Grenzen“, Taste A). Außerhalb der Grenzen blinkt der Wert, mit Ton ertönt ein Alarm mittlerer Priorität (zwei Töne, alle 12 s); kritische Werte weiter mit dem bisherigen Alarm. Die Grenzen stehen klein an den Monitorwerten. Voreinstellungen sind Beispielwerte.
+- Eigene Zielwerte mit Monitorbezug (z. B. Trauma: RR systolisch, Temperatur; COPD/Reanimation: SpO2; Sepsis/Reanimation: MAP) und Alarmgrenzen sind gekoppelt; Laborziele sind im selben Dialog während des Falls änderbar. Debriefing: Grenzen am Ende, Anzahl Anpassungen, Zeit außerhalb der eigenen Grenzen.
+- **Sonographie:** eFAST und RUSH (Pumpe – Tank – Gefäße) unter „Untersuchen“, Befunde aus dem Modellzustand (Kontraktilität, rechtsatrialer Druck → V. cava, Pneumothorax vor/nach Entlastung, Lungenbild des Falls) plus Fallbefunde (Trauma: freie Flüssigkeit im Becken mit Hinweis auf Grenzen der FAST bei retroperitonealer Blutung; Sepsis: B-Linien; VF/ACS: Wandbewegungsstörung). Checkliste Trauma: eFAST innerhalb von 10 min.
+- **BGA mit Elektrolyten in allen Fällen:** Na⁺, K⁺, Cl⁻, iCa²⁺ und Anionenlücke. Kalium mit Azidose-Shift und β2-Mimetika-Effekt, iCa mit pH-Abhängigkeit bzw. aus dem Gerinnungsmodell (Trauma Stufe 3–4). Laborrauschen aus eigenem Zufallsstrom, damit der Physiologieverlauf gleich bleibt.
+
 ## 0.12.0 – 04.12.2026
 - **Gerinnungsmanagement beim Polytrauma (Stufe 3–4)** nach der Europäischen Leitlinie (6. Aufl. 2023):
   - Modell der traumainduzierten Koagulopathie: Fibrinogen, Thrombozyten, Quick, ionisiertes Calcium, Temperatur, pH und (Stufe 4) Hyperfibrinolyse. Verbrauch über die Blutung, Verdünnung durch Kristalloide und EK, Citrat aus Blutprodukten senkt iCa, kalte Infusionen kühlen aus. Die Gerinnungsstörung verstärkt die Blutung; nach Blutungskontrolle bestimmt sie die diffuse Restblutung.
