@@ -75,7 +75,7 @@ table.abg td.num{text-align:right;font-weight:600}table.abg .unit,table.abg .ref
 .pill.vis{background:#fff4d6;color:#6b4e00;border:1px solid #e9c46a}.pill.vis.pop{animation:vispop 2.4s ease-out}@keyframes vispop{0%{transform:scale(1.35);box-shadow:0 0 0 0 rgba(233,196,106,.9)}30%{transform:scale(1.1)}100%{transform:scale(1);box-shadow:0 0 0 12px rgba(233,196,106,0)}}.pill.green{background:#e3f5e6;color:#1e6b2e;border:1px solid #8fd19e}
 .seg{display:inline-flex;flex-wrap:wrap;gap:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin:4px 0}.seg button{border:0;border-right:1px solid var(--line);border-radius:0;margin:0}.seg button:last-child{border-right:0}
 .seg button[aria-checked=true],.seg button[aria-pressed=true]{background:#2a7fa8;color:#fff}.seg button.active:not([aria-pressed=true]){box-shadow:inset 0 -3px 0 #2e7d32}.seg button:disabled{opacity:.4}
-.o2fio2{font-size:15px;margin-left:8px}.vdev .vd-status{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;background:#0f1a20;color:#dfe8ee;border-radius:8px;padding:6px 10px;font-size:13px}.vdev .vd-status b.ok{color:#5fe08a}
+.vdev .vd-status{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;background:#0f1a20;color:#dfe8ee;border-radius:8px;padding:6px 10px;font-size:13px}.vdev .vd-status b.ok{color:#5fe08a}
 .vd-modes{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:6px}.vd-knobs{display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:8px;margin:10px 0}
 .knob{display:flex;flex-direction:column;align-items:center;justify-content:space-between;background:#0f1a20;color:#dfe8ee;border-radius:10px;padding:6px 6px 4px;font-size:12px;text-align:center;min-height:78px}.knob input,.knob select{width:84px;text-align:center;font-size:17px;font-weight:600;background:#1c2a32;color:#fff;border:1px solid #33464f;border-radius:6px;margin:3px 0}.knob select{font-size:12px;width:auto}.knob small{color:#8fa3ad}.knob .tiwrap{display:flex;flex-direction:column;align-items:center}.knob[hidden]{display:none}.knob input.dirty{border-color:#f0b429;box-shadow:0 0 0 2px rgba(240,180,41,.5)}
 .fllist{list-style:none;padding:0;margin:6px 0 0}.fllist li{border-top:1px solid var(--line);padding:6px 0;font-size:13px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.fllist input{width:80px}.row.qk button{font-size:12px;padding:4px 8px}
@@ -169,6 +169,14 @@ button.attn{animation:pulse 1.2s ease-in-out infinite}
 @media(max-width:520px){.vit{grid-template-columns:1fr 1fr}.tile.wide{grid-column:span 2}}
 
 .brandmark{display:flex;align-items:center;margin-right:10px;flex:0 0 auto}
+.blk{break-inside:avoid;margin-bottom:6px}.sub2n{font-weight:400;text-transform:none;letter-spacing:0;margin-left:4px}
+.o2grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:4px 0 10px}
+.o2grid button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:7px 10px;margin:0;min-height:auto;text-align:left;white-space:nowrap}.o2grid b{font-size:14px;font-weight:600}.o2grid small{font-size:11.5px;color:var(--mut)}
+.o2grid button[aria-checked=true]{background:#2a7fa8;border-color:#2a7fa8;color:#fff}.o2grid button[aria-checked=true] small{color:#d6ecf6}
+.o2set{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}.o2lbl,.o2unit{font-size:13px;color:var(--mut)}
+.step{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}.step button{border:0;border-radius:0;margin:0;width:34px;min-height:34px;padding:0;font-size:18px}.step select{border:0;border-left:1px solid var(--line);border-right:1px solid var(--line);border-radius:0;width:54px;text-align:center;text-align-last:center;font-size:15px;font-weight:600;-webkit-appearance:none;appearance:none;background:var(--card);margin:0}.step button:disabled,.step select:disabled{opacity:.4}
+.o2fio2{margin-left:auto;font-size:13px;background:rgba(42,127,168,.14);color:inherit;border-radius:999px;padding:3px 10px}.o2fio2 b{font-size:15px}
+.btngrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:6px}.btngrid button{margin:0;width:100%}.btngrid button.on{background:#2e7d32;border-color:#2e7d32;color:#fff}.btngrid .danger-o{border-color:#c0392b;color:#c0392b}
 </style>
 </head>
 <body>
@@ -231,17 +239,36 @@ button.attn{animation:pulse 1.2s ease-in-out infinite}
     </section>
     <section class="card" aria-labelledby="hB" data-tab="air">
       <h2 id="hB"><span class="abc">A/B</span>Atemweg & Sauerstoff</h2>
-      <div class="sub2">Sauerstoffgabe (ohne Beatmungsgerät)</div>
-      <div class="seg" role="radiogroup" aria-label="O2-Applikation" id="o2Seg">
-        <button data-o2sys="room" role="radio">Raumluft</button><button data-o2sys="nasal" role="radio">Nasenbrille</button><button data-o2sys="mask" role="radio">Einfache Maske</button><button data-o2sys="nrb" role="radio">Maske mit Reservoir</button>
+      <div class="blk">
+        <div class="sub2">Sauerstoffgabe <span class="sub2n">ohne Beatmungsgerät</span></div>
+        <div class="o2grid" role="radiogroup" aria-label="O2-Applikation" id="o2Seg">
+          <button data-o2sys="room" role="radio"><b>Raumluft</b><small>kein O2</small></button>
+          <button data-o2sys="nasal" role="radio"><b>Nasenbrille</b><small>1–6 l/min</small></button>
+          <button data-o2sys="mask" role="radio"><b>Einfache Maske</b><small>5–10 l/min</small></button>
+          <button data-o2sys="nrb" role="radio"><b>Reservoirmaske</b><small>10–15 l/min</small></button>
+        </div>
+        <div class="o2set">
+          <span class="o2lbl">Flow</span>
+          <div class="step"><button id="o2Minus" aria-label="Flow verringern">−</button><select id="o2Flow" aria-label="Flow in l/min"></select><button id="o2Plus" aria-label="Flow erhöhen">+</button></div>
+          <span class="o2unit">l/min</span>
+          <span class="o2fio2" id="o2Fio2"></span>
+        </div>
+        <div class="hint" id="o2Hint"></div>
       </div>
-      <div class="row"><label>Flow l/min<select id="o2Flow"></select></label><span class="o2fio2" id="o2Fio2"></span></div>
-      <div class="hint" id="o2Hint"></div>
-      <div class="sub2">Atemweg</div>
-      <div class="row"><button id="airwayMan" title="Esmarch-Handgriff, Guedel- oder Wendl-Tubus">Atemweg freimachen</button><button id="bvm" title="Beutel-Maske mit O2-Reservoir, FiO2 ≈ 1,0">Beutel-Masken-Beatmung</button><button id="bvmOff">Beutel beenden</button></div>
-      <div class="row"><button id="intub" class="pri">Intubieren</button><button id="extub">Extubieren</button><button id="suction">Absaugen (geschlossen)</button><button id="suctionOpen">Absaugen (offen)</button></div>
-      <div class="row"><button id="decomp">Thoraxentlastung</button></div>
-      <div class="hint">Narkosemedikamente im Reiter „Narkose“; NIV und Beatmung am „Beatmungsgerät“.</div>
+      <div class="blk">
+        <div class="sub2">Atemweg</div>
+        <div class="btngrid">
+          <button id="airwayMan" title="Esmarch-Handgriff, Guedel- oder Wendl-Tubus">Atemweg freimachen</button>
+          <button id="bvm" title="Beutel-Maske mit O2-Reservoir, FiO2 ≈ 1,0">Beutel-Maske starten</button><button id="bvmOff" class="on" hidden>Beutel-Maske beenden</button>
+          <button id="intub" class="pri">Intubieren</button>
+          <button id="extub">Extubieren</button>
+          <button id="suction" title="Geschlossenes System: kaum PEEP-Verlust">Absaugen geschlossen</button>
+          <button id="suctionOpen" title="Offenes Absaugen: Diskonnektion, PEEP-Verlust">Absaugen offen</button>
+        </div>
+        <div class="sub2">Notfall</div>
+        <div class="btngrid"><button id="decomp" class="danger-o">Thoraxentlastung</button></div>
+      </div>
+      <div class="hint" style="margin-top:8px">Narkosemedikamente im Reiter „Narkose“; NIV und Beatmung am „Beatmungsgerät“.</div>
     </section>
     <section class="card" aria-labelledby="hRsi" data-tab="rsi">
       <h2 id="hRsi"><span class="abc">A</span>Narkose & Intubation</h2>
@@ -580,6 +607,7 @@ function fillFlow(sys, flow) {
   const d = E.O2_SYSTEMS[sys];
   $('o2Flow').innerHTML = sys === 'room' ? '<option value="0">–</option>' : Array.from({ length: d.max - d.min + 1 }, (_, k) => d.min + k).map((f) => `<option value="${f}"${f === flow ? ' selected' : ''}>${f}</option>`).join('');
   $('o2Flow').disabled = sys === 'room';
+  $('o2Minus').disabled = sys === 'room' || flow <= d.min; $('o2Plus').disabled = sys === 'room' || flow >= d.max;
 }
 function syncO2() {
   if (!sim) return;
@@ -596,6 +624,8 @@ document.querySelectorAll('[data-o2sys]').forEach((b) => b.addEventListener('cli
   act({ type: 'setO2Device', device: sys, flow: d.std }); syncO2();
 }));
 $('o2Flow').addEventListener('change', () => { act({ type: 'setO2Device', device: o2Sys, flow: +$('o2Flow').value }); syncO2(); });
+function o2Step(dir) { const d = E.O2_SYSTEMS[o2Sys]; if (o2Sys === 'room') return; const f = Math.min(d.max, Math.max(d.min, +$('o2Flow').value + dir)); act({ type: 'setO2Device', device: o2Sys, flow: f }); syncO2(); }
+$('o2Minus').addEventListener('click', () => o2Step(-1)); $('o2Plus').addEventListener('click', () => o2Step(1));
 
 // ---- Beatmungsgerät: ein Gerät für NIV (Maske) und invasive Beatmung (Tubus)
 const MODE_LABEL = { 'NIV:CPAP': 'NIV CPAP', 'NIV:S': 'NIV S', 'NIV:ST': 'NIV S/T', 'NIV:T': 'NIV T', VC: 'VC-CMV', PC: 'PC-CMV', PSV: 'CPAP/ASB', OFF: 'T-Stück', STANDBY: 'Standby' };
@@ -1047,6 +1077,7 @@ function renderNumbers() {
   ].join('');
   if (stateHtml !== lastStateHtml) { $('state').innerHTML = stateHtml; lastStateHtml = stateHtml; }
   ['suction', 'suctionOpen', 'extub'].forEach((id) => { $(id).disabled = s.airway !== 'tube'; });
+  { const bvmOn = sim.settings.mode === 'BVM'; $('bvm').hidden = bvmOn; $('bvmOff').hidden = !bvmOn; }
   $('intub').disabled = $('intub2').disabled = s.airway === 'tube';
   if (s.airway !== lastAirway || sim.settings.mode !== lastVentMode) { lastAirway = s.airway; lastVentMode = sim.settings.mode; gPending = null; syncDevice(true); syncO2(); }
   const ctrlVent = s.airway === 'tube' && (st.mode === 'VC' || st.mode === 'PC');
