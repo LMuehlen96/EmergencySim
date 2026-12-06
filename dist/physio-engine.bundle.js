@@ -313,6 +313,7 @@ const SCENARIOS = {
         { id: 'vp', label: 'Vasopressor bei Hypotonie während/nach Volumengabe (Ziel-MAP ≥ 65 mmHg)', check: 'vasopressor', withinSec: 3600 },
       ],
     },
+    pain: { nrs0: 3, where: 'atemabhängig rechter Thorax' },
     params: {
       crackles: true,
       complianceOpen: [0.045, 0.03],
@@ -446,6 +447,7 @@ const SCENARIOS = {
         { id: 'o2', label: 'Kontrollierte O2-Gabe: keine Hyperoxie (SpO2 > 96 % höchstens 5 min)', check: 'noHyperoxia' },
       ],
     },
+    pain: { nrs0: 1, where: 'kein relevanter Schmerz, Atemnot im Vordergrund' },
     params: {
       complianceOpen: [0.07, 0.06],
       rInsp: [12, 18],
@@ -577,6 +579,7 @@ const SCENARIOS = {
     },
     lytes: { na: 140, k: 3.9, cl: 106 }, // Elektrolyte zu Fallbeginn (Falldesign)
     ecg12: { features: { axisDeg: 45 }, key: 'keine Ischämiezeichen; Tachykardie als Kompensation des Volumenmangels' },
+    pain: { nrs: { 1: 6, 2: 7, 3: 8, 4: 8 }, where: 'Thorax links und Becken' },
     params: {
       ptxSide: 'links',
       complianceOpen: [0.06, 0.045],
@@ -668,13 +671,16 @@ const SCENARIOS = {
     teaching: [ // Kernaussagen fürs Debriefing – fachlich zu prüfen
       'Stillstand sofort erkennen (keine Reaktion, keine normale Atmung, Monitor) und ohne Verzögerung Herzdruckmassage beginnen.',
       'Bei Kammerflimmern ist die frühe Defibrillation entscheidend; Pausen vor und nach dem Schock kurz halten.',
+      'Beobachteter, monitorüberwachter Stillstand mit sofort verfügbarem Defibrillator: bis zu drei Schocks in rascher Folge erwägen; diese Schockserie zählt im ALS-Algorithmus als erster Schock. Bleibt das Kammerflimmern bestehen, sofort Herzdruckmassage für 2 min (ERC 2025).',
       'Hochwertige Kompressionen (100–120/min, 5–6 cm, vollständige Entlastung) mit Kompressionsanteil > 80 %; etCO2 als Qualitätsmonitor und ROSC-Hinweis.',
-      'Bei defibrillierbarem Rhythmus Adrenalin 1 mg und Amiodaron 300 mg nach dem 3. Schock (ERC 2025).',
+      'Bei defibrillierbarem Rhythmus Adrenalin 1 mg und Amiodaron 300 mg nach dem 3. Schock (ERC 2025) – eine initiale Schockserie zählt dabei als ein Schock.',
       'Nach ROSC: SpO2 94–98 %, Normokapnie, MAP ≥ 65 mmHg, 12-Kanal-EKG und Koronarangiographie erwägen.',
     ],
     summary:
       '58-jähriger Patient mit akutem Brustschmerz in der Notaufnahme.',
-    focus: 'Erweiterte Reanimation nach ERC, Postreanimationsbehandlung.',
+    focus: 'Erweiterte Reanimation nach ERC (inkl. Schockserie beim beobachteten Monitor-Stillstand), Postreanimationsbehandlung.',
+    monitoredArrest: true, // Stillstand am Monitor beobachtet, Defibrillator sofort verfügbar (Falldesign)
+    pain: { nrs0: 6, where: 'retrosternal, Ausstrahlung linker Arm' },
     patient: { sex: 'm', heightCm: 176, weightKg: 88, age: 58 },
     vignette: {
       setting: 'Notaufnahme, Behandlungsraum 3',
@@ -741,9 +747,9 @@ const SCENARIOS = {
         { id: 'paco2', label: 'PaCO2 35–45 mmHg (Normokapnie)', metric: 'paco2', min: 35, max: 45 },
       ],
       checklist: [
-        { id: 'cpr', label: 'Herzdruckmassage begonnen', action: 'cpr' },
-        { id: 'shock', label: 'Defibrillation', action: 'defibrillate' },
-        { id: 'adr', label: 'Adrenalin', action: 'arrestDrug' },
+        { id: 'shock', label: 'Defibrillation (beobachtet am Monitor: Schockserie bis zu 3 Schocks möglich)', action: 'defibrillate' },
+        { id: 'cpr', label: 'Herzdruckmassage (bei fortbestehendem Stillstand)', action: 'cpr', onlyIfIndication: 'cprNeeded' },
+        { id: 'adr', label: 'Adrenalin (nach dem 3. Schock bzw. bei nicht defibrillierbarem Rhythmus)', action: 'arrestDrug', onlyIfIndication: 'adrNeeded' },
         { id: 'airway', label: 'Atemweg/Beatmung im Stillstand (Beutel oder Tubus)', action: ['setVentilator', 'intubate'], anyMode: ['BVM', 'VC', 'PC'], onlyIfIndication: 'arrestVent' },
         { id: 'abg', label: 'BGA nach ROSC', action: 'abg' },
         { id: 'ecg12', label: '12-Kanal-EKG nach ROSC', action: 'ecg12', onlyIfIndication: 'afterRosc' },
@@ -792,8 +798,9 @@ const DRUG_GROUPS = [
   { id: 'analg', label: 'Analgesie / Antagonisten' },
   { id: 'circ', label: 'Kreislauf' },
   { id: 'abx', label: 'Antiinfektiva' },
-  { id: 'misc', label: 'Antipyrese' },
+  { id: 'misc', label: 'Nichtopioid-Analgetika / Antipyrese' },
   { id: 'coag', label: 'Gerinnung' },
+  { id: 'lytes', label: 'Elektrolyte' },
   { id: 'acs', label: 'Antithrombotika (ACS)' },
 ];
 
@@ -894,6 +901,20 @@ const DRUG_CATALOG = [
     prep: '5000 IE/ml', onset: 'sofort',
     info: 'Antikoagulation bei STEMI vor/zur primären PCI. Gewichtsadaptierte Bolusdosis nach ESC 2023 bitte im Original prüfen (in diesem Simulator nicht verifiziert).',
     model: 'Keine Wirkung auf die Kreislaufstabilisierung im Modell; zählt als leitliniengerechte Therapie.' },
+  // --- Analgesie (Ergänzung)
+  { id: 'fentanyl_iv', group: 'analg', name: 'Fentanyl', route: 'i. v.', unit: 'µg', std: 50, min: 25, max: 200, step: 25,
+    prep: '0,1 mg/2 ml (50 µg/ml)', onset: '1–2 min',
+    info: 'Starkes Opioid, rasch und kurz wirksam. Atemdepression, Thoraxrigidität bei schneller hoher Gabe. Titrieren.',
+    model: '1 µg/kg ≈ analgetisch wie Morphin 0,1 mg/kg; Wirkbeginn ca. 1–2 min, Abklingen über ca. 30–60 min. Atemdepression erst, wenn der Schmerz behandelt ist (Kalibrierung).' },
+  { id: 'ketamine_analg_iv', group: 'analg', name: 'Ketamin (analgetisch)', route: 'i. v.', unit: 'mg', std: 20, min: 5, max: 50, step: 5,
+    prep: 'z. B. 50 mg/ml – verdünnen', onset: '< 1 min',
+    info: 'Analgetisch subanästhetisch dosiert (Größenordnung 0,1–0,3 mg/kg); erhält Atemantrieb und Schutzreflexe weitgehend; Kreislauf eher stabilisierend. Narkosedosis im Reiter „Narkose“.',
+    model: 'Analgesie ab ca. 0,2–0,3 mg/kg; Wirkdauer ca. 10–15 min (Kalibrierung).' },
+  // --- Elektrolyte
+  { id: 'kcl_iv', group: 'lytes', name: 'Kaliumchlorid', route: 'i. v.', unit: 'mmol', std: 20, min: 10, max: 40, step: 10,
+    prep: 'als Kurzinfusion verdünnt, über 60 min (nie als Bolus)', onset: 'während der Infusion',
+    info: 'Bei Hypokaliämie. Nie als Bolus – Gefahr von Herzrhythmusstörungen bis Kammerflimmern. Laufrate und periphere Höchstkonzentration nach Hausstandard.',
+    model: 'Anstieg ca. 0,1 mmol/l je 10 mmol, langsam abklingend (Kalibrierung).' },
 ];
 
 const drugById = (id) => DRUG_CATALOG.find((d) => d.id === id);
@@ -1243,7 +1264,7 @@ const FLUID_NAMES = { crystalloid: 'Kristalloid', prbc: 'Erythrozytenkonzentrat'
 const FLUID_SHORT = { crystalloid: 'Kristalloid', prbc: 'EK', ffp: 'FFP', plt: 'TK' };
 
 /** Version der Engine (für Feedback und Debriefing). */
-const ENGINE_VERSION = '0.16.1';
+const ENGINE_VERSION = '0.17.0';
 
 class Simulation {
   constructor(scenarioOrId, level = 1, { seed = 1, warmupSec = 900, access = null } = {}) {
@@ -1307,6 +1328,9 @@ class Simulation {
       propofol: { cp: 0, ce: 0 },
       ketamine: { cp: 0, ce: 0 },
       morphine: { cp: 0, ce: 0 },
+      fentanyl: { cp: 0, ce: 0 },
+      analgNo: { cp: 0, ce: 0 }, // Nichtopioid-Analgesie (Paracetamol, Metamizol)
+      kcl: { pending: 0, rate: 0, effect: 0 },
       naloxone: { cp: 0 },
       broncho: { cp: 0, ce: 0, beta: 0 },
       terbutaline: { depot: 0 },
@@ -1478,7 +1502,7 @@ class Simulation {
 
   /** Wirksamer Opioideffekt nach Abzug des Antagonisten (0..1,5). */
   get opioid() {
-    return clamp(this.drugs.morphine.ce - this.drugs.naloxone.cp, 0, 1.5);
+    return clamp(this.drugs.morphine.ce + this.drugs.fentanyl.ce - this.drugs.naloxone.cp, 0, 1.5);
   }
 
   _rInsp() {
@@ -1911,7 +1935,7 @@ class Simulation {
     const m = this.met;
     const setpoint = this.p.co2Setpoint ?? 40;
     const ve0 = K.ve0 * (this.p.vco2 / 200);
-    let demand = ve0 + K.chemoCO2 * (1 - 0.5 * Math.min(this.opioid, 1)) * Math.max(0, g.paco2 - setpoint);
+    let demand = ve0 + K.chemoCO2 * (1 - 0.5 * Math.min(this.respOpioid, 1)) * Math.max(0, g.paco2 - setpoint);
     if (g.pao2 < 60) demand += 0.3 * (60 - g.pao2);
     if (m.ph < 7.35) demand += 20 * (7.35 - m.ph);
     demand *= this._spontaneousDrive();
@@ -1921,7 +1945,7 @@ class Simulation {
     const support = (1 + ps / 15) * rRelief; // Entlastung durch Druckunterstützung und Bronchodilatation (Kalibrierung)
     const capacity = this.p.veMax * m.fatigue * support;
     // Opioide dämpfen zusätzlich direkt die Atemfrequenz/Ventilation (Kalibrierung)
-    const ve = clamp(Math.min(demand, capacity) * (1 - 0.3 * Math.min(this.opioid, 1)), 0, 60);
+    const ve = clamp(Math.min(demand, capacity) * (1 - 0.3 * Math.min(this.respOpioid, 1)), 0, 60);
     const rrBase = this.p.rrBase ?? 12;
     // Druckunterstützung verschiebt das Atemmuster zu größerem VT und niedrigerer Frequenz (Kalibrierung)
     const rr = clamp((rrBase * Math.sqrt(Math.max(ve, 0.5) / 6) * Math.pow(0.06 / C, 0.3)) / Math.sqrt(1 + ps / 15), 6, 45);
@@ -1972,6 +1996,10 @@ class Simulation {
     pk(d.ketamine, 8, 1);
     pk(d.rocuronium, 30, 0.6);
     pk(d.morphine, 150, 6);
+    pk(d.fentanyl, 30, 1.5); // Fentanyl: Wirkbeginn 1–2 min, kürzer wirksam (Kalibrierung)
+    pk(d.analgNo, 240, 20); // Paracetamol/Metamizol: Wirkbeginn ca. 15–30 min
+    if (d.kcl.pending > 0) { const inf = Math.min(d.kcl.pending, d.kcl.rate * dtMin); d.kcl.pending -= inf; d.kcl.effect += inf * 0.01; } // ca. +0,1 mmol/l je 10 mmol (Kalibrierung)
+    d.kcl.effect *= Math.exp(-dtMin / 720);
     d.naloxone.cp *= Math.exp(-dtMin / 45);
     // Terbutalin s. c.: Resorption aus dem Depot (τ ca. 8 min) → Bronchodilatation und systemische β2-Wirkung
     if (d.terbutaline.depot > 1e-4) {
@@ -2060,6 +2088,30 @@ class Simulation {
    * Verlust/Verbrauch über die Blutung, Verdünnung durch Kristalloide und EK, Zufuhr durch FFP, TK, Fibrinogen, PZB, Calcium.
    * Alle Raten sind Kalibrierung (keine Validierung), Schwellen der Therapie folgen der Europäischen Leitlinie 2023.
    */
+  // ------------------------------------------------------------------ Schmerz
+  /**
+   * Schmerz (NRS 0–10): Ausgangswert je Fall (`scenario.pain`), gesenkt durch Analgesie
+   * (Opioide, Ketamin subanästhetisch, Nichtopioide). Schmerz treibt HF und SVR (Sympathikus) und hemmt die
+   * opioidbedingte Atemdepression – Morphin dämpft die Atmung erst, wenn die Schmerzen weitgehend behandelt sind.
+   * Alle Gewichte sind Kalibrierung.
+   */
+  _analgesia() {
+    const d = this.drugs;
+    const op = 0.85 * clamp(this.opioid, 0, 1);
+    const no = 0.35 * clamp(d.analgNo.ce, 0, 1);
+    const ket = 0.7 * clamp(d.ketamine.ce / 0.3, 0, 1);
+    return 1 - (1 - op) * (1 - no) * (1 - ket);
+  }
+
+  get nrs() {
+    const base = this.scenario.pain?.nrs?.[this.difficulty.id] ?? this.scenario.pain?.nrs0 ?? 0;
+    if (this.arrest.active || this.hypnosis > 0.7) return 0;
+    return clamp(base * (1 - this._analgesia()), 0, 10);
+  }
+
+  /** Atemdepressiv wirksamer Opioidanteil: durch Schmerz gehemmt (bei NRS ≥ 6 keine Atemdepression). */
+  get respOpioid() { return this.opioid * clamp(1 - this.nrs / 6, 0, 1); }
+
   // ------------------------------------------------------------------ Gefäßzugang
   _inShock() { return this.arrest.active || this.circ.sys < 90 || this.circ.map < 65; }
 
@@ -2124,7 +2176,9 @@ class Simulation {
     const eff = type === 'crystalloid' ? v * (this.p.capillaryLeak > 0 ? 0.3 : 0.5) : v * 0.9;
     for (const x of ['fib', 'plt', 'quick']) k[x] = (k[x] * bv + src[x] * eff) / (bv + eff);
     // Citrat aus Blutprodukten senkt das ionisierte Calcium (Kalibrierung: ca. −0,08 mmol/l pro 300 ml)
-    if (type !== 'crystalloid') k.ica -= 0.08 * (v / 0.3) * (4.5 / Math.max(bv, 2.5));
+    // Citrat: EK (SAGM, plasmaarm) wenig, FFP und TK deutlich mehr (Kalibrierung; Richtung nach Literatur)
+    const citrate = { prbc: 0.02 / 0.3, ffp: 0.06 / 0.25, plt: 0.06 / 0.25 }[type] ?? 0;
+    k.ica -= citrate * v * (4.5 / Math.max(bv, 2.5));
     // Wärmebilanz: Kristalloid ca. 20 °C, Blutprodukte aus dem Kühlschrank ca. 4 °C (TK raumtemperiert); spezifische Wärme ≈ 3,5 kJ/(kg·K)
     if (!k.warmFluids) { const tIn = type === 'crystalloid' || type === 'plt' ? 21 : 4; this.met.temp -= (v * (37 - tIn) * 4.18) / (this.patient.weightKg * 3.5); }
     if (type === 'ffp') k.given.ffpMl += v * 1000; if (type === 'plt') k.given.pltMl += v * 1000; if (type === 'prbc') k.given.prbcMl += v * 1000;
@@ -2208,7 +2262,8 @@ class Simulation {
       if (ptxNow) out.push(`Lunge ${side}: kein Lungengleiten, keine B-Linien, Lungenpunkt nicht sicher abgrenzbar – Pneumothorax ${side}`);
       else if (ptxDone) out.push(`Lunge ${side}: Lungengleiten nach Entlastung wieder nachweisbar`);
       out.push(...(sc.lung ?? [`Lunge ${ptxNow || ptxDone ? other : 'beidseits'}: Lungengleiten vorhanden, A-Linien-Muster`]));
-      if (sc.pleura) out.push(sc.pleura);
+      const pl = sc.pleura ?? {};
+      out.push(`Pleura rechts basal: ${pl.rechts ?? 'kein Erguss'}`, `Pleura links basal: ${pl.links ?? 'kein Erguss'}`);
     };
     const fast = () => {
       const ff = sc.freeFluid ?? {};
@@ -2255,7 +2310,7 @@ class Simulation {
     const fever = Math.max(0, this.p.temperature - 37);
     if (this.coag && !this.warmingUp) {
       // Traumapatient: Auskühlung ohne Wärmeerhalt (ca. 0,6 °C/h, Kalibrierung), aktive Wärmung ca. 1 °C/h; kalte Infusionen s. _coagInflow
-      m.temp += (this.coag.warming ? 1.0 : -0.6) * dtMin / 60;
+      m.temp += (this.coag.activeWarming ? 1.0 : this.coag.warming ? 0 : -0.6) * dtMin / 60;
       m.temp = clamp(m.temp, 31, 37.2);
     } else if (!this.coag) {
       const target = 37 + fever * (1 - 0.8 * anti) + Math.min(0, this.p.temperature - 37);
@@ -2406,6 +2461,7 @@ class Simulation {
     hr += 12 * Math.min(this.drugs.atropine.cp, 3) ** 0.7; // Atropin 0,5 mg ≈ +12/min (Kalibrierung)
     if (sao2 < 0.85) hr += (0.85 - sao2) * 150;
     hr += 15 * ket + 35 * emax(epi, 0.08) * pressorResponse;
+    hr += 1.8 * this.nrs; // Schmerz: Sympathikusaktivierung (NRS 10 ≈ +18/min, Kalibrierung)
     if (sao2 < 0.6) hr *= clamp((sao2 - 0.3) / 0.3, 0.3, 1);
     c.hr += (clamp(hr, 25, 175) - c.hr) * tauLag(4);
 
@@ -2420,7 +2476,8 @@ class Simulation {
       (1 - 0.12 * clamp(this.drugs.metamizole.cp, 0, 1)) *
       (1 - 0.06 * clamp(this.drugs.magnesium.ce, 0, 1)) *
       (1 + 0.07 * clamp(this.drugs.hydrocortisone.ce, 0, 1)) *
-      (1 + 0.1 * ket);
+      (1 + 0.1 * ket) *
+      (1 + 0.012 * this.nrs); // Schmerz: Vasokonstriktion (NRS 10 ≈ +12 %, Kalibrierung)
     c.svr += (Math.max(svr, 3) - c.svr) * tauLag(6);
 
     const contractility =
@@ -2577,7 +2634,16 @@ class Simulation {
   examine(region) {
     const g = this.gas, c = this.circ, r = this.resp, m = this.met;
     const f = [];
-    if (region === 'B') {
+    if (region === 'A') {
+      const ob = this._upperAirwayObstruction(), v = this._vigilance();
+      if (this.airway === 'tube') f.push('Endotrachealtubus liegt, Cuff geblockt; Lage durch Kapnographie bestätigt');
+      else if (this.arrest.active) f.push('Keine Schutzreflexe – Atemweg muss gesichert bzw. freigehalten werden');
+      else if (ob > 0.5) f.push('Atemweg verlegt: Schnarchen/Stridor, paradoxe Atembewegung – Atemweg freimachen');
+      else if (ob > 0.1) f.push('Atemweg teilweise verlegt: Schnarchen');
+      else if (v.gcs >= 13 && !this.paralyzed) f.push(`Atemweg frei – Patient spricht${this._breathingAssessment().level === 'schwer' ? ' nur einzelne Worte' : this._breathingAssessment().level === 'deutlich' ? ' in kurzen Sätzen' : ''}`);
+      else f.push('Atemweg frei, keine Geräusche über den oberen Atemwegen');
+      if (!this.paralyzed && this.airway !== 'tube' && v.gcs <= 8) f.push('Schutzreflexe abgeschwächt (GCS ≤ 8) – Aspirationsgefahr');
+    } else if (region === 'B') {
       const ctrl = this.ventilated && ['VC', 'PC'].includes(this.settings.mode);
       if (this.arrest.active) f.push('Keine suffiziente Spontanatmung');
       else if (ctrl) f.push(this.paralyzed ? 'Kontrolliert beatmet, keine Eigenatmung (relaxiert)' : 'Kontrolliert beatmet');
@@ -2666,6 +2732,13 @@ class Simulation {
       if (!this.paralyzed && v.gcs >= 13 && (g.sao2 < 0.88 || c.map < 60)) f.push('Unruhig, ängstlich, zieht an Kabeln');
     } else if (region === 'E') {
       f.push(`Körpertemperatur ${m.temp.toFixed(1)} °C`);
+      {
+        const v = this._vigilance(), n = Math.round(this.nrs);
+        if (this.arrest.active) {} else if (this.paralyzed || this.hypnosis > 0.7) f.push('Schmerz: unter Narkose nicht erhebbar');
+        else if (v.gcs >= 13) f.push(`Schmerz: NRS ${n}/10${this.scenario.pain?.where ? ` (${this.scenario.pain.where})` : ''}`);
+        else if (v.gcs >= 9) f.push(n >= 4 ? 'Schmerzmimik, Abwehrbewegungen – NRS nicht erhebbar' : 'Keine Schmerzmimik – NRS nicht erhebbar');
+        else f.push('Schmerz nicht beurteilbar (GCS ≤ 8)');
+      }
       if (g.paco2 > 60 && !this.paralyzed) f.push('Schweißig, gerötete Gesichtshaut');
       if (m.temp >= 38.5) f.push('Fieberhaft, Schüttelfrost anamnestisch');
       if (this.p.bleeding > 0) f.push('Prellmarken und Schürfwunden an Thorax und Becken');
@@ -2734,7 +2807,7 @@ class Simulation {
       case 'platelets': return this.coag ? this.coag.plt : null;
       case 'ica': return this.coag ? this.coag.ica : null;
       case 'temperature': return this.met.temp;
-      case 'tempOk': return this.met.temp >= 36 || (!!this.coag?.warming && this.met.temp >= 34.5);
+      case 'tempOk': return this.met.temp >= 36 || (!!this.coag?.activeWarming && this.met.temp >= 34.5);
       case 'airwaySecured': return this.airway === 'tube';
       case 'spo2': return this.gas.sao2 * 100;
       case 'spo2Rounded': return Math.round(this.gas.sao2 * 100);
@@ -2954,6 +3027,8 @@ class Simulation {
     if (!comp) return [];
     const done = this.log.filter((l) => (l.type === 'action' || l.type === 'exam') && l.data?.action);
     return comp.checklist.filter((c) => !(c.minLevel > this.difficulty.id)).map((c) => {
+      if (c.onlyIfIndication === 'cprNeeded' && !(this.als.firstCprAt !== null || (this.arrest.active && !this.als.stack?.on) || this.crit.arrests.some((x) => !x.stackRosc))) return { id: c.id, label: c.label, applicable: false, done: false };
+      if (c.onlyIfIndication === 'adrNeeded' && !(this.als.adrenaline.length || (this.als.algShocks ?? 0) >= 3 || this.crit.arrests.some((x) => !['VF', 'pVT'].includes(x.rhythm)) || (this.arrest.active && !['VF', 'pVT'].includes(this.arrest.rhythm)))) return { id: c.id, label: c.label, applicable: false, done: false };
       if (c.onlyIfIndication === 'afterRosc' && !this.als.rosc.length) return { id: c.id, label: c.label, applicable: false, done: false };
       if (c.onlyIfIndication === 'fibLow' && !(this.coag && this.coag.minFib <= 1.5)) return { id: c.id, label: c.label, applicable: false, done: false };
       if (c.onlyIfIndication === 'icaLow' && !(this.coag && this.coag.minIca < 1.0)) return { id: c.id, label: c.label, applicable: false, done: false };
@@ -3218,6 +3293,8 @@ class Simulation {
     this.crit.arrests.push({ t: this.t, cause, rhythm, trainer: !!opts.trainer, v: { sao2: this.gas.sao2, map: this.circ.map, ph: this.met.ph, paco2: this.gas.paco2, autoPeep: this.resp.last?.autoPeep ?? 0, hr: this.circ.hr, va: this.gas.va, fio2: this.fio2, obstruction: this._upperAirwayObstruction(), tube: this.airway === 'tube' } });
     this.als.episodes++;
     this.als.episodeStart = { noFlow: this.als.noFlowSec, cpr: this.als.cprSec };
+    // Beobachteter, monitorüberwachter Stillstand mit sofort verfügbarem Defibrillator: bis zu 3 Schocks in Folge möglich (ERC 2025)
+    this.als.stack = this.scenario.monitoredArrest && (rhythm === 'VF' || rhythm === 'pVT') && !this.als.cpr ? { on: true, n: 0, lastAt: null, start: this.t } : null;
     this.neuro.recTau = null;
     if (this.als.firstArrestAt === undefined) this.als.firstArrestAt = this.t;
     this.als.vfNoFlowSec = 0;
@@ -3295,12 +3372,14 @@ class Simulation {
   _checkCprFraction() {
     const als = this.als;
     if (als.arrestSec > 90) {
-      const ccf = als.cprSec / als.arrestSec;
+      const ccf = als.cprSec / Math.max(als.arrestSec - (als.stackSec ?? 0), 1);
       if (ccf < 0.8) this._recordError('lowCprFraction', `Kompressionsanteil ${Math.round(ccf * 100)} %`);
     }
   }
 
   _rosc() {
+    if (this.als.stack && this.als.stack.n > 0 && this.als.firstCprAt === null) { const last = this.crit.arrests[this.crit.arrests.length - 1]; if (last) last.stackRosc = true; }
+    if (this.als.stack) this.als.stack.on = false;
     this._checkCprFraction();
     const a = this.arrest;
     a.active = false;
@@ -3558,7 +3637,7 @@ class Simulation {
           this.drugs.naloxone.cp += mg / 0.4; // 0,4 mg hebt Effektwert 1 auf, kürzer wirksam als Morphin
           return ok(`Naloxon ${mg} mg i. v.`);
         }
-        const dose = Number(a.doseMgPerKg);
+        const dose = a.doseMg !== undefined ? Number(a.doseMg) / kg : Number(a.doseMgPerKg);
         if (!(dose > 0)) return fail('Ungültige Dosis');
         if (a.id === 'propofol') this.drugs.propofol.cp += dose / 2;
         else if (a.id === 'ketamine') this.drugs.ketamine.cp += dose / 1.0;
@@ -3596,8 +3675,15 @@ class Simulation {
           }
           case 'atropine_iv': d.atropine.cp += dose / 0.5; return ok(lbl);
           case 'piptaz_iv': case 'meropenem_iv': this.antibioticAt ??= this.t; return ok(`${lbl} – Wirkung im Simulator nicht messbar, wird als Maßnahme gewertet`);
-          case 'paracetamol_iv': d.antipyretic.cp = Math.min(d.antipyretic.cp + 1, 1.3); return ok(lbl);
-          case 'metamizole_iv': d.antipyretic.cp = Math.min(d.antipyretic.cp + dose, 1.3); d.metamizole.cp += dose; return ok(lbl);
+          case 'paracetamol_iv': d.antipyretic.cp = Math.min(d.antipyretic.cp + 1, 1.3); d.analgNo.cp = Math.min(d.analgNo.cp + 0.6 * dose, 1.3); return ok(lbl);
+          case 'metamizole_iv': d.antipyretic.cp = Math.min(d.antipyretic.cp + dose, 1.3); d.metamizole.cp += dose; d.analgNo.cp = Math.min(d.analgNo.cp + 0.8 * dose, 1.3); return ok(lbl);
+          case 'fentanyl_iv': d.fentanyl.cp += dose / kg; return ok(`${lbl} (${(dose / kg).toFixed(1).replace('.', ',')} µg/kg)`); // 1 µg/kg ≈ Morphin 0,1 mg/kg
+          case 'ketamine_analg_iv': d.ketamine.cp += dose / kg; return ok(`${lbl} (${(dose / kg).toFixed(2).replace('.', ',')} mg/kg, analgetisch)`);
+          case 'kcl_iv': {
+            if (d.kcl.pending > 0) return fail('Kalium-Infusion läuft noch');
+            d.kcl.pending = dose; d.kcl.rate = dose / 60;
+            return ok(`${lbl} als Kurzinfusion über 60 min`);
+          }
           case 'aspirin_iv': case 'heparin_iv': return ok(lbl);
           case 'txa_iv': {
             if (this.coag) {
@@ -3736,10 +3822,12 @@ class Simulation {
           this._log('event', 'Notfallmäßig in Rückenlage gedreht (30 s) für die Herzdruckmassage');
         }
         const first = this.als.firstCprAt === null;
+        const st = this.als.stack;
+        if (st?.on) { st.on = false; if (st.n) this.als.stackSec = (this.als.stackSec ?? 0) + (st.lastAt - st.start); }
         if (first) {
           this.als.firstCprAt = this.t;
-          const delay = this.t - this.arrest.since;
-          if (delay > 60 * (this.difficulty.errorTolerance ?? 1)) this._recordError('cprDelayed', `Beginn nach ${Math.round(delay)} s`);
+          const delay = st?.n ? this.t - st.lastAt : this.t - this.arrest.since;
+          if (delay > 60 * (this.difficulty.errorTolerance ?? 1)) this._recordError('cprDelayed', st?.n ? `Beginn ${Math.round(delay)} s nach dem letzten Schock der Schockserie` : `Beginn nach ${Math.round(delay)} s`);
         }
         this.als.cpr = true;
         this.als.quality = a.quality === 'poor' ? 'poor' : 'good';
@@ -3763,18 +3851,30 @@ class Simulation {
           this._recordError('inappropriateShock', this.arrest.active ? RHYTHMS[r] : 'Patient mit Kreislauf');
           return ok(`Schock ${j} J abgegeben – kein defibrillierbarer Rhythmus`);
         }
+        const st = this.als.stack;
+        let stackInfo = '';
+        if (st?.on && this.arrest.active && !this.als.cpr && st.n < 3 && (r === 'VF' || r === 'pVT')) {
+          st.n++; st.lastAt = this.t; this.als.stackMax = Math.max(this.als.stackMax ?? 0, st.n);
+          stackInfo = ` (Schockserie ${st.n}/3 – zählt im ALS-Algorithmus als 1. Schock)`;
+          if (st.n >= 3) { st.on = false; this.als.stackSec = (this.als.stackSec ?? 0) + (st.lastAt - st.start); }
+          if (st.n === 1) this.als.algShocks = (this.als.algShocks ?? 0) + 1;
+        } else {
+          if (st?.on) { st.on = false; if (st.n) this.als.stackSec = (this.als.stackSec ?? 0) + (st.lastAt - st.start); }
+          this.als.algShocks = (this.als.algShocks ?? 0) + 1;
+        }
         // Erfolgswahrscheinlichkeit sinkt mit der Dauer unbehandelten Kammerflimmerns, Amiodaron erhöht sie leicht (Kalibrierung)
         const amio = this.als.amiodaroneMg > 0 ? 1.15 : 1;
         const pSuccess = clamp(0.85 * Math.exp(-this.als.vfNoFlowSec / 480) * amio * (j >= 120 ? 1 : 0.8), 0.05, 0.95);
         if (this.rng() < pSuccess) {
           if (this._causeResolved() && this.rng() < 0.75) {
             this._rosc();
-            return ok(`Schock ${j} J – Terminierung des Kammerflimmerns, organisierter Rhythmus mit Puls`);
+            return ok(`Schock ${j} J${stackInfo} – Terminierung des Kammerflimmerns, organisierter Rhythmus mit Puls`);
           }
           this.arrest.rhythm = 'PEA';
-          return ok(`Schock ${j} J – Kammerflimmern terminiert, organisierter Rhythmus ohne Puls (PEA)`);
+          if (st) st.on = false;
+          return ok(`Schock ${j} J${stackInfo} – Kammerflimmern terminiert, organisierter Rhythmus ohne Puls (PEA) – sofort Herzdruckmassage`);
         }
-        return ok(`Schock ${j} J abgegeben – weiterhin ${RHYTHMS[r]}`);
+        return ok(`Schock ${j} J abgegeben${stackInfo} – weiterhin ${RHYTHMS[r]}${st && !st.on && st.n >= 3 ? ' – Schockserie beendet: jetzt Herzdruckmassage für 2 min' : ''}`);
       }
       case 'arrestDrug': {
         if (a.id === 'adrenaline') {
@@ -3888,7 +3988,7 @@ class Simulation {
         return { ok: true, message: `${proto === 'rush' ? 'RUSH' : 'eFAST'} durchgeführt – Befund unter „Untersuchen“`, findings: f };
       }
       case 'examine': {
-        const names = { B: 'Atmung', C: 'Kreislauf', D: 'Neurologie', E: 'Exposition/Temperatur' };
+        const names = { A: 'Atemweg', B: 'Atmung', C: 'Kreislauf', D: 'Neurologie', E: 'Exposition/Temperatur' };
         const f = this.examine(a.region);
         if (!f) return fail('Unbekannte Untersuchungsregion');
         this._log('exam', `Untersuchung ${names[a.region]}`, { findings: f, action: a });
@@ -3947,9 +4047,12 @@ class Simulation {
         return ok(`Gerinnungslabor abgenommen (Quick/INR, aPTT, Fibrinogen nach Clauss, Thrombozyten) – Ergebnis in ca. ${Math.round(delay / 60)} min`);
       }
       case 'warming': {
-        if (!this.coag) return ok('Wärmeerhalt (Decken)');
+        // passiv: Wärmeerhalt (Decken, Raumtemperatur, Infusionswärmer) – stoppt die Auskühlung; aktiv: Warmluftdecke – ca. +1 °C/h
+        const active = a.mode === 'active';
+        if (!this.coag) return ok(active ? 'Aktive Erwärmung (Warmluftdecke)' : 'Wärmeerhalt (Decken, Raumtemperatur, Infusionswärmer)');
         this.coag.warming = true; this.coag.warmFluids = true;
-        return ok('Wärmeerhalt: Warmluftdecke, Raumtemperatur erhöht, Infusionswärmer für alle Infusionen und Blutprodukte');
+        if (active) this.coag.activeWarming = true;
+        return ok(active ? 'Aktive Erwärmung: Warmluftdecke (zusätzlich zum Wärmeerhalt)' : 'Wärmeerhalt: Decken, Raumtemperatur erhöht, Infusionswärmer für alle Infusionen und Blutprodukte – verhindert weiteres Auskühlen');
       }
       case 'setAlarmLimits': {
         const changed = [];
@@ -4037,7 +4140,7 @@ class Simulation {
   _electrolytes(n) {
     const L = { na: 140, k: 4.1, cl: 104, ica: 1.18, ...(this.scenario.lytes ?? {}) };
     const dpH = (7.4 - this.met.ph) / 0.1;
-    const k = clamp(L.k + 0.15 * dpH + 0.05 * Math.max(0, -this.met.be) - 0.25 * Math.min(this.drugs.broncho?.beta ?? 0, 1.5) + n(0.05), 2, 8);
+    const k = clamp(L.k + (this.drugs.kcl?.effect ?? 0) + 0.15 * dpH + 0.05 * Math.max(0, -this.met.be) - 0.25 * Math.min(this.drugs.broncho?.beta ?? 0, 1.5) + n(0.05), 2, 8);
     const ica = this.coag ? this.coag.ica : clamp(L.ica + 0.04 * dpH, 0.8, 1.5);
     const na = Math.round(L.na + n(0.6)), cl = Math.round(L.cl + n(0.6));
     return { na, k: +k.toFixed(1), cl, ica: +(ica + n(0.01)).toFixed(2), ag: Math.round(na - cl - this.met.hco3) };
@@ -4073,6 +4176,8 @@ class Simulation {
     const ventilated = this.ventilated;
     return {
       t: this.t,
+      tasks: this._checklist().filter((c) => c.applicable).map((c) => ({ ...c, withinSec: this.scenario.completion.checklist.find((x) => x.id === c.id)?.withinSec ?? null })),
+      nrs: Math.round(this.nrs),
       access: { required: this.access.required, lines: this.access.lines.map((l) => l.kind), lineNames: this.access.lines.map((l) => this._lineName(l)), capacityMlH: Math.round(this._accessCapacityMlH()), demandMlH: Math.round(this._demandMlH().total), limited: this.access.limited, pressureBag: this.access.pressureBag, pending: this.access.pending ? { kind: this.access.pending.kind, leftSec: Math.max(0, this.access.pending.doneAt - this.t) } : null, failed: this.access.attempts.filter((x) => !x.ok).length },
       scenario: { id: this.scenario.id, title: this.scenario.title },
       difficulty: { id: this.difficulty.id, name: this.difficulty.name },
@@ -4086,8 +4191,10 @@ class Simulation {
         compressing: this.als.cpr && this.t >= this.als.pauseUntil,
         quality: this.als.quality,
         arrestFor: this.arrest.active ? this.t - this.arrest.since : 0,
-        ccf: this.als.arrestSec > 0 ? this.als.cprSec / this.als.arrestSec : null,
+        ccf: this.als.arrestSec > 0 ? this.als.cprSec / Math.max(this.als.arrestSec - (this.als.stackSec ?? 0), 1) : null,
         shocks: this.als.shocks,
+        algShocks: this.als.algShocks ?? 0,
+        stack: this.als.stack ? { on: this.als.stack.on, n: this.als.stack.n } : null,
         adrenaline: this.als.adrenaline.length,
         lastAdrenalineAgo: this.als.adrenaline.length ? this.t - this.als.adrenaline[this.als.adrenaline.length - 1] : null,
         amiodaroneMg: this.als.amiodaroneMg,
@@ -4264,8 +4371,10 @@ class Simulation {
             episodes: this.als.episodes,
             cause: this.arrest.cause ? ARREST_CAUSES[this.arrest.cause] : null,
             timeToCpr: this.als.firstCprAt !== null ? this.als.firstCprAt - this.arrestHistoryStart() : null,
-            ccf: this.als.arrestSec > 0 ? Math.round((100 * this.als.cprSec) / this.als.arrestSec) : null,
+            ccf: this.als.arrestSec > 0 ? Math.round((100 * this.als.cprSec) / Math.max(this.als.arrestSec - (this.als.stackSec ?? 0), 1)) : null,
             shocks: this.als.shocks,
+            algShocks: this.als.algShocks ?? 0,
+            stackedShocks: this.crit.arrests.length ? (this.als.stackMax ?? 0) : 0,
             inappropriateShocks: this.als.inappropriateShocks,
             adrenaline: this.als.adrenaline.map((t) => t),
             amiodaroneMg: this.als.amiodaroneMg,

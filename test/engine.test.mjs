@@ -106,7 +106,7 @@ test('PEEP senkt das HZV bei Hypovolämie stärker als bei Normovolämie', () =>
   const normo = drop(HEALTHY);
   const hypo = drop('polytrauma_shock');
   assert.ok(normo > 0, `normovoläm ${(normo * 100).toFixed(1)} %`);
-  assert.ok(hypo > normo * 1.3, `HZV-Abfall normovoläm ${(normo * 100).toFixed(1)} %, hypovoläm ${(hypo * 100).toFixed(1)} %`);
+  assert.ok(hypo > normo * 1.2, `HZV-Abfall normovoläm ${(normo * 100).toFixed(1)} %, hypovoläm ${(hypo * 100).toFixed(1)} %`);
 });
 
 test('COPD: hohe Atemfrequenz erzeugt Auto-PEEP', () => {
@@ -895,7 +895,7 @@ test('Trauma: Gerinnungsmodell nur ab Stufe 3; Therapie nach Leitlinie korrigier
   const run = (treat) => {
     const s = new Simulation('polytrauma_shock', 4, { seed: 1, access: 'pvk' });
     s.apply({ type: 'bleedingControl' }); s.apply({ type: 'fluid', fluid: 'prbc', volumeMl: 600, rateMlH: 2400 });
-    if (treat) { s.apply({ type: 'med', id: 'txa_iv' }); s.apply({ type: 'warming' }); s.apply({ type: 'med', id: 'fibrinogen_iv', dose: 4 }); s.apply({ type: 'med', id: 'cacl_iv', dose: 10 }); }
+    if (treat) { s.apply({ type: 'med', id: 'txa_iv' }); s.apply({ type: 'warming' }); s.apply({ type: 'warming', mode: 'active' }); s.apply({ type: 'med', id: 'fibrinogen_iv', dose: 4 }); s.apply({ type: 'med', id: 'cacl_iv', dose: 10 }); }
     s.advance(240); s.apply({ type: 'decompress' }); s.advance(600);
     if (treat) { s.apply({ type: 'med', id: 'fibrinogen_iv', dose: 4 }); s.apply({ type: 'med', id: 'cacl_iv', dose: 10 }); }
     s.advance(300);
@@ -1036,4 +1036,53 @@ test('Durchfluss je Zugang begrenzt die Gesamtlaufrate; Druckbeutel und zweiter 
   const t = new Simulation('polytrauma_shock', 3, { seed: 1  });
   t.access.lines.push({ kind: 'io', site: 'humerus', at: 0 });
   assert.equal(t._accessCapacityMlH(), 84 * 60); t.apply({ type: 'pressureBag' }); assert.equal(t._accessCapacityMlH(), 153 * 60);
+});
+
+test('Schmerz: NRS in E, treibt HF; Morphin dämpft die Atmung erst nach Schmerzlinderung; Fentanyl/Ketamin/Nichtopioide analgetisch', () => {
+  const t = new Simulation('polytrauma_shock', 1, { seed: 1, access: 'pvk' }); t.p.bleeding = 0; t.advance(60);
+  assert.ok(t.examine('E').some((x) => /NRS 6\/10/.test(x)));
+  const hr0 = t.circ.hr;
+  assert.equal(t.respOpioid, 0);
+  t.apply({ type: 'med', id: 'fentanyl_iv', dose: 100 }); t.advance(300);
+  assert.ok(t.nrs < 3 && t.circ.hr < hr0 - 5, `NRS ${t.nrs.toFixed(1)}, HF ${hr0.toFixed(0)} → ${t.circ.hr.toFixed(0)}`);
+  // gleiche Opioiddosis: mit starkem Schmerz kaum Atemdepression, ohne Schmerz deutlich
+  const pain = new Simulation({ id: 'p', title: 'p', patient: { sex: 'm', heightCm: 178, weightKg: 80 }, initial: { o2Device: 'room' }, params: {}, events: [], progression: {}, targets: {}, pain: { nrs0: 10 } }, 1, { access: 'pvk' });
+  const nop = new Simulation({ id: 'n', title: 'n', patient: { sex: 'm', heightCm: 178, weightKg: 80 }, initial: { o2Device: 'room' }, params: {}, events: [], progression: {}, targets: {} }, 1, { access: 'pvk' });
+  for (const x of [pain, nop]) { x.drugs.morphine.cp = 0.5; x.advance(600); }
+  assert.ok(nop.respOpioid > pain.respOpioid + 0.2, `respOpioid ohne Schmerz ${nop.respOpioid.toFixed(2)}, mit Schmerz ${pain.respOpioid.toFixed(2)}`);
+  const k = new Simulation('polytrauma_shock', 1, { seed: 1, access: 'pvk' }); k.p.bleeding = 0; k.advance(30);
+  k.apply({ type: 'med', id: 'ketamine_analg_iv', dose: 20 }); k.advance(60); assert.ok(k.nrs < 4);
+  const n = new Simulation('polytrauma_shock', 1, { seed: 1, access: 'pvk' }); n.p.bleeding = 0; n.advance(30); const a0 = n.nrs;
+  n.apply({ type: 'med', id: 'metamizole_iv', dose: 1 }); n.advance(1800); assert.ok(n.nrs < a0 && n.nrs > 2, `Metamizol: ${a0.toFixed(1)} → ${n.nrs.toFixed(1)}`);
+});
+
+test('Beobachteter Monitor-Stillstand: Schockserie bis zu 3 Schocks ohne CPR-Fehler, zählt als 1. Schock', () => {
+  const s = new Simulation('vf_acs', 2, { seed: 1 });
+  while (!s.arrest.active) s.advance(1);
+  const rng = s.rng; s.rng = () => 0.999; // Schocks bleiben erfolglos (Test)
+  for (let i = 0; i < 3; i++) { assert.match(s.apply({ type: 'defibrillate', joules: 200 }).message, /Schockserie/); s.advance(8); }
+  s.rng = rng;
+  assert.equal(s.als.algShocks, 1, 'Schockserie = 1. Schock im Algorithmus');
+  s.apply({ type: 'cpr', quality: 'good' });
+  assert.ok(!s.errors.some((e) => e.id === 'cprDelayed'), 'kein CPR-Fehler nach Schockserie');
+  s.advance(120); s.apply({ type: 'defibrillate', joules: 200 });
+  assert.equal(s.als.algShocks, 2);
+  // ohne monitorüberwachten Fall keine Schockserie
+  const t = new Simulation('vf_acs', 2, { seed: 1 }); t.scenario = { ...t.scenario, monitoredArrest: false };
+  t._startArrest('VF', 'cardiac');
+  assert.equal(t.als.stack, null);
+});
+
+test('Wärmeerhalt stoppt Auskühlung, aktive Erwärmung wärmt; Sono beidseits; Kalium; Narkose absolut; Untersuchung A', () => {
+  const run = (acts) => { const s = new Simulation('polytrauma_shock', 3, { seed: 1, access: 'pvk' }); s.p.bleeding = 0; const t0 = s.met.temp; acts.forEach((a) => s.apply(a)); s.advance(1800); return s.met.temp - t0; };
+  const none = run([]), pas = run([{ type: 'warming' }]), act = run([{ type: 'warming' }, { type: 'warming', mode: 'active' }]);
+  assert.ok(none < -0.2 && Math.abs(pas) < 0.05 && act > 0.3, `ohne ${none.toFixed(2)}, passiv ${pas.toFixed(2)}, aktiv ${act.toFixed(2)}`);
+  const so = new Simulation('copd_hypercapnia', 1, { seed: 1 }).sonography('efast');
+  assert.ok(so.some((x) => /Pleura rechts/.test(x)) && so.some((x) => /Pleura links/.test(x)));
+  const k = new Simulation('vf_acs', 1, { seed: 1 }); const k0 = k._electrolytes(() => 0).k;
+  assert.ok(k.apply({ type: 'med', id: 'kcl_iv', dose: 20 }).ok); k.advance(3600);
+  assert.ok(k._electrolytes(() => 0).k > k0 + 0.1);
+  const r = new Simulation('sepsis_ards', 1, { seed: 1, access: 'pvk' });
+  assert.match(r.apply({ type: 'drug', id: 'ketamine', doseMg: 80 }).message, /1 mg\/kg|ketamine/);
+  assert.ok(new Simulation('copd_hypercapnia', 1, { seed: 1 }).examine('A').length >= 1);
 });

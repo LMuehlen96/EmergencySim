@@ -92,6 +92,7 @@ export const SCENARIOS = {
         { id: 'vp', label: 'Vasopressor bei Hypotonie während/nach Volumengabe (Ziel-MAP ≥ 65 mmHg)', check: 'vasopressor', withinSec: 3600 },
       ],
     },
+    pain: { nrs0: 3, where: 'atemabhängig rechter Thorax' },
     params: {
       crackles: true,
       complianceOpen: [0.045, 0.03],
@@ -225,6 +226,7 @@ export const SCENARIOS = {
         { id: 'o2', label: 'Kontrollierte O2-Gabe: keine Hyperoxie (SpO2 > 96 % höchstens 5 min)', check: 'noHyperoxia' },
       ],
     },
+    pain: { nrs0: 1, where: 'kein relevanter Schmerz, Atemnot im Vordergrund' },
     params: {
       complianceOpen: [0.07, 0.06],
       rInsp: [12, 18],
@@ -356,6 +358,7 @@ export const SCENARIOS = {
     },
     lytes: { na: 140, k: 3.9, cl: 106 }, // Elektrolyte zu Fallbeginn (Falldesign)
     ecg12: { features: { axisDeg: 45 }, key: 'keine Ischämiezeichen; Tachykardie als Kompensation des Volumenmangels' },
+    pain: { nrs: { 1: 6, 2: 7, 3: 8, 4: 8 }, where: 'Thorax links und Becken' },
     params: {
       ptxSide: 'links',
       complianceOpen: [0.06, 0.045],
@@ -447,13 +450,16 @@ export const SCENARIOS = {
     teaching: [ // Kernaussagen fürs Debriefing – fachlich zu prüfen
       'Stillstand sofort erkennen (keine Reaktion, keine normale Atmung, Monitor) und ohne Verzögerung Herzdruckmassage beginnen.',
       'Bei Kammerflimmern ist die frühe Defibrillation entscheidend; Pausen vor und nach dem Schock kurz halten.',
+      'Beobachteter, monitorüberwachter Stillstand mit sofort verfügbarem Defibrillator: bis zu drei Schocks in rascher Folge erwägen; diese Schockserie zählt im ALS-Algorithmus als erster Schock. Bleibt das Kammerflimmern bestehen, sofort Herzdruckmassage für 2 min (ERC 2025).',
       'Hochwertige Kompressionen (100–120/min, 5–6 cm, vollständige Entlastung) mit Kompressionsanteil > 80 %; etCO2 als Qualitätsmonitor und ROSC-Hinweis.',
-      'Bei defibrillierbarem Rhythmus Adrenalin 1 mg und Amiodaron 300 mg nach dem 3. Schock (ERC 2025).',
+      'Bei defibrillierbarem Rhythmus Adrenalin 1 mg und Amiodaron 300 mg nach dem 3. Schock (ERC 2025) – eine initiale Schockserie zählt dabei als ein Schock.',
       'Nach ROSC: SpO2 94–98 %, Normokapnie, MAP ≥ 65 mmHg, 12-Kanal-EKG und Koronarangiographie erwägen.',
     ],
     summary:
       '58-jähriger Patient mit akutem Brustschmerz in der Notaufnahme.',
-    focus: 'Erweiterte Reanimation nach ERC, Postreanimationsbehandlung.',
+    focus: 'Erweiterte Reanimation nach ERC (inkl. Schockserie beim beobachteten Monitor-Stillstand), Postreanimationsbehandlung.',
+    monitoredArrest: true, // Stillstand am Monitor beobachtet, Defibrillator sofort verfügbar (Falldesign)
+    pain: { nrs0: 6, where: 'retrosternal, Ausstrahlung linker Arm' },
     patient: { sex: 'm', heightCm: 176, weightKg: 88, age: 58 },
     vignette: {
       setting: 'Notaufnahme, Behandlungsraum 3',
@@ -520,9 +526,9 @@ export const SCENARIOS = {
         { id: 'paco2', label: 'PaCO2 35–45 mmHg (Normokapnie)', metric: 'paco2', min: 35, max: 45 },
       ],
       checklist: [
-        { id: 'cpr', label: 'Herzdruckmassage begonnen', action: 'cpr' },
-        { id: 'shock', label: 'Defibrillation', action: 'defibrillate' },
-        { id: 'adr', label: 'Adrenalin', action: 'arrestDrug' },
+        { id: 'shock', label: 'Defibrillation (beobachtet am Monitor: Schockserie bis zu 3 Schocks möglich)', action: 'defibrillate' },
+        { id: 'cpr', label: 'Herzdruckmassage (bei fortbestehendem Stillstand)', action: 'cpr', onlyIfIndication: 'cprNeeded' },
+        { id: 'adr', label: 'Adrenalin (nach dem 3. Schock bzw. bei nicht defibrillierbarem Rhythmus)', action: 'arrestDrug', onlyIfIndication: 'adrNeeded' },
         { id: 'airway', label: 'Atemweg/Beatmung im Stillstand (Beutel oder Tubus)', action: ['setVentilator', 'intubate'], anyMode: ['BVM', 'VC', 'PC'], onlyIfIndication: 'arrestVent' },
         { id: 'abg', label: 'BGA nach ROSC', action: 'abg' },
         { id: 'ecg12', label: '12-Kanal-EKG nach ROSC', action: 'ecg12', onlyIfIndication: 'afterRosc' },

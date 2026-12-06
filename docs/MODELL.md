@@ -1,6 +1,6 @@
 # Physiologie-Engine Beatmung & Kreislauf – Modellbeschreibung
 
-Stand: 03.12.2026 · Version 0.16.1 (Prototyp)
+Stand: 03.12.2026 · Version 0.17.0 (Prototyp)
 
 > Lehr- und Forschungsmodell. Keine Medizinprodukt-Software, nicht für klinische Entscheidungen oder Dosierungen. Alle Werte mit dem Vermerk **Kalibrierung** sind Annahmen des Modells, die so gewählt wurden, dass sich das Verhalten qualitativ plausibel ergibt. Sie sind **keine** Literaturwerte und müssen vor einem Produkteinsatz fachlich geprüft werden.
 
@@ -629,3 +629,12 @@ Aus dem Modell: Rhythmus/Frequenz, QT (QTc 420 ms, 460 ms bei K⁺ < 3,6, +40 ms
 - Sekundäre Lernpunkte: Szenario-Feld `guideline` (`minLevel`, `title`, `source`, `items` mit `check`, optional `withinSec`, `from: 'rosc'`). Bewertung: erfüllt / zu spät / fehlt / falsche Reihenfolge / nicht indiziert. Ohne Einfluss auf die Physiologie.
 
 - **Durchfluss (ab 0.16.0):** `ACCESS_FLOW` – PVK 14/16/18/20/22 G ≈ 240/180/90/60/35 ml/min (typische Herstellerangaben, Wasser, Schwerkraft; z. B. Wolters Kluwer IV Catheter Size and Flow Rate Reference 2026, BD Insyte); i.o. Humerus 84/153, Tibia 73/165 ml/min ohne/mit Druckbeutel (Ong ME et al., Am J Emerg Med 2009, EZ-IO, Erwachsene); ZVK 3-lumig distal 52, medial/proximal je 26 ml/min (Lippincott Nursing Pocket Card 2025). Druckbeutel-Faktor 1,5 für PVK/ZVK = Annahme. Viskosität von Blutprodukten nicht berücksichtigt (real: langsamer). Perfusoren werden zuerst bedient, Infusionen anteilig gedrosselt.
+
+
+## Schmerz, Wärme, Schockserie (ab Version 0.17.0)
+
+- **Schmerz:** NRS = Ausgangswert (Fall) × (1 − Analgesie); Analgesie = 1 − (1 − 0,85·Opioid)(1 − 0,35·Nichtopioid)(1 − 0,7·Ketamin/0,3 mg/kg). Opioid: Morphin 0,1 mg/kg ≙ 1, Fentanyl 1 µg/kg ≙ 1 (Wirkbeginn 1–2 min, τ 30 min). Nichtopioid: Paracetamol 1 g 0,6, Metamizol 1 g 0,8 (Wirkbeginn ca. 15–30 min). HF + 1,8/min je NRS-Punkt, SVR + 1,2 % je NRS-Punkt. Atemdepressiver Opioidanteil = Opioid × (1 − NRS/6). Alles **Kalibrierung**.
+- **Wärme (Trauma Stufe 3–4):** ohne Maßnahme −0,6 °C/h, Wärmeerhalt 0 °C/h, aktive Erwärmung +1 °C/h (Kalibrierung).
+- **Citrat:** iCa-Abfall je Einheit EK 0,02, FFP/TK 0,06 mmol/l (bei 4,5 l Blutvolumen; Kalibrierung). Richtung nach Literatur: Hypokalzämie am stärksten nach Plasma und Thrombozyten wegen höherem Citratgehalt. Calcium: 10 ml CaCl₂ 10 % ≈ +0,15, 10 ml Ca-Gluconat 10 % ≈ +0,05 mmol/l (Äquivalenz 3 g Gluconat ≈ 1 g Chlorid nach Elementarcalcium).
+- **Schockserie:** Szenario-Feld `monitoredArrest`. Bis zu 3 Schocks ohne CPR, solange keine CPR begonnen wurde; zählt als 1. Algorithmus-Schock (ERC 2025 ALS). CPR-Verzögerung wird ab dem letzten Schock der Serie gemessen, Kompressionsanteil ohne die Serienzeit.
+- **Kalium i. v.:** +0,1 mmol/l je 10 mmol über 60 min, langsam abklingend (Kalibrierung).

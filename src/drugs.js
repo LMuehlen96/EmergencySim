@@ -9,8 +9,9 @@ export const DRUG_GROUPS = [
   { id: 'analg', label: 'Analgesie / Antagonisten' },
   { id: 'circ', label: 'Kreislauf' },
   { id: 'abx', label: 'Antiinfektiva' },
-  { id: 'misc', label: 'Antipyrese' },
+  { id: 'misc', label: 'Nichtopioid-Analgetika / Antipyrese' },
   { id: 'coag', label: 'Gerinnung' },
+  { id: 'lytes', label: 'Elektrolyte' },
   { id: 'acs', label: 'Antithrombotika (ACS)' },
 ];
 
@@ -111,6 +112,20 @@ export const DRUG_CATALOG = [
     prep: '5000 IE/ml', onset: 'sofort',
     info: 'Antikoagulation bei STEMI vor/zur primären PCI. Gewichtsadaptierte Bolusdosis nach ESC 2023 bitte im Original prüfen (in diesem Simulator nicht verifiziert).',
     model: 'Keine Wirkung auf die Kreislaufstabilisierung im Modell; zählt als leitliniengerechte Therapie.' },
+  // --- Analgesie (Ergänzung)
+  { id: 'fentanyl_iv', group: 'analg', name: 'Fentanyl', route: 'i. v.', unit: 'µg', std: 50, min: 25, max: 200, step: 25,
+    prep: '0,1 mg/2 ml (50 µg/ml)', onset: '1–2 min',
+    info: 'Starkes Opioid, rasch und kurz wirksam. Atemdepression, Thoraxrigidität bei schneller hoher Gabe. Titrieren.',
+    model: '1 µg/kg ≈ analgetisch wie Morphin 0,1 mg/kg; Wirkbeginn ca. 1–2 min, Abklingen über ca. 30–60 min. Atemdepression erst, wenn der Schmerz behandelt ist (Kalibrierung).' },
+  { id: 'ketamine_analg_iv', group: 'analg', name: 'Ketamin (analgetisch)', route: 'i. v.', unit: 'mg', std: 20, min: 5, max: 50, step: 5,
+    prep: 'z. B. 50 mg/ml – verdünnen', onset: '< 1 min',
+    info: 'Analgetisch subanästhetisch dosiert (Größenordnung 0,1–0,3 mg/kg); erhält Atemantrieb und Schutzreflexe weitgehend; Kreislauf eher stabilisierend. Narkosedosis im Reiter „Narkose“.',
+    model: 'Analgesie ab ca. 0,2–0,3 mg/kg; Wirkdauer ca. 10–15 min (Kalibrierung).' },
+  // --- Elektrolyte
+  { id: 'kcl_iv', group: 'lytes', name: 'Kaliumchlorid', route: 'i. v.', unit: 'mmol', std: 20, min: 10, max: 40, step: 10,
+    prep: 'als Kurzinfusion verdünnt, über 60 min (nie als Bolus)', onset: 'während der Infusion',
+    info: 'Bei Hypokaliämie. Nie als Bolus – Gefahr von Herzrhythmusstörungen bis Kammerflimmern. Laufrate und periphere Höchstkonzentration nach Hausstandard.',
+    model: 'Anstieg ca. 0,1 mmol/l je 10 mmol, langsam abklingend (Kalibrierung).' },
 ];
 
 export const drugById = (id) => DRUG_CATALOG.find((d) => d.id === id);

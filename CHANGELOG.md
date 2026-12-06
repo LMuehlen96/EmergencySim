@@ -1,5 +1,19 @@
 # Änderungsprotokoll
 
+## 0.17.0 – 06.12.2026
+- **Layout:** Monitor links, fortlaufender Verlauf (Dokumentation) daneben auf Monitorhöhe (PC-Ansicht); Untersuchungsbefunde in eigener Spalte „Befunde“ rechts neben den Bedienreitern.
+- **Monitor zeilenweise wie am Gerät:** EKG ↔ HF, ABP-Kurve ↔ Blutdruckwerte, Pleth ↔ SpO2, Paw ↔ etCO2/AF, Flow ↔ Vigilanz, Volumen ↔ Temperatur. Ohne Arterie zeigt die ABP-Zeile „keine invasive Messung – NIBP“.
+- **Leiste unter dem Monitor:** Zugangsübersicht (z. B. „PVK 18 G · i.o. Humerus · 3600/5400 ml/h“) und Maßnahmen mit Zeitvorgabe als Chips: Countdown, gelb bei < 2 min, grün mit Minute wenn erledigt, rot wenn zu spät. Stufe 1–2 alle Maßnahmen, ab Stufe 3 nur erledigte.
+- **Reiter nach System:** Untersuchung nach ABCDE (neu: Atemweg A, „ABCDE komplett“); Kreislauf mit Zugängen, Arterie, NIBP, Blutung, Wärme; neuer Reiter „Labor & Diagnostik“ (BGA, Gerinnungslabor, Blutkulturen, 12-Kanal-EKG, Sono). Beatmungsgerät und Reanimation bleiben eigene Schnellzugriffe (Tasten 4 und 7).
+- **Wärme:** „Wärmeerhalt“ (stoppt die Auskühlung, Infusionswärmer) und „Aktive Erwärmung“ (Warmluftdecke, ca. +1 °C/h) getrennt.
+- **Schmerz:** NRS je Fall in Untersuchung E; Schmerz erhöht HF und SVR; Opioide wirken erst atemdepressiv, wenn der Schmerz behandelt ist. Analgetische Wirkung für Paracetamol, Metamizol, Morphin, Fentanyl (neu) und Ketamin analgetisch (neu im Ampullarium).
+- **Narkose** wahlweise in mg/kg oder mg absolut (mit Umrechnung).
+- **Kaliumchlorid** im Ampullarium (Kurzinfusion über 60 min, nie als Bolus).
+- **Schockserie:** Beim am Monitor beobachteten Stillstand mit sofort verfügbarem Defibrillator (VF/ACS) bis zu 3 Schocks in Folge ohne CPR-Fehler; die Serie zählt im ALS-Algorithmus als 1. Schock (ERC 2025). CPR und Adrenalin in der Checkliste nur, wenn indiziert.
+- **Sono:** Pleura rechts und links jeweils angegeben.
+- **12-Kanal-EKG:** Kopfzeile ohne Fallbezeichnung/Diagnose.
+- **Citrat neu kalibriert:** EK senken iCa wenig, FFP und TK deutlich (vorher alle Blutprodukte gleich stark).
+
 ## 0.16.1 – 06.12.2026
 - Gefäßzugang auf **allen Stufen** eine Aufgabe (i.v.-Maßnahmen erst nach Anlage), gestaffelt:
   - Stufe 1: Standard-PVK 18 G (grün), gelingt immer.
