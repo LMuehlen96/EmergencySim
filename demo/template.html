@@ -236,7 +236,7 @@ button.attn{animation:pulse 1.2s ease-in-out infinite}
     <section class="card" aria-labelledby="hExam" data-tab="exam">
       <h2 id="hExam"><span class="abc">U</span>Untersuchen & Diagnostik</h2>
       <div class="row"><button data-exam="B">Atmung (B)</button><button data-exam="C">Kreislauf (C)</button><button data-exam="D">Neurologie (D)</button><button data-exam="E">Exposition (E)</button></div>
-      <div class="row"><button id="ecgBtn" title="12-Kanal-EKG schreiben (Anzeige und Ausdruck)">12-Kanal-EKG</button><button data-sono="efast" title="extended FAST: freie Flüssigkeit, Perikard, Pneumothorax">Sono eFAST</button><button data-sono="rush" title="Rapid Ultrasound in Shock: Pumpe – Tank – Gefäße">Sono RUSH</button></div>
+      <div class="row"><button id="ecgBtn" title="12-Kanal-EKG schreiben (Anzeige und Ausdruck)">12-Kanal-EKG</button><button id="bcBtn" title="2 Paar Blutkulturen abnehmen">Blutkulturen</button><button data-sono="efast" title="extended FAST: freie Flüssigkeit, Perikard, Pneumothorax">Sono eFAST</button><button data-sono="rush" title="Rapid Ultrasound in Shock: Pumpe – Tank – Gefäße">Sono RUSH</button></div>
       <div class="exam" id="examOut" aria-live="polite"></div>
       <div class="row"><button id="abg" class="pri">BGA</button><button id="art">Arterie legen</button><button id="nibp">NIBP jetzt</button>
         <label>NIBP-Intervall<select id="nibpInt"><option value="60">1 min</option><option value="180" selected>3 min</option><option value="300">5 min</option></select></label></div>
@@ -326,6 +326,8 @@ button.attn{animation:pulse 1.2s ease-in-out infinite}
     </section>
     <section class="card" aria-labelledby="hC" data-tab="circ">
       <h2 id="hC"><span class="abc">C</span>Kreislauf & Blutung</h2>
+      <div class="sub2">Gefäßzugang <span class="sub2n" id="accState"></span></div>
+      <div class="row"><button data-acc="pvk" title="Peripherer Venenzugang, ca. 1–2 min; im Schock oft frustran">Peripherer Zugang (PVK)</button><button data-acc="io" title="Intraossärer Zugang, ca. 1 min">i.o.-Zugang</button><button data-acc="zvk" title="Zentraler Venenkatheter, ca. 15 min">ZVK</button><button id="pciBtn" title="Herzkatheterlabor anmelden">Herzkatheter anmelden</button></div>
       <div class="row"><button id="bleed">Blutungskontrolle</button><button id="warmBtn" title="Warmluftdecke, Raumtemperatur, Infusionswärmer">Wärmeerhalt</button><button id="coagLabBtn" title="Quick/INR, aPTT, Fibrinogen (Clauss), Thrombozyten">Gerinnungslabor</button></div>
       <div class="hint" id="coagHint" hidden>Gerinnungsmedikamente (Tranexamsäure, Fibrinogen, PPSB, Calcium) im Reiter „Medikamente“ → Gerinnung.</div>
       <div class="perf"><b>Infusion / Transfusion</b>
@@ -789,6 +791,15 @@ function showEcg(n) {
   $('ecgSvg').innerHTML = E.renderEcg12Svg(e, { pxPerMm: 4, header: esc(head) });
   $('ecgOv').classList.add('show');
 }
+document.querySelectorAll('[data-acc]').forEach((b) => b.addEventListener('click', () => act({ type: 'vascularAccess', kind: b.dataset.acc })));
+$('pciBtn').addEventListener('click', () => act({ type: 'consult', kind: 'pci' }));
+$('bcBtn').addEventListener('click', () => act({ type: 'bloodCultures' }));
+function renderAccess(s) {
+  const a = s.access; if (!a) return;
+  const names = a.lines.map((k) => E.ACCESS_KINDS[k].short);
+  $('accState').innerHTML = (names.length ? `liegt: ${names.join(', ')}` : '<span class="bad">kein Zugang</span>') + (a.pending ? ` · ${E.ACCESS_KINDS[a.pending.kind].short} wird gelegt (${mmss(a.pending.leftSec)})` : '') + (a.failed ? ` · ${a.failed}× frustran` : '');
+  document.querySelectorAll('[data-acc]').forEach((b) => { b.disabled = !!a.pending; });
+}
 $('ecgBtn').addEventListener('click', () => { const r = act({ type: 'ecg12' }); if (r?.ok) showEcg(r.ecg.n); });
 $('ecgSel').addEventListener('change', () => showEcg(+$('ecgSel').value));
 $('ecgClose').addEventListener('click', () => $('ecgOv').classList.remove('show'));
@@ -941,6 +952,17 @@ function saveTargets() {
 $('vigBtn').addEventListener('click', () => sim && showVignette());
 $('vgGo').addEventListener('click', () => { saveTargets(); $('vgOv').classList.remove('show'); setSpeed(1); });
 
+function guideHtml(d) {
+  const g = d.guideline; let h = '';
+  if (g) {
+    const st = { done: '<span class="ok">✓ erfüllt</span>', late: '<span class="bad">✓ zu spät</span>', missing: '<span class="bad">✗ fehlt</span>', wrong: '<span class="bad">✗ falsche Reihenfolge</span>', na: '<span class="sub">nicht indiziert</span>' };
+    const rows = g.items.map((x) => `<tr><td>${esc(x.label)}</td><td>${st[x.status]}</td><td>${x.rel === null || x.rel === undefined ? '–' : mmss(x.rel) + ' min'}</td><td class="sub">${esc(x.note ?? '')}</td></tr>`).join('');
+    h += `<h2>Leitliniengerechte Therapie: ${esc(g.title)}</h2><p class="sub">Sekundäre Lernpunkte – im Modell ohne Einfluss auf die akute Stabilisierung, aber Teil guter Versorgung.</p><table class="tqr"><thead><tr><th>Element</th><th>Status</th><th>Zeitpunkt</th><th>Hinweis</th></tr></thead><tbody>${rows}</tbody></table><p class="hint">${esc(g.source)}${g.note ? '<br>' + esc(g.note) : ''}</p>`;
+  }
+  const a = d.access;
+  if (a) h += `<h2>Gefäßzugang</h2><ul style="padding-left:18px">${a.lines.filter((l) => l.initial).map((l) => `<li>${E.ACCESS_KINDS[l.kind].name}: lag bei Fallbeginn</li>`).join('')}${a.attempts.map((x) => `<li>${mmss(x.at)}: ${E.ACCESS_KINDS[x.kind].name} – ${x.ok ? `<span class="ok">liegt ab ${mmss(x.doneAt)}</span>` : '<span class="bad">frustran</span>'}${x.shock ? ' (im Schock)' : ''}</li>`).join('') || ''}</ul>`;
+  return h;
+}
 function alarmHtml(d) {
   const a = d.alarms; if (!a) return '';
   const rows = Object.entries(a.params).map(([k, p]) => `<tr><td>${p.label}</td><td>${fmtLim(a.limits[k], k === 'temp' ? 1 : 0)} ${p.unit}</td><td>${a.outside[k] ? `<span class="${a.outside[k] > 120 ? 'bad' : ''}">${mmss(a.outside[k])} min</span>` : '–'}</td></tr>`).join('');
@@ -980,6 +1002,7 @@ function trendSvg(d) {
     <p class="hint">Graue Linien: Maßnahmen (Maus darüber für Details) · rote Punkte: schwere Fehler.</p>`;
 }
 function showDebrief() {
+  $('labPop').classList.remove('show');
   if (!sim) return;
   setSpeed(0);
   const d = sim.debrief();
@@ -1001,7 +1024,7 @@ function showDebrief() {
       <p class="ch">Woran man es erkennen konnte</p><ul>${c.signs.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
       <p class="ch">Deine Reaktion</p><p>${esc(c.own)}</p>
       <p class="ch">Lernpunkt</p><p class="lp">${esc(c.lesson)}</p></div>`).join('') + '<p class="hint">Zahlen stammen aus dem Simulationsmodell; Abläufe sind didaktisch vereinfacht.</p>' : '') +
-    tqHtml(d) + alarmHtml(d) + coagHtml(d) +
+    guideHtml(d) + tqHtml(d) + alarmHtml(d) + coagHtml(d) +
     (d.ecgs?.length ? `<h2>12-Kanal-EKG – Auflösung</h2><ul style="padding-left:18px">${d.ecgs.map((e) => `<li>Nr. ${e.n} (${mmss(e.t)}): ${esc(e.key)}</li>`).join('')}</ul><p class="hint">Befundmuster sind Falldesign; Ableitungen synthetisch erzeugt.</p>` : '') +
     `<h2>Zielkriterien (aktueller Stand)</h2><ol style="padding-left:18px">${d.criteria.map((c) => `<li><span class="${c.met ? 'ok' : 'bad'}">${c.met ? '✓' : '✗'}</span> ${esc(c.label)}${c.na ? ' <span class="sub">(nicht anwendbar)</span>' : typeof c.value === 'number' ? ` <span class="sub">(${c.value})</span>` : ''}</li>`).join('')}</ol>` +
     `<h2>Zentrale Maßnahmen</h2><ol style="padding-left:18px">${d.checklist.filter((c) => c.applicable).map((c) => `<li><span class="${c.done ? 'ok' : 'bad'}">${c.done ? '✓' : '✗'}</span> ${esc(c.label)}${c.done ? ` <span class="sub">(${mmss(c.t)})</span>` : c.late ? ` <span class="sub">(erst ${mmss(c.t)} – zu spät)</span>` : ''}</li>`).join('')}</ol>` +
@@ -1142,7 +1165,7 @@ function renderNumbers() {
   const s = sim.snapshot(), m = s.monitor, c = sim.circ;
   $('vHr').textContent = m.hr === null ? '---' : m.hr;
   $('vSp').textContent = m.spo2 === null ? '?' : m.spo2;
-  lastSpo2 = m.spo2; alarmTone(s); renderAlarmLimits(m);
+  lastSpo2 = m.spo2; alarmTone(s); renderAlarmLimits(m); renderAccess(s);
   if (m.abp) { $('bpLbl').innerHTML = 'ABP mmHg (invasiv)' + (m.ppv ? ` · <span title="Pulsdruckvariation – nur verwertbar unter kontrollierter Beatmung ohne Eigenatmung, Sinusrhythmus, VT ≥ 8 ml/kg; falsch hoch bei Überblähung/Rechtsherzversagen">PPV <b>${m.ppv.value} %</b>${!m.ppv.valid ? ' (Eigenatmung – nicht verwertbar)' : m.ppv.vtKg < 8 ? ' (VT < 8 ml/kg – eingeschränkt)' : ''}</span>` : ''); $('vBp').textContent = `${m.abp.sys}/${m.abp.dia}`; $('vMap').textContent = `(${m.abp.map})`; }
   else if (m.nibp) { $('bpLbl').textContent = `NIBP mmHg · gemessen vor ${mmss(s.t - m.nibp.t)}${s.t - m.nibp.t > 90 ? ' (veraltet)' : ''}`; $('vBp').textContent = `${m.nibp.sys}/${m.nibp.dia}`; $('vMap').textContent = `(${m.nibp.map})`; }
   else { $('bpLbl').textContent = 'NIBP mmHg'; $('vBp').textContent = '–'; $('vMap').textContent = ''; }
@@ -1213,6 +1236,7 @@ function renderNumbers() {
     s.intubating ? '<span class="pill red">Intubation läuft – Apnoe</span>' : '',
     s.arrest && sim.difficulty.hints ? '<span class="pill red">Kreislaufstillstand</span>' : '',
     s.labsPending ? `<span class="pill">Labor in Bearbeitung</span>` : '',
+    s.access?.required && !s.access.lines.length ? `<span class="pill red">kein Gefäßzugang${s.access.pending ? ` – ${E.ACCESS_KINDS[s.access.pending.kind].short} in ${mmss(s.access.pending.leftSec)}` : ''}</span>` : '',
     rsiPill,
     ...(s.visible ?? []).map((v) => `<span class="pill vis${performance.now() - visFirst.get(v) < 2400 ? ' pop' : ''}" title="Blickdiagnose: am Patienten sichtbar">👁 ${esc(v)}</span>`),
     ...drugs.map((d) => `<span class="pill">${esc(d)}</span>`),

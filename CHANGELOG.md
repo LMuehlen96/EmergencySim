@@ -1,5 +1,15 @@
 # Änderungsprotokoll
 
+## 0.15.0 – 06.12.2026
+- **Gefäßzugang als Aufgabe (Stufe 3–4, alle Fälle):** Ohne Zugang werden i.v.-Maßnahmen (Infusionen, Blutprodukte, Perfusoren, i.v.-Medikamente, Narkose, Reanimationsmedikamente) abgelehnt; Inhalation, O2, s.c.-Gaben gehen weiter.
+  - Peripherer Zugang (PVK): 1–2 min, Erfolg 90 %, im Schock (RR sys < 90 oder MAP < 65 mmHg oder Stillstand) 50 %; danach erneuter Versuch, i.o.-Zugang (ca. 1 min, 95 %) oder ZVK (ca. 15 min, 95 %). Nur eine Punktion gleichzeitig.
+  - VF/ACS (innerklinischer Stillstand): peripherer Zugang liegt bereits (Falldesign). Stufe 1–2: Zugang vorhanden.
+  - Statusleiste „kein Gefäßzugang“, Debriefing mit allen Punktionen und Lernpunkt „Gefäßzugang verzögert“ (früh auf i.o. wechseln).
+- **Leitliniengerechte Therapie als sekundäre Lernpunkte (Stufe 3–4)** – ohne Einfluss auf die akute Stabilisierung, im Debriefing mit Zeitpunkt und Quelle:
+  - Sepsis: Hour-1-Bundle der Surviving Sepsis Campaign (Laktat, Kontrolle bei > 2 mmol/l, Blutkulturen vor Antibiotikum, Antibiotikum, 30 ml/kg bei Hypotonie/Laktat ≥ 4, Vasopressor). Neuer Button „Blutkulturen“.
+  - COPD: Bronchodilatator, systemisches Glukokortikoid, keine Hyperoxie.
+  - VF/ACS: 12-Kanal-EKG nach ROSC, Herzkatheter anmelden (neuer Button), ASS, Heparin (neue Ampullarium-Gruppe „Antithrombotika (ACS)“).
+
 ## 0.14.0 – 04.12.2026
 - **12-Kanal-EKG in allen Fällen:** Button „12-Kanal-EKG“ unter „Untersuchen“. Standardausdruck 3 × 4 Ableitungen plus Rhythmusstreifen II, 25 mm/s, 10 mm/mV, Millimeterraster; digitale Anzeige mit Auswahl früherer EKGs, „Drucken / als PDF“ im A4-Querformat; im Verlauf „EKG anzeigen“.
   - Synthese aus Herzvektoren (P, QRS, ST, T, U projiziert auf die Ableitungsachsen, neues Modul `src/ecg12.js`). Rhythmus und Frequenz aus dem Modell (Sinus, Kammerflimmern, pVT, Asystolie, PEA), QT nach Bazett, Kaliumzeichen (Hyper-/Hypokaliämie) aus den Elektrolyten, Osborn-Welle bei Hypothermie < 32,5 °C.

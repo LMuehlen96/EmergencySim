@@ -11,6 +11,7 @@ export const DRUG_GROUPS = [
   { id: 'abx', label: 'Antiinfektiva' },
   { id: 'misc', label: 'Antipyrese' },
   { id: 'coag', label: 'Gerinnung' },
+  { id: 'acs', label: 'Antithrombotika (ACS)' },
 ];
 
 export const DRUG_CATALOG = [
@@ -101,6 +102,15 @@ export const DRUG_CATALOG = [
     prep: '10 ml = 2,25 mmol Ca²⁺', onset: 'sofort',
     info: 'Enthält pro ml etwa ein Drittel der Calciummenge von Calciumchlorid 10 %.',
     model: 'iCa-Anstieg ca. 0,05 mmol/l pro 10 ml – Kalibrierung.' },
+  // --- Akutes Koronarsyndrom (ESC-Leitlinie ACS 2023)
+  { id: 'aspirin_iv', group: 'acs', name: 'Acetylsalicylsäure', route: 'i. v.', unit: 'mg', std: 250, min: 75, max: 250, step: 25,
+    prep: 'Trockensubstanz 500 mg, gelöst', onset: 'sofort',
+    info: 'Ladedosis 150–300 mg p. o. bzw. 75–250 mg i. v., wenn eine orale Gabe nicht möglich ist (ESC 2023).',
+    model: 'Keine Wirkung auf die Kreislaufstabilisierung im Modell; zählt als leitliniengerechte Therapie.' },
+  { id: 'heparin_iv', group: 'acs', name: 'Heparin (unfraktioniert)', route: 'i. v.', unit: 'IE', std: 5000, min: 1000, max: 10000, step: 1000,
+    prep: '5000 IE/ml', onset: 'sofort',
+    info: 'Antikoagulation bei STEMI vor/zur primären PCI. Gewichtsadaptierte Bolusdosis nach ESC 2023 bitte im Original prüfen (in diesem Simulator nicht verifiziert).',
+    model: 'Keine Wirkung auf die Kreislaufstabilisierung im Modell; zählt als leitliniengerechte Therapie.' },
 ];
 
 export const drugById = (id) => DRUG_CATALOG.find((d) => d.id === id);

@@ -38,7 +38,7 @@ function coagExpert(s) {
   if (a?.values.ica !== undefined && a.values.ica < 1.12 && s.t - st.caAt > 600 && a.readyAt > st.caAt) { s.apply({ type: 'med', id: 'cacl_iv', dose: 10 }); st.caAt = s.t; }
 }
 
-export const EXPERT = {
+const EXPERT_RAW = {
   copd_hypercapnia(s) {
     s.apply({ type: 'abg' }); s.apply({ type: 'nebulize', id: 'combo' }); s.apply({ type: 'setO2Device', device: 'nasal2' });
     s.apply({ type: 'setVentilator', mode: 'NIV', nivMode: 'ST', peep: 6, pinsp: 12, fio2: 0.3, backupRate: 14 });
@@ -141,3 +141,25 @@ export const EXPERT = {
   },
 };
 
+
+// Gefäßzugang ab Stufe 3: zuerst peripher; nach einem Fehlversuch intraossär. Nicht-i.v.-Maßnahmen laufen sofort;
+// i.v.-Maßnahmen, die mangels Zugang abgelehnt werden, werden gesammelt und nach Anlage des Zugangs nachgeholt.
+export const EXPERT = Object.fromEntries(Object.entries(EXPERT_RAW).map(([k, mk]) => [k, (s) => {
+  const queue = [], orig = s.apply.bind(s);
+  s.apply = (a) => { const r = orig(a); if (!r.ok && /^Kein Gefäßzugang/.test(r.message)) queue.push(a); return r; };
+  const tryAccess = () => {
+    if (s.access.lines.length || s.access.pending) return;
+    // Im Schock direkt intraossär (PVK gelingt dort nur in 50 %), sonst zuerst peripher
+    const failed = s.access.attempts.filter((x) => !x.ok).length;
+    orig({ type: 'vascularAccess', kind: failed || s._inShock() ? 'io' : 'pvk' });
+  };
+  const origAdv = s.advance.bind(s);
+  if (!s.access.lines.length) s.advance = (sec) => { let left = sec; while (left > 0) { const d = Math.min(10, left); origAdv(d); left -= d; tryAccess(); if (s.access.lines.length) { while (queue.length) orig(queue.shift()); if (left > 0) origAdv(left); s.advance = origAdv; break; } } return s; };
+  tryAccess();
+  const step = mk(s);
+  return () => {
+    tryAccess();
+    if (s.access.lines.length) while (queue.length) orig(queue.shift());
+    step();
+  };
+}]));

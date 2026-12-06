@@ -174,14 +174,21 @@ export const ALARM_PARAMS = {
   temp: { label: 'Temperatur', unit: '°C', lo: 35.5, hi: 38.5, step: 0.1 },
 };
 
+/** Gefäßzugänge: Dauer und Erfolgswahrscheinlichkeit (Kalibrierung; PVK im Schock 50 % nach Vorgabe des Fallautors). */
+export const ACCESS_KINDS = {
+  pvk: { name: 'Peripherer Venenzugang', short: 'PVK', durSec: [60, 120], p: 0.9, pShock: 0.5 },
+  io: { name: 'Intraossärer Zugang', short: 'i.o.', durSec: [50, 70], p: 0.95, pShock: 0.95 },
+  zvk: { name: 'Zentraler Venenkatheter', short: 'ZVK', durSec: [840, 960], p: 0.95, pShock: 0.95 },
+};
+
 const FLUID_NAMES = { crystalloid: 'Kristalloid', prbc: 'Erythrozytenkonzentrat', ffp: 'Gefrorenes Frischplasma (FFP)', plt: 'Thrombozytenkonzentrat' };
 const FLUID_SHORT = { crystalloid: 'Kristalloid', prbc: 'EK', ffp: 'FFP', plt: 'TK' };
 
 /** Version der Engine (für Feedback und Debriefing). */
-export const ENGINE_VERSION = '0.14.0';
+export const ENGINE_VERSION = '0.15.0';
 
 export class Simulation {
-  constructor(scenarioOrId, level = 1, { seed = 1, warmupSec = 900 } = {}) {
+  constructor(scenarioOrId, level = 1, { seed = 1, warmupSec = 900, access = null } = {}) {
     this.scenario = typeof scenarioOrId === 'string' ? SCENARIOS[scenarioOrId] : scenarioOrId;
     if (!this.scenario) throw new Error(`Unbekanntes Szenario: ${scenarioOrId}`);
     this.difficulty = getDifficulty(level);
@@ -190,7 +197,8 @@ export class Simulation {
     this.pbw = predictedBodyWeight(this.patient.sex, this.patient.heightCm);
     this.bsa = bsa(this.patient.heightCm, this.patient.weightKg);
     this.rng = makeRng(seed);
-    this.labRng = makeRng(seed + 7919); // eigener Zufallsstrom für zusätzliche Laborwerte (verändert den Physiologie-Verlauf nicht)
+    this.labRng = makeRng(seed + 7919);
+    this.accessRng = makeRng(seed + 104729); // eigener Zufallsstrom für Punktionserfolg // eigener Zufallsstrom für zusätzliche Laborwerte (verändert den Physiologie-Verlauf nicht)
 
     this.t = 0;
     this.stepCount = 0;
@@ -298,6 +306,12 @@ export class Simulation {
     this.history = [];
     this.crit = { ptx: [], arrests: [], failedIntubations: [], roscs: [] };
     this.coag = this._initCoag();
+    // Gefäßzugang: ab Stufe 3 Aufgabe der Lernenden (Stufe 1–2: Zugang vorhanden). Option `access` für Tests.
+    {
+      const need = this.difficulty.id >= 3;
+      const init = access ? [access] : need ? this.scenario.vascularAccess?.initial ?? [] : ['pvk'];
+      this.access = { required: need, lines: init.map((kind) => ({ kind, at: 0, initial: true })), pending: null, attempts: [] };
+    }
     this.learnerTargets = null;
     this.alarmLimits = Object.fromEntries(Object.entries(ALARM_PARAMS).map(([k, v]) => [k, { lo: v.lo, hi: v.hi, ...(this.scenario.alarmDefaults?.[k] ?? {}) }]));
     this.alarmLog = { changes: 0, outside: Object.fromEntries(Object.keys(ALARM_PARAMS).map((k) => [k, 0])) };
@@ -861,6 +875,7 @@ export class Simulation {
     this._updateDrugs(dtMin);
     this._updateFluidsAndVolume(dtMin);
     this._updateCoag(dtMin);
+    this._updateAccess();
     this._updateMetabolicDemand(dtMin);
     this._updateGasExchange(dtMin);
     this._updateCirculation(dt);
@@ -979,6 +994,25 @@ export class Simulation {
    * Verlust/Verbrauch über die Blutung, Verdünnung durch Kristalloide und EK, Zufuhr durch FFP, TK, Fibrinogen, PZB, Calcium.
    * Alle Raten sind Kalibrierung (keine Validierung), Schwellen der Therapie folgen der Europäischen Leitlinie 2023.
    */
+  // ------------------------------------------------------------------ Gefäßzugang
+  _inShock() { return this.arrest.active || this.circ.sys < 90 || this.circ.map < 65; }
+
+  _updateAccess() {
+    const p = this.access.pending;
+    if (!p || this.t < p.doneAt) return;
+    this.access.pending = null;
+    const name = ACCESS_KINDS[p.kind].name;
+    this.access.attempts.push({ kind: p.kind, at: p.startAt, doneAt: this.t, ok: p.ok, shock: p.shock });
+    if (p.ok) { this.access.lines.push({ kind: p.kind, at: this.t }); this._log('event', `${name} liegt`); }
+    else this._log('warning', `${name}: Punktion frustran${p.shock ? ' (zentralisierter Schockpatient)' : ''} – erneuter Versuch${p.kind === 'pvk' ? ', intraossärer Zugang' : ''} oder ZVK`);
+  }
+
+  /** Fehlermeldung, wenn eine i.v.-Gabe ohne Zugang versucht wird (ab Stufe 3), sonst null. */
+  _ivBlocked() {
+    if (!this.access.required || this.access.lines.length) return null;
+    return `Kein Gefäßzugang${this.access.pending ? ` – ${ACCESS_KINDS[this.access.pending.kind].name} wird gerade gelegt` : ' – zuerst peripheren Zugang, i.o.-Zugang oder ZVK legen (Reiter „Kreislauf“)'}`;
+  }
+
   _initCoag() {
     const cfg = this.scenario.coagulation;
     if (!cfg || this.difficulty.id < (cfg.minLevel ?? 99)) return null;
@@ -2323,7 +2357,33 @@ export class Simulation {
     };
     const kg = this.patient.weightKg;
 
+    // i.v.-pflichtige Maßnahmen ohne Zugang ablehnen (ab Stufe 3)
+    {
+      const ivTypes = ['drug', 'bolus', 'fluid', 'arrestDrug', 'sugammadex', 'sedation', 'antipyretic'];
+      const rateOn = a.type === 'infusion' && [a.rateUgKgMin, a.rateMlH, a.rate].some((x) => Number(x) > 0);
+      const medIv = a.type === 'med' && /i\. ?v\./.test(drugById(a.id)?.route ?? '');
+      if (ivTypes.includes(a.type) || rateOn || medIv) { const b = this._ivBlocked(); if (b) return fail(b); }
+    }
     switch (a.type) {
+      case 'vascularAccess': {
+        const kind = ACCESS_KINDS[a.kind] ? a.kind : 'pvk';
+        if (this.access.pending) return fail(`${ACCESS_KINDS[this.access.pending.kind].name} wird bereits gelegt`);
+        const k = ACCESS_KINDS[kind], shock = this._inShock();
+        const dur = k.durSec[0] + this.accessRng() * (k.durSec[1] - k.durSec[0]);
+        const okP = shock ? k.pShock : k.p;
+        this.access.pending = { kind, startAt: this.t, doneAt: this.t + dur, ok: this.accessRng() < okP, shock };
+        return ok(`${k.name} wird gelegt (ca. ${Math.round(dur / 60 * 10) / 10 >= 2 ? Math.round(dur / 60) : (dur / 60).toFixed(1).replace('.', ',')} min)`);
+      }
+      case 'bloodCultures': {
+        this.bloodCulturesAt ??= this.t;
+        return ok('Blutkulturen abgenommen (2 Paare)');
+      }
+      case 'consult': {
+        const what = { pci: 'Herzkatheterlabor angemeldet (Koronarangiographie)' }[a.kind];
+        if (!what) return fail('Unbekannte Anmeldung');
+        (this.consults ??= {})[a.kind] ??= this.t;
+        return ok(what);
+      }
       case 'setO2Device': {
         const o = parseO2(a.device, a.flow);
         if (!o) return fail('Unbekannte O2-Applikation');
@@ -2437,6 +2497,7 @@ export class Simulation {
           case 'piptaz_iv': case 'meropenem_iv': this.antibioticAt ??= this.t; return ok(`${lbl} – Wirkung im Simulator nicht messbar, wird als Maßnahme gewertet`);
           case 'paracetamol_iv': d.antipyretic.cp = Math.min(d.antipyretic.cp + 1, 1.3); return ok(lbl);
           case 'metamizole_iv': d.antipyretic.cp = Math.min(d.antipyretic.cp + dose, 1.3); d.metamizole.cp += dose; return ok(lbl);
+          case 'aspirin_iv': case 'heparin_iv': return ok(lbl);
           case 'txa_iv': {
             if (this.coag) {
               const since = this.coag.injuryAgoMin + this.t / 60;
@@ -2909,6 +2970,7 @@ export class Simulation {
     const ventilated = this.ventilated;
     return {
       t: this.t,
+      access: { required: this.access.required, lines: this.access.lines.map((l) => l.kind), pending: this.access.pending ? { kind: this.access.pending.kind, leftSec: Math.max(0, this.access.pending.doneAt - this.t) } : null, failed: this.access.attempts.filter((x) => !x.ok).length },
       scenario: { id: this.scenario.id, title: this.scenario.title },
       difficulty: { id: this.difficulty.id, name: this.difficulty.name },
       patient: { ...this.patient, pbw: +this.pbw.toFixed(1) },
@@ -3129,8 +3191,52 @@ export class Simulation {
       bestPossible: this.outcome.status === 'solved' && !this.errors.length,
       targetQuiz: this._targetQuizResult(),
       ecgs: (this.ecgs ?? []).map((e) => ({ n: e.n, t: e.t, key: e.key })),
+      access: this.access.required ? { lines: this.access.lines.map((l) => ({ kind: l.kind, at: l.at, initial: !!l.initial })), attempts: this.access.attempts } : null,
+      guideline: this._guidelineResult(),
       alarms: { changes: this.alarmLog.changes, limits: JSON.parse(JSON.stringify(this.alarmLimits)), outside: Object.fromEntries(Object.entries(this.alarmLog.outside).map(([k, v]) => [k, Math.round(v)])), params: ALARM_PARAMS },
       coag: this.coag ? { components: { ...this.coag.components }, txaAt: this.coag.txaAt, given: { ...this.coag.given }, warming: this.coag.warming, injuryAgoMin: this.coag.injuryAgoMin } : null,
+    };
+  }
+
+  /**
+   * Leitliniengerechte Therapie als sekundäre Lernpunkte (ab Szenario-Mindeststufe): wirken nicht auf die akute
+   * Stabilisierung im Modell, werden aber im Debriefing mit Zeitpunkt und Quelle bewertet.
+   */
+  _guidelineResult() {
+    const g = this.scenario.guideline;
+    if (!g || this.difficulty.id < (g.minLevel ?? 99)) return null;
+    const mm = (t) => `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, '0')}`;
+    const acts = this.log.filter((l) => (l.type === 'action' || l.type === 'exam') && l.data?.action);
+    const firstAct = (pred) => acts.find((l) => pred(l.data.action))?.t ?? null;
+    const abgs = this.labs.results.filter((l) => l.kind !== 'coag');
+    const kg = this.patient.weightKg;
+    const crystMl = acts.filter((l) => l.data.action.type === 'fluid' && (l.data.action.fluid ?? 'crystalloid') === 'crystalloid' && l.t <= 10800).reduce((a, l) => a + Number(l.data.action.volumeMl ?? 0), 0);
+    const ev = {
+      lactate: () => ({ at: abgs[0]?.drawnAt ?? null }),
+      lactateRepeat: () => { const l0 = abgs[0]?.values.lactate; if (l0 === undefined) return { na: false, at: null, note: 'erste Messung fehlt' }; if (l0 <= 2) return { na: true, note: `Laktat initial ${l0} mmol/l` }; return { at: abgs[1]?.drawnAt ?? null, note: `Laktat initial ${l0} mmol/l` }; },
+      cultures: () => { const abx = firstAct((a) => a.type === 'med' && ['piptaz_iv', 'meropenem_iv'].includes(a.id)); const bc = this.bloodCulturesAt ?? null; return { at: bc, bad: bc !== null && abx !== null && bc > abx, note: bc !== null && abx !== null && bc > abx ? 'nach Antibiotikagabe abgenommen' : '' }; },
+      antibiotics: () => ({ at: firstAct((a) => a.type === 'med' && ['piptaz_iv', 'meropenem_iv'].includes(a.id)) }),
+      fluids30: () => { const ind = this.history.some((h) => h.t < 900 && (h.map < 65 || h.lactate >= 4)); const at = firstAct((a) => a.type === 'fluid' && (a.fluid ?? 'crystalloid') === 'crystalloid'); return { na: !ind, at, note: `${Math.round(crystMl)} ml in 3 h = ${(crystMl / kg).toFixed(0)} ml/kg (Leitlinie: mindestens 30 ml/kg = ${30 * kg} ml)` }; },
+      vasopressor: () => { const ind = this.history.some((h) => h.map < 65 && h.t > 600); return { na: !ind, at: firstAct((a) => (a.type === 'infusion' && a.id === 'norepinephrine' && [a.rateUgKgMin, a.rateMlH, a.rate].some((x) => Number(x) > 0)) || (a.type === 'med' && a.id === 'norepinephrine_push')) }; },
+      steroid: () => ({ at: firstAct((a) => a.type === 'med' && ['prednisolone_iv', 'hydrocortisone_iv'].includes(a.id)) }),
+      bronchodilator: () => ({ at: firstAct((a) => a.type === 'nebulize' || (a.type === 'med' && ['salbutamol_neb', 'combo_neb', 'ipratropium_neb'].includes(a.id))) }),
+      noHyperoxia: () => { const hi = this.history.filter((h) => h.spo2 > 96).length * (this.history.length > 1 ? this.history[1].t - this.history[0].t : 10); return { at: hi <= 300 ? 0 : null, note: `SpO2 > 96 % für ${mm(hi)} min` }; },
+      aspirin: () => ({ at: firstAct((a) => a.type === 'med' && a.id === 'aspirin_iv') }),
+      heparin: () => ({ at: firstAct((a) => a.type === 'med' && a.id === 'heparin_iv') }),
+      pci: () => ({ at: this.consults?.pci ?? null }),
+      ecg12: () => ({ at: (this.ecgs ?? []).find((e) => this.als.rosc.length && e.t >= this.als.rosc[0])?.t ?? null }),
+    };
+    return {
+      title: g.title, source: g.source, note: g.note,
+      items: g.items.map((it) => {
+        const r = ev[it.check]?.() ?? { at: null };
+        const ref = it.from === 'rosc' ? this.als.rosc[0] ?? null : 0;
+        if (it.from === 'rosc' && ref === null) return { id: it.id, label: it.label, status: 'na', note: 'kein ROSC' };
+        if (r.na) return { id: it.id, label: it.label, status: 'na', note: r.note ?? '' };
+        const at = r.at;
+        const status = at === null ? 'missing' : r.bad ? 'wrong' : it.withinSec !== undefined && at - ref > it.withinSec ? 'late' : 'done';
+        return { id: it.id, label: it.label, status, at, rel: at === null ? null : at - ref, note: r.note ?? '' };
+      }),
     };
   }
 
@@ -3314,6 +3420,25 @@ export class Simulation {
         own: this.als.firstCprAt !== undefined && this.als.firstCprAt !== null && this.als.firstCprAt >= a.t ? `Herzdruckmassage nach ${r0(this.als.firstCprAt - a.t)} s.` : 'Keine Herzdruckmassage erfasst.',
         lesson: 'Reversible Ursachen (4 H / HITS) gezielt suchen und behandeln; die Warnzeichen oben zeigen, wo der Verlauf noch abzufangen gewesen wäre.',
       });
+    }
+    // 7) Gefäßzugang (ab Stufe 3)
+    if (this.access.required) {
+      const failedPvk = this.access.attempts.filter((x) => x.kind === 'pvk' && !x.ok);
+      const first = this.access.lines.find((l) => !l.initial);
+      const hadInitial = this.access.lines.some((l) => l.initial);
+      const blocked = this.log.filter((l) => l.type === 'warning' && /^Kein Gefäßzugang/.test(l.text));
+      if (!hadInitial && (failedPvk.length >= 2 || (first && first.at > 300) || (!first && blocked.length))) {
+        const chain = this.access.attempts.map((x) => `${mm(x.at)}: ${ACCESS_KINDS[x.kind].name} – ${x.ok ? 'erfolgreich' : 'frustran'}${x.shock ? ' (im Schock)' : ''}`);
+        if (blocked.length) chain.push(`${blocked.length}× wurde eine i.v.-Maßnahme ohne Zugang versucht (zuerst ${mm(blocked[0].t)}).`);
+        out.push({
+          t: this.access.attempts[0]?.at ?? 0,
+          title: first ? `Gefäßzugang verzögert (erst nach ${mm(first.at)} min)` : 'Kein Gefäßzugang etabliert',
+          chain,
+          signs: ['Schock: zentralisiert, periphere Venen kollabiert – periphere Punktion gelingt oft nicht', 'Jede Minute ohne Zugang verzögert Volumen, Blutprodukte und Medikamente'],
+          own: `${failedPvk.length} frustrane periphere Punktion(en); ${this.access.attempts.some((x) => x.kind === 'io') ? 'i.o.-Zugang versucht' : 'kein i.o.-Zugang versucht'}.`,
+          lesson: 'Im Schock nach erfolglosen peripheren Versuchen früh auf den intraossären Zugang wechseln (gelingt schnell und zuverlässig). Ein ZVK dauert für die Akutphase zu lange; er kommt später für Katecholamine und Monitoring.',
+        });
+      }
     }
     // 6) Atemweg nach ROSC: Intubation nur bei fortbestehendem Koma bzw. unzureichender Atmung nötig
     this.crit.roscs.forEach((r) => {

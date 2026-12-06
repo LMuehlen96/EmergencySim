@@ -78,6 +78,20 @@ export const SCENARIOS = {
     },
     lytes: { na: 133, k: 4.8, cl: 102 }, // Elektrolyte zu Fallbeginn (Falldesign)
     ecg12: { features: { axisDeg: 50 }, key: 'keine ischämietypischen Veränderungen' },
+    guideline: {
+      minLevel: 3,
+      title: 'Hour-1-Bundle (Surviving Sepsis Campaign)',
+      source: 'Levy MM, Evans LE, Rhodes A. The Surviving Sepsis Campaign Bundle: 2018 Update. Crit Care Med 2018;46:997–1000 / Intensive Care Med 2018;44:925–928',
+      note: 'Start der Zeitzählung: Fallbeginn (Erkennen der Sepsis). Die SSC-Leitlinie 2021 empfiehlt die Antibiotikagabe beim septischen Schock innerhalb von 1 h und schlägt mindestens 30 ml/kg Kristalloid in den ersten 3 h vor (schwache Empfehlung).',
+      items: [
+        { id: 'lac', label: 'Laktat gemessen', check: 'lactate', withinSec: 3600 },
+        { id: 'lac2', label: 'Laktat erneut gemessen, wenn initial > 2 mmol/l', check: 'lactateRepeat' },
+        { id: 'bc', label: 'Blutkulturen vor Antibiotikagabe', check: 'cultures', withinSec: 3600 },
+        { id: 'abx', label: 'Breitspektrum-Antibiotikum', check: 'antibiotics', withinSec: 3600 },
+        { id: 'fl', label: 'Zügig 30 ml/kg Kristalloid bei Hypotonie oder Laktat ≥ 4 mmol/l (Beginn)', check: 'fluids30', withinSec: 3600 },
+        { id: 'vp', label: 'Vasopressor bei Hypotonie während/nach Volumengabe (Ziel-MAP ≥ 65 mmHg)', check: 'vasopressor', withinSec: 3600 },
+      ],
+    },
     params: {
       crackles: true,
       complianceOpen: [0.045, 0.03],
@@ -200,6 +214,16 @@ export const SCENARIOS = {
     ecg12: { // Falldesign
       features: { axisDeg: 100, pPulmonale: true, lowVoltage: true, poorRProgression: true },
       key: 'P pulmonale (überhöhte P-Wellen in II, III, aVF), Rechtslagetyp, Niedervoltage, verzögerte R-Progression – vereinbar mit chronischer Lungenerkrankung (Lungenüberblähung, Rechtsherzbelastung)',
+    },
+    guideline: {
+      minLevel: 3,
+      title: 'Exazerbation der COPD – Basistherapie',
+      source: 'GOLD-Report (Global Initiative for Chronic Obstructive Lung Disease), Kapitel Exazerbation; BTS-Leitlinie Sauerstofftherapie 2017',
+      items: [
+        { id: 'saba', label: 'Inhalatives kurzwirksames β2-Mimetikum ± Anticholinergikum', check: 'bronchodilator', withinSec: 900 },
+        { id: 'ster', label: 'Systemisches Glukokortikoid (z. B. Prednisolon 40 mg)', check: 'steroid', withinSec: 3600 },
+        { id: 'o2', label: 'Kontrollierte O2-Gabe: keine Hyperoxie (SpO2 > 96 % höchstens 5 min)', check: 'noHyperoxia' },
+      ],
     },
     params: {
       complianceOpen: [0.07, 0.06],
@@ -446,6 +470,18 @@ export const SCENARIOS = {
     ecg12: { // Falldesign: akuter Vorderwandinfarkt
       features: { axisDeg: 30, st: { vector: [0.15, -0.35, 1], mV: 0.25 }, hyperacuteT: true, poorRProgression: true },
       key: 'ST-Hebungen V1–V4 sowie I/aVL, reziproke ST-Senkungen inferior (III, aVF): akuter Vorderwand-STEMI → sofortige Koronarangiographie',
+    },
+    vascularAccess: { initial: ['pvk'] }, // innerklinischer Stillstand: peripherer Zugang liegt bereits (Falldesign)
+    guideline: {
+      minLevel: 3,
+      title: 'Postreanimation bei STEMI',
+      source: 'ESC-Leitlinie Akutes Koronarsyndrom 2023 (Byrne et al., Eur Heart J 2023;44:3720); ERC/ESICM Postreanimationsbehandlung 2021',
+      items: [
+        { id: 'ecg', label: '12-Kanal-EKG nach ROSC', check: 'ecg12', from: 'rosc', withinSec: 600 },
+        { id: 'pci', label: 'Herzkatheter anmelden (STEMI nach ROSC: sofortige Koronarangiographie)', check: 'pci', from: 'rosc', withinSec: 1200 },
+        { id: 'asa', label: 'Acetylsalicylsäure (75–250 mg i. v.)', check: 'aspirin', from: 'rosc' },
+        { id: 'ufh', label: 'Heparin (unfraktioniert)', check: 'heparin', from: 'rosc' },
+      ],
     },
     params: {
       contractility: [0.85, 0.75],
