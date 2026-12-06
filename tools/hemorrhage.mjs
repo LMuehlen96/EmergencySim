@@ -3,7 +3,7 @@
 import { Simulation } from '../src/engine.js';
 const H = { id: 'h', title: 'gesund', patient: { sex: 'm', heightCm: 178, weightKg: 80, age: 30 }, initial: { o2Device: 'room' }, params: {}, events: [], progression: {}, targets: {} };
 const lv = +(process.argv[2] ?? 1);
-const s = new Simulation(H, lv, { seed: 1 });
+const s = new Simulation(H, lv, { seed: 1, access: 'pvk' });
 s.advance(120);
 const bv0 = s.circ.bloodVolume; const out = [];
 s.p.bleeding = 0.05; // l/min

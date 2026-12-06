@@ -327,7 +327,7 @@ button.attn{animation:pulse 1.2s ease-in-out infinite}
     <section class="card" aria-labelledby="hC" data-tab="circ">
       <h2 id="hC"><span class="abc">C</span>Kreislauf & Blutung</h2>
       <div class="sub2">Gefäßzugang <span class="sub2n" id="accState"></span></div>
-      <div class="row acc"><span class="accg"><select id="accGauge" aria-label="Kanülengröße"><option value="14">14 G (orange)</option><option value="16">16 G (grau)</option><option value="18" selected>18 G (grün)</option><option value="20">20 G (rosa)</option><option value="22">22 G (blau)</option></select><button data-acc="pvk" title="Peripherer Venenzugang, ca. 1–2 min; im Schock oft frustran">PVK legen</button></span><span class="accg"><select id="accSite" aria-label="Punktionsort i.o."><option value="humerus">Humerus</option><option value="tibia">Tibia</option></select><button data-acc="io" title="Intraossärer Zugang, ca. 1 min">i.o. legen</button></span><button data-acc="zvk" title="Zentraler Venenkatheter 3-lumig, ca. 15 min">ZVK</button><label class="chk"><input type="checkbox" id="pbag"> Druckbeutel</label><button id="pciBtn" title="Herzkatheterlabor anmelden">Herzkatheter anmelden</button></div>
+      <div class="row acc"><span class="accg"><select id="accGauge" aria-label="Kanülengröße"><option value="14">14 G (orange)</option><option value="16">16 G (grau)</option><option value="18" selected>18 G (grün)</option><option value="20">20 G (rosa)</option><option value="22">22 G (blau)</option></select><button data-acc="pvk" title="Peripherer Venenzugang (Stufe 1–2: Standard 18 G grün), ca. 1–2 min; im Schock oft frustran">PVK legen</button></span><span class="accg"><select id="accSite" aria-label="Punktionsort i.o."><option value="humerus">Humerus</option><option value="tibia">Tibia</option></select><button data-acc="io" title="Intraossärer Zugang, ca. 1 min">i.o. legen</button></span><button data-acc="zvk" title="Zentraler Venenkatheter 3-lumig, ca. 15 min">ZVK</button><label class="chk"><input type="checkbox" id="pbag"> Druckbeutel</label><button id="pciBtn" title="Herzkatheterlabor anmelden">Herzkatheter anmelden</button></div>
       <div class="row"><button id="bleed">Blutungskontrolle</button><button id="warmBtn" title="Warmluftdecke, Raumtemperatur, Infusionswärmer">Wärmeerhalt</button><button id="coagLabBtn" title="Quick/INR, aPTT, Fibrinogen (Clauss), Thrombozyten">Gerinnungslabor</button></div>
       <div class="hint" id="coagHint" hidden>Gerinnungsmedikamente (Tranexamsäure, Fibrinogen, PPSB, Calcium) im Reiter „Medikamente“ → Gerinnung.</div>
       <div class="perf"><b>Infusion / Transfusion</b>
@@ -797,6 +797,8 @@ $('pciBtn').addEventListener('click', () => act({ type: 'consult', kind: 'pci' }
 $('bcBtn').addEventListener('click', () => act({ type: 'bloodCultures' }));
 function renderAccess(s) {
   const a = s.access; if (!a) return;
+  const adv = sim.difficulty.id >= 3;
+  $('accGauge').hidden = !adv; $('accSite').hidden = !adv; document.querySelector('[data-acc="zvk"]').hidden = !adv;
   const names = a.lines.map((k) => E.ACCESS_KINDS[k].short);
   $('pbag').checked = !!a.pressureBag;
   $('accState').innerHTML = (a.lineNames?.length ? `liegt: ${a.lineNames.join(', ')} · max. ${a.capacityMlH} ml/h, angefordert <span class="${a.limited ? 'bad' : ''}">${a.demandMlH} ml/h</span>` : '<span class="bad">kein Zugang</span>') + (a.pending ? ` · ${E.ACCESS_KINDS[a.pending.kind].short} wird gelegt (${mmss(a.pending.leftSec)})` : '') + (a.failed ? ` · ${a.failed}× frustran` : '');
@@ -1238,7 +1240,7 @@ function renderNumbers() {
     s.intubating ? '<span class="pill red">Intubation läuft – Apnoe</span>' : '',
     s.arrest && sim.difficulty.hints ? '<span class="pill red">Kreislaufstillstand</span>' : '',
     s.labsPending ? `<span class="pill">Labor in Bearbeitung</span>` : '',
-    s.access?.required && !s.access.lines.length ? `<span class="pill red">kein Gefäßzugang${s.access.pending ? ` – ${E.ACCESS_KINDS[s.access.pending.kind].short} in ${mmss(s.access.pending.leftSec)}` : ''}</span>` : '',
+    s.access && !s.access.lines.length ? `<span class="pill red">kein Gefäßzugang${s.access.pending ? ` – ${E.ACCESS_KINDS[s.access.pending.kind].short} in ${mmss(s.access.pending.leftSec)}` : ''}</span>` : '',
     rsiPill,
     ...(s.visible ?? []).map((v) => `<span class="pill vis${performance.now() - visFirst.get(v) < 2400 ? ' pop' : ''}" title="Blickdiagnose: am Patienten sichtbar">👁 ${esc(v)}</span>`),
     ...drugs.map((d) => `<span class="pill">${esc(d)}</span>`),

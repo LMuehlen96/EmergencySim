@@ -1,5 +1,12 @@
 # Änderungsprotokoll
 
+## 0.16.1 – 06.12.2026
+- Gefäßzugang auf **allen Stufen** eine Aufgabe (i.v.-Maßnahmen erst nach Anlage), gestaffelt:
+  - Stufe 1: Standard-PVK 18 G (grün), gelingt immer.
+  - Stufe 2: Standard-PVK 18 G; im Schock nur 50 % Erfolg → erneuter Versuch oder i.o.-Zugang.
+  - Stufe 3–4: zusätzlich Kanülengröße, i.o.-Ort und ZVK wählbar.
+  - Durchflussgrenzen gelten auf allen Stufen (Stufe 1–2 entsprechend 18 G bzw. i.o.).
+
 ## 0.16.0 – 06.12.2026
 - **Maximaler Durchfluss je Zugang:** Summe aller Laufraten (Infusionen, Blutprodukte, Perfusoren) kann die Kapazität der liegenden Zugänge nicht überschreiten. Perfusoren haben Vorrang; Infusionen laufen anteilig langsamer, mit Warnung im Verlauf und „läuft nur X von Y ml/h“ in der Infusionsliste.
   - PVK wählbar 14/16/18/20/22 G (≈ 240/180/90/60/35 ml/min), i.o. Humerus/Tibia (ohne Druckbeutel 84/73, mit 153/165 ml/min, Ong et al. 2009), ZVK 3-lumig (52 + 26 + 26 ml/min). Werte für Wasser unter Schwerkraft.

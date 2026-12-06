@@ -10,7 +10,7 @@ const row = (fall, groesse, modell, erwartet, ok) => rows.push(`| ${fall} | ${gr
 const near = (a, b, tol) => Math.abs(a - b) <= tol * Math.max(Math.abs(b), 1e-9);
 
 function setup(sc, lv, vent, seed = 3) {
-  const s = new Simulation(sc, lv, { seed });
+  const s = new Simulation(sc, lv, { seed, access: 'pvk' });
   s.apply({ type: 'setVentilator', mode: 'NIV', peep: 6, pinsp: 6, fio2: 1 });
   s.advance(150);
   s.apply({ type: 'drug', id: 'propofol', doseMgPerKg: 1.5 });
@@ -117,7 +117,7 @@ for (const [name, sc, lv, vent] of [
   ['NIV COPD (Stufe 2)', 'copd_hypercapnia', 2, { mode: 'NIV', peep: 5, pinsp: 10, fio2: 0.3 }],
   ['NIV ARDS (Stufe 1)', 'sepsis_ards', 1, { mode: 'NIV', peep: 8, pinsp: 8, fio2: 0.6 }],
 ]) {
-  const s = new Simulation(sc, lv, { seed: 3 });
+  const s = new Simulation(sc, lv, { seed: 3, access: 'pvk' });
   s.apply({ type: 'setVentilator', ...vent });
   s.advance(180);
   const d = capture(s, 15);

@@ -11,7 +11,7 @@ const T = {
 for (const [sc, strat] of Object.entries(T)) for (const [name, fn] of [['unbehandelt', () => {}], ...Object.entries(strat)]) {
   const row = [];
   for (const lv of [1, 2, 3, 4]) {
-    const s = new Simulation(sc, lv, { seed: 3 }); fn(s);
+    const s = new Simulation(sc, lv, { seed: 3, access: 'pvk' }); fn(s);
     while (s.t < 2400 && !s.arrest.active && s.outcome.status === 'running') { s.advance(10); s._hook?.(); }
     const v = s._vigilance();
     row.push(`L${lv}: ${s.arrest.active ? `STILLSTAND ${Math.round(s.t / 60)}′ (${s.arrest.cause})` : s.outcome.status === 'running' ? 'läuft' : s.outcome.status + ' ' + Math.round(s.outcome.at / 60) + '′'} pH ${s.met.ph.toFixed(2)} PaCO2 ${s.gas.paco2.toFixed(0)} SaO2 ${(s.gas.sao2 * 100).toFixed(0)} MAP ${s.circ.map.toFixed(0)} GCS ${v.gcs}`);

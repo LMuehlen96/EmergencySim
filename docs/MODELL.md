@@ -1,6 +1,6 @@
 # Physiologie-Engine Beatmung & Kreislauf – Modellbeschreibung
 
-Stand: 03.12.2026 · Version 0.16.0 (Prototyp)
+Stand: 03.12.2026 · Version 0.16.1 (Prototyp)
 
 > Lehr- und Forschungsmodell. Keine Medizinprodukt-Software, nicht für klinische Entscheidungen oder Dosierungen. Alle Werte mit dem Vermerk **Kalibrierung** sind Annahmen des Modells, die so gewählt wurden, dass sich das Verhalten qualitativ plausibel ergibt. Sie sind **keine** Literaturwerte und müssen vor einem Produkteinsatz fachlich geprüft werden.
 
@@ -624,7 +624,7 @@ Aus dem Modell: Rhythmus/Frequenz, QT (QTc 420 ms, 460 ms bei K⁺ < 3,6, +40 ms
 
 ## Gefäßzugang und sekundäre Leitlinienpunkte (ab Version 0.15.0)
 
-- Zugang ab Stufe 3: `ACCESS_KINDS` in `src/engine.js` – PVK 60–120 s (Erfolg 0,9; im Schock 0,5 nach Vorgabe des Fallautors), i.o. 50–70 s (0,95), ZVK 840–960 s (0,95). Erfolgswahrscheinlichkeiten außer PVK-im-Schock sind **Kalibrierung**. Eigener Zufallsstrom, damit der Physiologieverlauf unverändert bleibt.
+- Zugang auf allen Stufen (ab 0.16.1): Stufe 1 Standard-PVK 18 G, Erfolg immer; Stufe 2 Standard-PVK 18 G, im Schock 0,5; ab Stufe 3 Kanülengröße/i.o.-Ort/ZVK. `ACCESS_KINDS` in `src/engine.js` – PVK 60–120 s (Erfolg 0,9; im Schock 0,5 nach Vorgabe des Fallautors), i.o. 50–70 s (0,95), ZVK 840–960 s (0,95). Erfolgswahrscheinlichkeiten außer PVK-im-Schock sind **Kalibrierung**. Eigener Zufallsstrom, damit der Physiologieverlauf unverändert bleibt.
 - Szenario-Konfiguration `vascularAccess.initial` (z. B. `['pvk']`) für Fälle, in denen bei Beginn schon ein Zugang liegt.
 - Sekundäre Lernpunkte: Szenario-Feld `guideline` (`minLevel`, `title`, `source`, `items` mit `check`, optional `withinSec`, `from: 'rosc'`). Bewertung: erfüllt / zu spät / fehlt / falsche Reihenfolge / nicht indiziert. Ohne Einfluss auf die Physiologie.
 

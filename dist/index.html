@@ -327,7 +327,7 @@ button.attn{animation:pulse 1.2s ease-in-out infinite}
     <section class="card" aria-labelledby="hC" data-tab="circ">
       <h2 id="hC"><span class="abc">C</span>Kreislauf & Blutung</h2>
       <div class="sub2">Gefäßzugang <span class="sub2n" id="accState"></span></div>
-      <div class="row acc"><span class="accg"><select id="accGauge" aria-label="Kanülengröße"><option value="14">14 G (orange)</option><option value="16">16 G (grau)</option><option value="18" selected>18 G (grün)</option><option value="20">20 G (rosa)</option><option value="22">22 G (blau)</option></select><button data-acc="pvk" title="Peripherer Venenzugang, ca. 1–2 min; im Schock oft frustran">PVK legen</button></span><span class="accg"><select id="accSite" aria-label="Punktionsort i.o."><option value="humerus">Humerus</option><option value="tibia">Tibia</option></select><button data-acc="io" title="Intraossärer Zugang, ca. 1 min">i.o. legen</button></span><button data-acc="zvk" title="Zentraler Venenkatheter 3-lumig, ca. 15 min">ZVK</button><label class="chk"><input type="checkbox" id="pbag"> Druckbeutel</label><button id="pciBtn" title="Herzkatheterlabor anmelden">Herzkatheter anmelden</button></div>
+      <div class="row acc"><span class="accg"><select id="accGauge" aria-label="Kanülengröße"><option value="14">14 G (orange)</option><option value="16">16 G (grau)</option><option value="18" selected>18 G (grün)</option><option value="20">20 G (rosa)</option><option value="22">22 G (blau)</option></select><button data-acc="pvk" title="Peripherer Venenzugang (Stufe 1–2: Standard 18 G grün), ca. 1–2 min; im Schock oft frustran">PVK legen</button></span><span class="accg"><select id="accSite" aria-label="Punktionsort i.o."><option value="humerus">Humerus</option><option value="tibia">Tibia</option></select><button data-acc="io" title="Intraossärer Zugang, ca. 1 min">i.o. legen</button></span><button data-acc="zvk" title="Zentraler Venenkatheter 3-lumig, ca. 15 min">ZVK</button><label class="chk"><input type="checkbox" id="pbag"> Druckbeutel</label><button id="pciBtn" title="Herzkatheterlabor anmelden">Herzkatheter anmelden</button></div>
       <div class="row"><button id="bleed">Blutungskontrolle</button><button id="warmBtn" title="Warmluftdecke, Raumtemperatur, Infusionswärmer">Wärmeerhalt</button><button id="coagLabBtn" title="Quick/INR, aPTT, Fibrinogen (Clauss), Thrombozyten">Gerinnungslabor</button></div>
       <div class="hint" id="coagHint" hidden>Gerinnungsmedikamente (Tranexamsäure, Fibrinogen, PPSB, Calcium) im Reiter „Medikamente“ → Gerinnung.</div>
       <div class="perf"><b>Infusion / Transfusion</b>
@@ -1669,7 +1669,7 @@ const FLUID_NAMES = { crystalloid: 'Kristalloid', prbc: 'Erythrozytenkonzentrat'
 const FLUID_SHORT = { crystalloid: 'Kristalloid', prbc: 'EK', ffp: 'FFP', plt: 'TK' };
 
 /** Version der Engine (für Feedback und Debriefing). */
-const ENGINE_VERSION = '0.16.0';
+const ENGINE_VERSION = '0.16.1';
 
 class Simulation {
   constructor(scenarioOrId, level = 1, { seed = 1, warmupSec = 900, access = null } = {}) {
@@ -1792,8 +1792,10 @@ class Simulation {
     this.coag = this._initCoag();
     // Gefäßzugang: ab Stufe 3 Aufgabe der Lernenden (Stufe 1–2: Zugang vorhanden). Option `access` für Tests.
     {
-      const need = this.difficulty.id >= 3;
-      const init = access ? [access] : need ? this.scenario.vascularAccess?.initial ?? [] : ['pvk'];
+      // Alle Stufen: Zugang muss gelegt werden (Stufe 1–2: Standard-PVK 18 G; Stufe 1 gelingt immer,
+      // ab Stufe 2 im Schock nur 50 %; ab Stufe 3 Kanülengröße/i.o.-Ort/ZVK wählbar)
+      const need = true;
+      const init = access ? [access] : this.scenario.vascularAccess?.initial ?? [];
       this.access = { required: need, lines: init.map((kind) => ({ kind, at: 0, initial: true, gauge: 18, site: 'humerus' })), pending: null, attempts: [], pressureBag: false, limited: false };
     }
     this.learnerTargets = null;
@@ -2525,7 +2527,7 @@ class Simulation {
     return clamp((cap - d.pf) / d.fl, 0, 1);
   }
 
-  /** Fehlermeldung, wenn eine i.v.-Gabe ohne Zugang versucht wird (ab Stufe 3), sonst null. */
+  /** Fehlermeldung, wenn eine i.v.-Gabe ohne Zugang versucht wird, sonst null. */
   _ivBlocked() {
     if (!this.access.required || this.access.lines.length) return null;
     return `Kein Gefäßzugang${this.access.pending ? ` – ${ACCESS_KINDS[this.access.pending.kind].name} wird gerade gelegt` : ' – zuerst peripheren Zugang, i.o.-Zugang oder ZVK legen (Reiter „Kreislauf“)'}`;
@@ -3888,8 +3890,9 @@ class Simulation {
         if (this.access.pending) return fail(`${ACCESS_KINDS[this.access.pending.kind].name} wird bereits gelegt`);
         const k = ACCESS_KINDS[kind], shock = this._inShock();
         const dur = k.durSec[0] + this.accessRng() * (k.durSec[1] - k.durSec[0]);
-        const okP = shock ? k.pShock : k.p;
-        const gauge = kind === 'pvk' ? (ACCESS_FLOW.pvk[a.gauge] ? Number(a.gauge) : 18) : undefined;
+        const okP = this.difficulty.id === 1 ? 1 : shock ? k.pShock : k.p;
+        if (kind === 'zvk' && this.difficulty.id < 3) return fail('ZVK-Anlage erst ab Stufe 3 im Simulator');
+        const gauge = kind === 'pvk' ? (this.difficulty.id >= 3 && ACCESS_FLOW.pvk[a.gauge] ? Number(a.gauge) : 18) : undefined;
         const site = kind === 'io' ? (a.site === 'tibia' ? 'tibia' : 'humerus') : undefined;
         this.access.pending = { kind, startAt: this.t, doneAt: this.t + dur, ok: this.accessRng() < okP, shock, gauge, site };
         return ok(`${kind === 'pvk' ? `PVK ${gauge} G` : kind === 'io' ? `i.o.-Zugang ${site === 'tibia' ? 'Tibia' : 'Humerus'}` : k.name} wird gelegt (ca. ${Math.round(dur / 60 * 10) / 10 >= 2 ? Math.round(dur / 60) : (dur / 60).toFixed(1).replace('.', ',')} min)`);
@@ -5379,6 +5382,8 @@ $('pciBtn').addEventListener('click', () => act({ type: 'consult', kind: 'pci' }
 $('bcBtn').addEventListener('click', () => act({ type: 'bloodCultures' }));
 function renderAccess(s) {
   const a = s.access; if (!a) return;
+  const adv = sim.difficulty.id >= 3;
+  $('accGauge').hidden = !adv; $('accSite').hidden = !adv; document.querySelector('[data-acc="zvk"]').hidden = !adv;
   const names = a.lines.map((k) => E.ACCESS_KINDS[k].short);
   $('pbag').checked = !!a.pressureBag;
   $('accState').innerHTML = (a.lineNames?.length ? `liegt: ${a.lineNames.join(', ')} · max. ${a.capacityMlH} ml/h, angefordert <span class="${a.limited ? 'bad' : ''}">${a.demandMlH} ml/h</span>` : '<span class="bad">kein Zugang</span>') + (a.pending ? ` · ${E.ACCESS_KINDS[a.pending.kind].short} wird gelegt (${mmss(a.pending.leftSec)})` : '') + (a.failed ? ` · ${a.failed}× frustran` : '');
@@ -5820,7 +5825,7 @@ function renderNumbers() {
     s.intubating ? '<span class="pill red">Intubation läuft – Apnoe</span>' : '',
     s.arrest && sim.difficulty.hints ? '<span class="pill red">Kreislaufstillstand</span>' : '',
     s.labsPending ? `<span class="pill">Labor in Bearbeitung</span>` : '',
-    s.access?.required && !s.access.lines.length ? `<span class="pill red">kein Gefäßzugang${s.access.pending ? ` – ${E.ACCESS_KINDS[s.access.pending.kind].short} in ${mmss(s.access.pending.leftSec)}` : ''}</span>` : '',
+    s.access && !s.access.lines.length ? `<span class="pill red">kein Gefäßzugang${s.access.pending ? ` – ${E.ACCESS_KINDS[s.access.pending.kind].short} in ${mmss(s.access.pending.leftSec)}` : ''}</span>` : '',
     rsiPill,
     ...(s.visible ?? []).map((v) => `<span class="pill vis${performance.now() - visFirst.get(v) < 2400 ? ' pop' : ''}" title="Blickdiagnose: am Patienten sichtbar">👁 ${esc(v)}</span>`),
     ...drugs.map((d) => `<span class="pill">${esc(d)}</span>`),

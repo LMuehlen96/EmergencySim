@@ -3,7 +3,7 @@ import { Simulation } from '../src/engine.js';
 const H = { id: 'h', title: 'gesund', patient: { sex: 'm', heightCm: 175, weightKg: 75, age: 30 }, initial: { o2Device: 'room' }, params: {}, events: [], progression: {}, targets: {} };
 const res = {};
 for (const peep of [4, 7]) {
-  const s = new Simulation(H, 1, { seed: 2 });
+  const s = new Simulation(H, 1, { seed: 2, access: 'pvk' });
   s.apply({ type: 'setVentilator', mode: 'NIV', nivMode: 'CPAP', peep, pinsp: 0, fio2: 0.21 });
   s.advance(180);
   const d = [];

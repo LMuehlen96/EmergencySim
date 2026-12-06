@@ -1243,7 +1243,7 @@ const FLUID_NAMES = { crystalloid: 'Kristalloid', prbc: 'Erythrozytenkonzentrat'
 const FLUID_SHORT = { crystalloid: 'Kristalloid', prbc: 'EK', ffp: 'FFP', plt: 'TK' };
 
 /** Version der Engine (für Feedback und Debriefing). */
-const ENGINE_VERSION = '0.16.0';
+const ENGINE_VERSION = '0.16.1';
 
 class Simulation {
   constructor(scenarioOrId, level = 1, { seed = 1, warmupSec = 900, access = null } = {}) {
@@ -1366,8 +1366,10 @@ class Simulation {
     this.coag = this._initCoag();
     // Gefäßzugang: ab Stufe 3 Aufgabe der Lernenden (Stufe 1–2: Zugang vorhanden). Option `access` für Tests.
     {
-      const need = this.difficulty.id >= 3;
-      const init = access ? [access] : need ? this.scenario.vascularAccess?.initial ?? [] : ['pvk'];
+      // Alle Stufen: Zugang muss gelegt werden (Stufe 1–2: Standard-PVK 18 G; Stufe 1 gelingt immer,
+      // ab Stufe 2 im Schock nur 50 %; ab Stufe 3 Kanülengröße/i.o.-Ort/ZVK wählbar)
+      const need = true;
+      const init = access ? [access] : this.scenario.vascularAccess?.initial ?? [];
       this.access = { required: need, lines: init.map((kind) => ({ kind, at: 0, initial: true, gauge: 18, site: 'humerus' })), pending: null, attempts: [], pressureBag: false, limited: false };
     }
     this.learnerTargets = null;
@@ -2099,7 +2101,7 @@ class Simulation {
     return clamp((cap - d.pf) / d.fl, 0, 1);
   }
 
-  /** Fehlermeldung, wenn eine i.v.-Gabe ohne Zugang versucht wird (ab Stufe 3), sonst null. */
+  /** Fehlermeldung, wenn eine i.v.-Gabe ohne Zugang versucht wird, sonst null. */
   _ivBlocked() {
     if (!this.access.required || this.access.lines.length) return null;
     return `Kein Gefäßzugang${this.access.pending ? ` – ${ACCESS_KINDS[this.access.pending.kind].name} wird gerade gelegt` : ' – zuerst peripheren Zugang, i.o.-Zugang oder ZVK legen (Reiter „Kreislauf“)'}`;
@@ -3462,8 +3464,9 @@ class Simulation {
         if (this.access.pending) return fail(`${ACCESS_KINDS[this.access.pending.kind].name} wird bereits gelegt`);
         const k = ACCESS_KINDS[kind], shock = this._inShock();
         const dur = k.durSec[0] + this.accessRng() * (k.durSec[1] - k.durSec[0]);
-        const okP = shock ? k.pShock : k.p;
-        const gauge = kind === 'pvk' ? (ACCESS_FLOW.pvk[a.gauge] ? Number(a.gauge) : 18) : undefined;
+        const okP = this.difficulty.id === 1 ? 1 : shock ? k.pShock : k.p;
+        if (kind === 'zvk' && this.difficulty.id < 3) return fail('ZVK-Anlage erst ab Stufe 3 im Simulator');
+        const gauge = kind === 'pvk' ? (this.difficulty.id >= 3 && ACCESS_FLOW.pvk[a.gauge] ? Number(a.gauge) : 18) : undefined;
         const site = kind === 'io' ? (a.site === 'tibia' ? 'tibia' : 'humerus') : undefined;
         this.access.pending = { kind, startAt: this.t, doneAt: this.t + dur, ok: this.accessRng() < okP, shock, gauge, site };
         return ok(`${kind === 'pvk' ? `PVK ${gauge} G` : kind === 'io' ? `i.o.-Zugang ${site === 'tibia' ? 'Tibia' : 'Humerus'}` : k.name} wird gelegt (ca. ${Math.round(dur / 60 * 10) / 10 >= 2 ? Math.round(dur / 60) : (dur / 60).toFixed(1).replace('.', ',')} min)`);

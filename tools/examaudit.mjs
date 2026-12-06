@@ -30,7 +30,7 @@ const flag = (ctx, rule, msg) => issues.push({ ...ctx, rule, msg });
 const gcsOf = (d) => { const m = d.join(' ').match(/GCS ca\. (\d+)/); return m ? +m[1] : null; };
 
 for (const [sc, strats] of Object.entries(PLAN)) for (const lv of [1, 2, 3, 4]) for (const st of strats) {
-  const s = new Simulation(sc, lv, { seed: 7 });
+  const s = new Simulation(sc, lv, { seed: 7, access: 'pvk' });
   STRATS[st](s);
   let prev = null;
   for (let k = 0; k < 80 && !(s.arrest.active && s.t - s.arrest.since > 120); k++) {
