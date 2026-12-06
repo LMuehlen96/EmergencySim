@@ -694,6 +694,7 @@ test('Spontanatmung unter CPAP: exspiratorischer Spitzenfluss im Bereich der Can
 test('Spannungspneumothorax Stufe 4: ohne Entlastung Stillstand nach 4–5 min, nach Entlastung rascher ROSC', () => {
   const s = new Simulation('polytrauma_shock', 4, { seed: 4, access: 'pvk' });
   s.apply({ type: 'setO2Device', device: 'nrb15' });
+  s.apply({ type: 'pressureBag' }); // 1200 ml in 10 min über 18 G nur mit Druckbeutel
   s.advance(30);
   s.apply({ type: 'bleedingControl' });
   s.apply({ type: 'fluid', fluid: 'prbc', volumeMl: 1200, durationMin: 10 });
@@ -816,8 +817,10 @@ test('Bestmögliche Therapie löst jeden Fall auf jeder Stufe; unerreichbare Zie
   const d = c.debrief();
   assert.ok(d.adjustedTargets.some((a) => /permissive Hyperkapnie/.test(a.label)) && d.adjustedTargets.every((a) => a.reason.length > 40));
   assert.equal(d.bestPossible, true);
-  const n = play('sepsis_ards', 4, 5); // Seed mit Bauchlage-Non-Responder (abhängig vom Verlauf inkl. Gefäßzugang)
-  assert.ok(n.debrief().adjustedTargets.some((a) => /refraktäre Hypoxämie/.test(a.label) && /ECMO/.test(a.reason)));
+  // Mindestens ein Verlauf mit Bauchlage-Non-Responder (seedabhängig, u. a. durch den Gefäßzugang)
+  let found = false;
+  for (let seed = 1; seed <= 8 && !found; seed++) found = play('sepsis_ards', 4, seed).debrief().adjustedTargets.some((a) => /refraktäre Hypoxämie/.test(a.label) && /ECMO/.test(a.reason));
+  assert.ok(found);
 });
 
 test('Infusion mit Laufrate (ml/h), Rate ändern und stoppen; I:E statt Ti; Push-dose mit realistischem Wirkbeginn', () => {
@@ -1005,4 +1008,27 @@ test('Sepsis Stufe 3: Hour-1-Bundle als sekundärer Lernpunkt im Debriefing', ()
   const g = Object.fromEntries(s.debrief().guideline.items.map((x) => [x.id, x.status]));
   assert.equal(g.lac, 'done'); assert.equal(g.abx, 'done'); assert.equal(g.bc, 'wrong', 'Kulturen nach Antibiotikum'); assert.equal(g.lac2, 'missing', 'Laktat > 2 nicht kontrolliert');
   assert.equal(new Simulation('sepsis_ards', 2, { seed: 1 }).debrief().guideline, null);
+});
+
+test('Durchfluss je Zugang begrenzt die Gesamtlaufrate; Druckbeutel und zweiter Zugang erhöhen sie', () => {
+  const s = new Simulation('polytrauma_shock', 3, { seed: 1 });
+  s.apply({ type: 'vascularAccess', kind: 'pvk', gauge: 20 }); s._inShock = () => false;
+  while (!s.access.lines.length && s.t < 600) { if (!s.access.pending) s.apply({ type: 'vascularAccess', kind: 'pvk', gauge: 20 }); s.advance(10); }
+  assert.equal(s._accessCapacityMlH(), 3600, '20 G ≈ 60 ml/min');
+  s.apply({ type: 'fluid', fluid: 'crystalloid', volumeMl: 1000, rateMlH: 6000 });
+  s.advance(60);
+  const f = s.snapshot().infusions[0];
+  assert.ok(Math.abs(f.effMlH - 3600) < 5, `effektiv ${f.effMlH} ml/h`);
+  assert.ok(s.log.some((l) => /Laufraten durch Gefäßzugang begrenzt/.test(l.text)));
+  // Perfusoren haben Vorrang und zählen mit
+  s.apply({ type: 'infusion', id: 'norepinephrine', rateUgKgMin: 0.2 });
+  s.advance(10);
+  const pf = s._demandMlH().pf;
+  assert.ok(pf > 0 && Math.abs(s.snapshot().infusions[0].effMlH - (3600 - pf)) < 5);
+  s.apply({ type: 'pressureBag', on: true });
+  assert.equal(s._accessCapacityMlH(), 5400);
+  // i.o. Humerus ohne/mit Druckbeutel (Ong 2009)
+  const t = new Simulation('polytrauma_shock', 3, { seed: 1 });
+  t.access.lines.push({ kind: 'io', site: 'humerus', at: 0 });
+  assert.equal(t._accessCapacityMlH(), 84 * 60); t.apply({ type: 'pressureBag' }); assert.equal(t._accessCapacityMlH(), 153 * 60);
 });

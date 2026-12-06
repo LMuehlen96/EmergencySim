@@ -1,5 +1,11 @@
 # Änderungsprotokoll
 
+## 0.16.0 – 06.12.2026
+- **Maximaler Durchfluss je Zugang:** Summe aller Laufraten (Infusionen, Blutprodukte, Perfusoren) kann die Kapazität der liegenden Zugänge nicht überschreiten. Perfusoren haben Vorrang; Infusionen laufen anteilig langsamer, mit Warnung im Verlauf und „läuft nur X von Y ml/h“ in der Infusionsliste.
+  - PVK wählbar 14/16/18/20/22 G (≈ 240/180/90/60/35 ml/min), i.o. Humerus/Tibia (ohne Druckbeutel 84/73, mit 153/165 ml/min, Ong et al. 2009), ZVK 3-lumig (52 + 26 + 26 ml/min). Werte für Wasser unter Schwerkraft.
+  - Druckbeutel (300 mmHg) als Schalter; Faktor 1,5 für PVK/ZVK ist eine Annahme.
+  - Mehrere Zugänge addieren sich; Anzeige „max. … ml/h, angefordert … ml/h“. Stufe 1–2: ein PVK 18 G.
+
 ## 0.15.0 – 06.12.2026
 - **Gefäßzugang als Aufgabe (Stufe 3–4, alle Fälle):** Ohne Zugang werden i.v.-Maßnahmen (Infusionen, Blutprodukte, Perfusoren, i.v.-Medikamente, Narkose, Reanimationsmedikamente) abgelehnt; Inhalation, O2, s.c.-Gaben gehen weiter.
   - Peripherer Zugang (PVK): 1–2 min, Erfolg 90 %, im Schock (RR sys < 90 oder MAP < 65 mmHg oder Stillstand) 50 %; danach erneuter Versuch, i.o.-Zugang (ca. 1 min, 95 %) oder ZVK (ca. 15 min, 95 %). Nur eine Punktion gleichzeitig.

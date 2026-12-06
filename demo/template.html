@@ -113,7 +113,7 @@ button.danger{background:#c62f26;color:#fff;border-color:#c62f26}
 .sub2{font-size:12px;font-weight:600;color:var(--mut);margin:10px 0 4px;text-transform:uppercase;letter-spacing:.04em}
 .row{align-items:flex-end}
 .best{background:rgba(46,125,50,.12);border-left:4px solid #2e7d32;padding:8px 12px;border-radius:6px;font-weight:600}
-.crit{border:1px solid var(--line,#ccc);border-left:4px solid #c0392b;border-radius:8px;padding:8px 12px;margin:10px 0}.crit h3{margin:0 0 4px;font-size:15px}.crit .ch{margin:8px 0 2px;font-weight:600;font-size:13px}.crit ol,.crit ul{margin:2px 0;padding-left:18px}.lim{font-style:normal;font-size:11px;opacity:.75;margin-left:4px;white-space:nowrap}.limrow{display:block;font-size:11px;opacity:.8;margin-top:2px}.lim:empty{display:none}.tile.al{animation:blink .9s steps(2) infinite}.tile.al .v{color:#ff6b5e}@media (prefers-reduced-motion:reduce){.tile.al{animation:none;background:#5a1412}}.altab td{padding:3px 6px 3px 0}.altab input{width:76px}.altab th{text-align:left;font-size:12px;color:var(--mut);font-weight:600;padding:2px 6px 2px 0}.tq td{padding:3px 6px 3px 0;vertical-align:middle}.tq input{width:78px}.tq td:first-child{font-size:13.5px}.tqr td,.tqr th{padding:4px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-size:13px}.labh{font-size:13px;margin:8px 0 2px}.crit .lp{background:rgba(46,125,50,.08);padding:6px 8px;border-radius:6px}.crit.good{border-left-color:#2e7d32}
+.crit{border:1px solid var(--line,#ccc);border-left:4px solid #c0392b;border-radius:8px;padding:8px 12px;margin:10px 0}.crit h3{margin:0 0 4px;font-size:15px}.crit .ch{margin:8px 0 2px;font-weight:600;font-size:13px}.crit ol,.crit ul{margin:2px 0;padding-left:18px}.lim{font-style:normal;font-size:11px;opacity:.75;margin-left:4px;white-space:nowrap}.limrow{display:block;font-size:11px;opacity:.8;margin-top:2px}.lim:empty{display:none}.tile.al{animation:blink .9s steps(2) infinite}.tile.al .v{color:#ff6b5e}@media (prefers-reduced-motion:reduce){.tile.al{animation:none;background:#5a1412}}.altab td{padding:3px 6px 3px 0}.altab input{width:76px}.altab th{text-align:left;font-size:12px;color:var(--mut);font-weight:600;padding:2px 6px 2px 0}.acc{align-items:center}.accg{display:inline-flex;gap:4px;align-items:center}.accg select{width:auto}.chk{display:inline-flex!important;flex-direction:row!important;gap:4px;align-items:center;font-size:13px}.tq td{padding:3px 6px 3px 0;vertical-align:middle}.tq input{width:78px}.tq td:first-child{font-size:13.5px}.tqr td,.tqr th{padding:4px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-size:13px}.labh{font-size:13px;margin:8px 0 2px}.crit .lp{background:rgba(46,125,50,.08);padding:6px 8px;border-radius:6px}.crit.good{border-left-color:#2e7d32}
 .exam.stale{opacity:.55}.exam{font-size:13px;margin:0 0 8px}.exam ul{margin:4px 0;padding-left:18px}.exam:empty{display:none}
 .mech{background:#0a1116;color:#cfd8de;border-top:1px solid #16212a;padding:4px max(3vw,14px) 10px}
 .mech summary{cursor:pointer;font-size:13px;padding:6px 0;color:#9fb0bb}
@@ -327,7 +327,7 @@ button.attn{animation:pulse 1.2s ease-in-out infinite}
     <section class="card" aria-labelledby="hC" data-tab="circ">
       <h2 id="hC"><span class="abc">C</span>Kreislauf & Blutung</h2>
       <div class="sub2">Gefäßzugang <span class="sub2n" id="accState"></span></div>
-      <div class="row"><button data-acc="pvk" title="Peripherer Venenzugang, ca. 1–2 min; im Schock oft frustran">Peripherer Zugang (PVK)</button><button data-acc="io" title="Intraossärer Zugang, ca. 1 min">i.o.-Zugang</button><button data-acc="zvk" title="Zentraler Venenkatheter, ca. 15 min">ZVK</button><button id="pciBtn" title="Herzkatheterlabor anmelden">Herzkatheter anmelden</button></div>
+      <div class="row acc"><span class="accg"><select id="accGauge" aria-label="Kanülengröße"><option value="14">14 G (orange)</option><option value="16">16 G (grau)</option><option value="18" selected>18 G (grün)</option><option value="20">20 G (rosa)</option><option value="22">22 G (blau)</option></select><button data-acc="pvk" title="Peripherer Venenzugang, ca. 1–2 min; im Schock oft frustran">PVK legen</button></span><span class="accg"><select id="accSite" aria-label="Punktionsort i.o."><option value="humerus">Humerus</option><option value="tibia">Tibia</option></select><button data-acc="io" title="Intraossärer Zugang, ca. 1 min">i.o. legen</button></span><button data-acc="zvk" title="Zentraler Venenkatheter 3-lumig, ca. 15 min">ZVK</button><label class="chk"><input type="checkbox" id="pbag"> Druckbeutel</label><button id="pciBtn" title="Herzkatheterlabor anmelden">Herzkatheter anmelden</button></div>
       <div class="row"><button id="bleed">Blutungskontrolle</button><button id="warmBtn" title="Warmluftdecke, Raumtemperatur, Infusionswärmer">Wärmeerhalt</button><button id="coagLabBtn" title="Quick/INR, aPTT, Fibrinogen (Clauss), Thrombozyten">Gerinnungslabor</button></div>
       <div class="hint" id="coagHint" hidden>Gerinnungsmedikamente (Tranexamsäure, Fibrinogen, PPSB, Calcium) im Reiter „Medikamente“ → Gerinnung.</div>
       <div class="perf"><b>Infusion / Transfusion</b>
@@ -791,13 +791,15 @@ function showEcg(n) {
   $('ecgSvg').innerHTML = E.renderEcg12Svg(e, { pxPerMm: 4, header: esc(head) });
   $('ecgOv').classList.add('show');
 }
-document.querySelectorAll('[data-acc]').forEach((b) => b.addEventListener('click', () => act({ type: 'vascularAccess', kind: b.dataset.acc })));
+document.querySelectorAll('[data-acc]').forEach((b) => b.addEventListener('click', () => act({ type: 'vascularAccess', kind: b.dataset.acc, gauge: +$('accGauge').value, site: $('accSite').value })));
+$('pbag').addEventListener('change', () => act({ type: 'pressureBag', on: $('pbag').checked }));
 $('pciBtn').addEventListener('click', () => act({ type: 'consult', kind: 'pci' }));
 $('bcBtn').addEventListener('click', () => act({ type: 'bloodCultures' }));
 function renderAccess(s) {
   const a = s.access; if (!a) return;
   const names = a.lines.map((k) => E.ACCESS_KINDS[k].short);
-  $('accState').innerHTML = (names.length ? `liegt: ${names.join(', ')}` : '<span class="bad">kein Zugang</span>') + (a.pending ? ` · ${E.ACCESS_KINDS[a.pending.kind].short} wird gelegt (${mmss(a.pending.leftSec)})` : '') + (a.failed ? ` · ${a.failed}× frustran` : '');
+  $('pbag').checked = !!a.pressureBag;
+  $('accState').innerHTML = (a.lineNames?.length ? `liegt: ${a.lineNames.join(', ')} · max. ${a.capacityMlH} ml/h, angefordert <span class="${a.limited ? 'bad' : ''}">${a.demandMlH} ml/h</span>` : '<span class="bad">kein Zugang</span>') + (a.pending ? ` · ${E.ACCESS_KINDS[a.pending.kind].short} wird gelegt (${mmss(a.pending.leftSec)})` : '') + (a.failed ? ` · ${a.failed}× frustran` : '');
   document.querySelectorAll('[data-acc]').forEach((b) => { b.disabled = !!a.pending; });
 }
 $('ecgBtn').addEventListener('click', () => { const r = act({ type: 'ecg12' }); if (r?.ok) showEcg(r.ecg.n); });
@@ -873,7 +875,7 @@ function renderFluids(s) {
     $('flList').innerHTML = list.map((f) => `<li data-fid="${f.id}"><b>${FL_SHORT[f.type] ?? f.type} ${f.volumeMl} ml</b> <span class="flrem"></span>
       <label>ml/h<input type="number" data-fid="${f.id}" value="${f.rateMlH}" min="10" max="6000" step="50"></label><button data-fid="${f.id}" data-op="rate">Rate ändern</button><button data-fid="${f.id}" data-op="stop">stoppen</button></li>`).join('') || '';
   }
-  list.forEach((f) => { const li = $('flList').querySelector(`li[data-fid="${f.id}"] .flrem`); if (li) li.textContent = `· läuft ${f.rateMlH} ml/h · Rest ${f.remainingMl} ml (${mmss(f.remainingSec)})`; });
+  list.forEach((f) => { const li = $('flList').querySelector(`li[data-fid="${f.id}"] .flrem`); if (li) li.innerHTML = `· ${f.effMlH < f.rateMlH - 5 ? `<span class="bad">läuft nur ${f.effMlH} von ${f.rateMlH} ml/h (Zugang begrenzt)</span>` : `läuft ${f.rateMlH} ml/h`} · Rest ${f.remainingMl} ml (${mmss(f.remainingSec)})`; });
 }
 document.querySelectorAll('[data-perf]').forEach((box) => {
   const id = box.dataset.perf, q = (c) => box.querySelector(c);

@@ -174,6 +174,19 @@ export const ALARM_PARAMS = {
   temp: { label: 'Temperatur', unit: '°C', lo: 35.5, hi: 38.5, step: 0.1 },
 };
 
+/**
+ * Maximaler Durchfluss je Zugang (ml/min, Schwerkraft, Wasser) – Herstellerangaben/Studien:
+ * PVK 14/16/18/20/22 G ≈ 240/180/90/60/35 ml/min (typische Herstellerangaben, z. B. Lippincott/Wolters Kluwer IV Catheter
+ * Reference 2026; BD Insyte); i.o. ohne/mit Druckbeutel: Tibia 73/165, Humerus 84/153 ml/min (Ong et al., Am J Emerg
+ * Med 2009); ZVK 3-lumig: distal (16 G) 52, medial/proximal (18 G) je 26 ml/min (Lippincott Pocket Card 2025).
+ * Druckbeutel bei PVK/ZVK: Faktor 1,5 (Annahme, nicht belegt). Blutprodukte (höhere Viskosität) nicht gesondert modelliert.
+ */
+export const ACCESS_FLOW = {
+  pvk: { 14: 240, 16: 180, 18: 90, 20: 60, 22: 35 },
+  io: { humerus: { gravity: 84, pressure: 153 }, tibia: { gravity: 73, pressure: 165 } },
+  zvk: { gravity: 104, lumens: 'distal 52 + medial 26 + proximal 26' },
+};
+
 /** Gefäßzugänge: Dauer und Erfolgswahrscheinlichkeit (Kalibrierung; PVK im Schock 50 % nach Vorgabe des Fallautors). */
 export const ACCESS_KINDS = {
   pvk: { name: 'Peripherer Venenzugang', short: 'PVK', durSec: [60, 120], p: 0.9, pShock: 0.5 },
@@ -185,7 +198,7 @@ const FLUID_NAMES = { crystalloid: 'Kristalloid', prbc: 'Erythrozytenkonzentrat'
 const FLUID_SHORT = { crystalloid: 'Kristalloid', prbc: 'EK', ffp: 'FFP', plt: 'TK' };
 
 /** Version der Engine (für Feedback und Debriefing). */
-export const ENGINE_VERSION = '0.15.0';
+export const ENGINE_VERSION = '0.16.0';
 
 export class Simulation {
   constructor(scenarioOrId, level = 1, { seed = 1, warmupSec = 900, access = null } = {}) {
@@ -310,7 +323,7 @@ export class Simulation {
     {
       const need = this.difficulty.id >= 3;
       const init = access ? [access] : need ? this.scenario.vascularAccess?.initial ?? [] : ['pvk'];
-      this.access = { required: need, lines: init.map((kind) => ({ kind, at: 0, initial: true })), pending: null, attempts: [] };
+      this.access = { required: need, lines: init.map((kind) => ({ kind, at: 0, initial: true, gauge: 18, site: 'humerus' })), pending: null, attempts: [], pressureBag: false, limited: false };
     }
     this.learnerTargets = null;
     this.alarmLimits = Object.fromEntries(Object.entries(ALARM_PARAMS).map(([k, v]) => [k, { lo: v.lo, hi: v.hi, ...(this.scenario.alarmDefaults?.[k] ?? {}) }]));
@@ -948,9 +961,15 @@ export class Simulation {
   _updateFluidsAndVolume(dtMin) {
     const c = this.circ;
     const d = this.drugs;
+    const ff = this._flowFactor();
+    if (ff < 0.999 !== this.access.limited) {
+      this.access.limited = ff < 0.999;
+      if (this.access.limited) this._log('warning', `Laufraten durch Gefäßzugang begrenzt: angefordert ${Math.round(this._demandMlH().total)} ml/h, möglich ${Math.round(this._accessCapacityMlH())} ml/h – größeren/zusätzlichen Zugang oder Druckbeutel`);
+    }
     for (const f of d.fluids) {
       if (f.remaining <= 0) continue;
-      const v = Math.min(f.remaining, f.rate * dtMin);
+      f.eff = f.rate * ff;
+      const v = Math.min(f.remaining, f.rate * ff * dtMin);
       f.remaining -= v;
       if (this.coag) this._coagInflow(f.type, v);
       if (f.type === 'prbc') {
@@ -1003,8 +1022,36 @@ export class Simulation {
     this.access.pending = null;
     const name = ACCESS_KINDS[p.kind].name;
     this.access.attempts.push({ kind: p.kind, at: p.startAt, doneAt: this.t, ok: p.ok, shock: p.shock });
-    if (p.ok) { this.access.lines.push({ kind: p.kind, at: this.t }); this._log('event', `${name} liegt`); }
+    if (p.ok) { this.access.lines.push({ kind: p.kind, at: this.t, gauge: p.gauge, site: p.site }); this._log('event', `${this._lineName(this.access.lines[this.access.lines.length - 1])} liegt – max. Durchfluss jetzt ${Math.round(this._accessCapacityMlH())} ml/h`); }
     else this._log('warning', `${name}: Punktion frustran${p.shock ? ' (zentralisierter Schockpatient)' : ''} – erneuter Versuch${p.kind === 'pvk' ? ', intraossärer Zugang' : ''} oder ZVK`);
+  }
+
+  _lineName(l) { return l.kind === 'pvk' ? `PVK ${l.gauge ?? 18} G` : l.kind === 'io' ? `i.o. ${l.site === 'tibia' ? 'Tibia' : 'Humerus'}` : 'ZVK (3-lumig)'; }
+
+  /** Durchfluss eines Zugangs in ml/h (Schwerkraft bzw. Druckbeutel). */
+  _lineCapacityMlH(l) {
+    const pb = this.access.pressureBag;
+    let mlMin;
+    if (l.kind === 'pvk') mlMin = ACCESS_FLOW.pvk[l.gauge ?? 18] * (pb ? 1.5 : 1);
+    else if (l.kind === 'io') mlMin = ACCESS_FLOW.io[l.site ?? 'humerus'][pb ? 'pressure' : 'gravity'];
+    else mlMin = ACCESS_FLOW.zvk.gravity * (pb ? 1.5 : 1);
+    return mlMin * 60;
+  }
+
+  _accessCapacityMlH() { return this.access.lines.reduce((a, l) => a + this._lineCapacityMlH(l), 0); }
+
+  /** Angeforderte Laufraten (ml/h): Infusionen und Perfusoren. */
+  _demandMlH() {
+    const fl = this.drugs.fluids.filter((f) => f.remaining > 0).reduce((a, f) => a + f.rate * 60000, 0);
+    const pf = Object.keys(PERFUSORS).reduce((a, id) => { const d = this.drugs[id]; return a + (d?.rate > 0 ? perfusorEquivalents(d.rate, this.patient.weightKg, d.concentration ?? PERFUSORS[id].defaultConcentration).mlH : 0); }, 0);
+    return { fl, pf, total: fl + pf };
+  }
+
+  /** Faktor (0–1), mit dem Infusionen tatsächlich laufen, wenn die Zugänge die Gesamtlaufrate nicht schaffen. Perfusoren haben Vorrang. */
+  _flowFactor() {
+    const cap = this._accessCapacityMlH(), d = this._demandMlH();
+    if (!this.access.lines.length || d.fl <= 0) return 1;
+    return clamp((cap - d.pf) / d.fl, 0, 1);
   }
 
   /** Fehlermeldung, wenn eine i.v.-Gabe ohne Zugang versucht wird (ab Stufe 3), sonst null. */
@@ -2371,8 +2418,14 @@ export class Simulation {
         const k = ACCESS_KINDS[kind], shock = this._inShock();
         const dur = k.durSec[0] + this.accessRng() * (k.durSec[1] - k.durSec[0]);
         const okP = shock ? k.pShock : k.p;
-        this.access.pending = { kind, startAt: this.t, doneAt: this.t + dur, ok: this.accessRng() < okP, shock };
-        return ok(`${k.name} wird gelegt (ca. ${Math.round(dur / 60 * 10) / 10 >= 2 ? Math.round(dur / 60) : (dur / 60).toFixed(1).replace('.', ',')} min)`);
+        const gauge = kind === 'pvk' ? (ACCESS_FLOW.pvk[a.gauge] ? Number(a.gauge) : 18) : undefined;
+        const site = kind === 'io' ? (a.site === 'tibia' ? 'tibia' : 'humerus') : undefined;
+        this.access.pending = { kind, startAt: this.t, doneAt: this.t + dur, ok: this.accessRng() < okP, shock, gauge, site };
+        return ok(`${kind === 'pvk' ? `PVK ${gauge} G` : kind === 'io' ? `i.o.-Zugang ${site === 'tibia' ? 'Tibia' : 'Humerus'}` : k.name} wird gelegt (ca. ${Math.round(dur / 60 * 10) / 10 >= 2 ? Math.round(dur / 60) : (dur / 60).toFixed(1).replace('.', ',')} min)`);
+      }
+      case 'pressureBag': {
+        this.access.pressureBag = a.on !== false;
+        return ok(this.access.pressureBag ? `Druckbeutel (300 mmHg) an – max. Durchfluss ${Math.round(this._accessCapacityMlH())} ml/h` : 'Druckbeutel ab');
       }
       case 'bloodCultures': {
         this.bloodCulturesAt ??= this.t;
@@ -2581,7 +2634,9 @@ export class Simulation {
         const id = (this.drugs.fluidSeq = (this.drugs.fluidSeq ?? 0) + 1);
         this.drugs.fluids.push({ id, type, volume: vol, remaining: vol, rate: rateMlH / 1000 / 60, startedAt: this.t });
         const name = FLUID_NAMES[type];
-        return ok(`${name} ${Math.round(vol * 1000)} ml mit ${Math.round(rateMlH)} ml/h (Dauer ca. ${Math.round((vol * 1000 * 60) / rateMlH)} min)`);
+        const ff = this._flowFactor();
+        const lim = ff < 0.999 ? ` – Achtung: Zugang schafft insgesamt nur ${Math.round(this._accessCapacityMlH())} ml/h, Infusionen laufen mit ca. ${Math.round(ff * 100)} % der Sollrate` : '';
+        return ok(`${name} ${Math.round(vol * 1000)} ml mit ${Math.round(rateMlH)} ml/h (Dauer ca. ${Math.round((vol * 1000 * 60) / (rateMlH * ff))} min)${lim}`);
       }
       case 'fluidRate': {
         const f = this.drugs.fluids.find((x) => x.id === Number(a.id));
@@ -2970,7 +3025,7 @@ export class Simulation {
     const ventilated = this.ventilated;
     return {
       t: this.t,
-      access: { required: this.access.required, lines: this.access.lines.map((l) => l.kind), pending: this.access.pending ? { kind: this.access.pending.kind, leftSec: Math.max(0, this.access.pending.doneAt - this.t) } : null, failed: this.access.attempts.filter((x) => !x.ok).length },
+      access: { required: this.access.required, lines: this.access.lines.map((l) => l.kind), lineNames: this.access.lines.map((l) => this._lineName(l)), capacityMlH: Math.round(this._accessCapacityMlH()), demandMlH: Math.round(this._demandMlH().total), limited: this.access.limited, pressureBag: this.access.pressureBag, pending: this.access.pending ? { kind: this.access.pending.kind, leftSec: Math.max(0, this.access.pending.doneAt - this.t) } : null, failed: this.access.attempts.filter((x) => !x.ok).length },
       scenario: { id: this.scenario.id, title: this.scenario.title },
       difficulty: { id: this.difficulty.id, name: this.difficulty.name },
       patient: { ...this.patient, pbw: +this.pbw.toFixed(1) },
@@ -3055,7 +3110,8 @@ export class Simulation {
         volumeMl: Math.round((f.volume ?? f.remaining) * 1000),
         rateMlH: Math.round(f.rate * 1000 * 60),
         remainingMl: Math.round(f.remaining * 1000),
-        remainingSec: Math.round((f.remaining / f.rate) * 60),
+        remainingSec: Math.round((f.remaining / Math.max(f.eff ?? f.rate, 1e-6)) * 60),
+        effMlH: Math.round((f.eff ?? f.rate) * 60000),
       })),
       visible: this._visibleSigns(),
       labsPendingSec: this.labs.pending.length ? Math.max(0, Math.round(Math.min(...this.labs.pending.map((l) => l.readyAt)) - this.t)) : null,

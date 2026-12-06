@@ -1,6 +1,6 @@
 # Physiologie-Engine Beatmung & Kreislauf – Modellbeschreibung
 
-Stand: 03.12.2026 · Version 0.15.0 (Prototyp)
+Stand: 03.12.2026 · Version 0.16.0 (Prototyp)
 
 > Lehr- und Forschungsmodell. Keine Medizinprodukt-Software, nicht für klinische Entscheidungen oder Dosierungen. Alle Werte mit dem Vermerk **Kalibrierung** sind Annahmen des Modells, die so gewählt wurden, dass sich das Verhalten qualitativ plausibel ergibt. Sie sind **keine** Literaturwerte und müssen vor einem Produkteinsatz fachlich geprüft werden.
 
@@ -627,3 +627,5 @@ Aus dem Modell: Rhythmus/Frequenz, QT (QTc 420 ms, 460 ms bei K⁺ < 3,6, +40 ms
 - Zugang ab Stufe 3: `ACCESS_KINDS` in `src/engine.js` – PVK 60–120 s (Erfolg 0,9; im Schock 0,5 nach Vorgabe des Fallautors), i.o. 50–70 s (0,95), ZVK 840–960 s (0,95). Erfolgswahrscheinlichkeiten außer PVK-im-Schock sind **Kalibrierung**. Eigener Zufallsstrom, damit der Physiologieverlauf unverändert bleibt.
 - Szenario-Konfiguration `vascularAccess.initial` (z. B. `['pvk']`) für Fälle, in denen bei Beginn schon ein Zugang liegt.
 - Sekundäre Lernpunkte: Szenario-Feld `guideline` (`minLevel`, `title`, `source`, `items` mit `check`, optional `withinSec`, `from: 'rosc'`). Bewertung: erfüllt / zu spät / fehlt / falsche Reihenfolge / nicht indiziert. Ohne Einfluss auf die Physiologie.
+
+- **Durchfluss (ab 0.16.0):** `ACCESS_FLOW` – PVK 14/16/18/20/22 G ≈ 240/180/90/60/35 ml/min (typische Herstellerangaben, Wasser, Schwerkraft; z. B. Wolters Kluwer IV Catheter Size and Flow Rate Reference 2026, BD Insyte); i.o. Humerus 84/153, Tibia 73/165 ml/min ohne/mit Druckbeutel (Ong ME et al., Am J Emerg Med 2009, EZ-IO, Erwachsene); ZVK 3-lumig distal 52, medial/proximal je 26 ml/min (Lippincott Nursing Pocket Card 2025). Druckbeutel-Faktor 1,5 für PVK/ZVK = Annahme. Viskosität von Blutprodukten nicht berücksichtigt (real: langsamer). Perfusoren werden zuerst bedient, Infusionen anteilig gedrosselt.
