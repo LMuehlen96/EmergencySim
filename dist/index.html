@@ -238,6 +238,11 @@ button.attn{animation:pulse 1.2s ease-in-out infinite}
       <div class="row"><button id="examAll" class="pri" title="A bis E nacheinander">ABCDE komplett</button></div>
       <div class="hint">Befunde erscheinen in der Spalte „Befunde“ rechts. Labor, EKG und Sonographie im Reiter „Labor & Diagnostik“.</div>
     </section>
+    <section class="card" aria-labelledby="hE" data-tab="exam">
+      <h2 id="hE"><span class="abc">E</span>Exposition & Wärme</h2>
+      <div class="row"><button id="warmBtn" title="Decken, Raumtemperatur, Infusionswärmer – verhindert weiteres Auskühlen">Wärmeerhalt</button><button id="warmActBtn" title="Warmluftdecke – aktive Erwärmung">Aktive Erwärmung</button></div>
+      <div class="hint">Nach dem Entkleiden zur Untersuchung (E) Auskühlung verhindern; Temperatur am Monitor bzw. in Untersuchung E.</div>
+    </section>
     <section class="card" aria-labelledby="hLab" data-tab="lab">
       <h2 id="hLab"><span class="abc">L</span>Labor & Diagnostik</h2>
       <div class="sub2">Labor</div>
@@ -336,8 +341,8 @@ button.attn{animation:pulse 1.2s ease-in-out infinite}
       <div class="sub2">Blutdruckmessung</div>
       <div class="row"><button id="art">Arterie legen</button><button id="nibp">NIBP jetzt</button>
         <label>NIBP-Intervall<select id="nibpInt"><option value="60">1 min</option><option value="180" selected>3 min</option><option value="300">5 min</option></select></label></div>
-      <div class="sub2">Blutung & Temperatur</div>
-      <div class="row"><button id="bleed">Blutungskontrolle</button><button id="warmBtn" title="Decken, Raumtemperatur, Infusionswärmer – verhindert weiteres Auskühlen">Wärmeerhalt</button><button id="warmActBtn" title="Warmluftdecke – aktive Erwärmung">Aktive Erwärmung</button></div>
+      <div class="sub2">Blutung</div>
+      <div class="row"><button id="bleed">Blutungskontrolle</button></div>
       <div class="hint" id="coagHint" hidden>Gerinnungsmedikamente (Tranexamsäure, Fibrinogen, PPSB, Calcium) im Reiter „Medikamente“ → Gerinnung.</div>
       <div class="perf"><b>Infusion / Transfusion</b>
         <div class="row"><label>Lösung<select id="flType"><option value="crystalloid">Kristalloid (balanciert)</option><option value="prbc">Erythrozytenkonzentrat (ca. 300 ml/EK)</option><option value="ffp">Gefrorenes Frischplasma (ca. 250 ml/Einheit)</option><option value="plt">Thrombozytenkonzentrat (Apherese, ca. 250 ml)</option></select></label>
