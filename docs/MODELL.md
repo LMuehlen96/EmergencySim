@@ -270,6 +270,14 @@ Ein zweites Fenster im selben Browser (Knopf „Trainer-Fenster“) zeigt Zustan
 | NIV ARDS (Stufe 1) | Volumenkurve mit Maskenleckage | Leckage 12 % | Volumen kehrt nicht ganz auf 0 zurück, Reset beim Trigger | ✓ |
 
 
+### 2.17c Cycling, Exspirationsmuskulatur und Asynchronie-Kennzahlen (neu in 0.18)
+- **Neurale Inspirationszeit** = `tiTtot` × Atemzyklus (Standard 0,4; je Szenario über `params.tiTtot` änderbar).
+- **Verspätetes Cycling (nur invasive PSV):** Läuft die Druckunterstützung über das Ende der neuralen Inspiration hinaus, aktiviert der Patient die Exspirationsmuskulatur: zusätzlicher exspiratorischer Muskeldruck bis 0,5 × Pmus-Amplitude, Anstieg über 0,2 s. Er bremst den Inspirationsfluss; die Hälfte davon erscheint als **Druckspitze am Hubende**. Erreicht die Spitze 3 cmH2O, beendet der Respirator den Hub druckgesteuert. Alle drei Größen sind **Modellannahmen** (qualitativ nach Hess 2005, Tassaux 2005), nicht kalibriert. Bei NIV vorerst nicht aktiv, weil die NIV-Kalibrierung (Leckage, Präoxygenierung) ohne diesen Effekt erfolgte.
+- **Minimale/maximale Inspirationszeit** flussgesteuerter Hübe einstellbar (`tiMin` 0,2–1,5 s, Standard 0,25; `tiMax` 0,8–3 s, Standard 2,0).
+- **Kennzahlen** (`snapshot().ventilator.async`, letzte 60 s, unter PSV/NIV): Zyklusverzögerung (Hubende − Ende neurale Inspiration, Median), Anteil zu frühes (< −0,1 s) / verspätetes (> 0,3 s) Inspirationsende, Anteil druckgesteuert beendeter Hübe, ineffektive Anstrengungen/min (Patientenzyklus ohne patientengetriggerten Hub), Doppel- und Autotrigger/min, intrinsischer PEEP beim Trigger. Die Schwellen sind Modellschwellen. Lernhinweise auf Stufe 1–2 bei gehäuftem verspätetem oder zu frühem Inspirationsende und bei ineffektiven Anstrengungen.
+- **Prüfung** (Test „PSV bei COPD …“): COPD Stufe 1, PS 10, PEEP 5 – ETS 70 % verkürzt die Zyklusverzögerung und die Druckspitze gegenüber ETS 10 %. Richtung wie bei Tassaux 2005 (Abstract).
+- **Bekannte Abweichungen (offen):** (1) Der intrinsische PEEP sinkt im Modell mit höherem Exspirationstrigger kaum; Tassaux 2005 fand eine deutliche Abnahme. (2) Bei schwer dyspnoeischem COPD-Patienten (Pmus-Amplitude 25–45 cmH2O) und hoher Druckunterstützung endet die Inspiration im Modell eher zu früh; Spahija 2010 beschreibt mit mehr Unterstützung eine längere Zyklusverzögerung. (3) Die Zyklusverzögerung im Modell ist kleiner als in den Studien (z. B. ca. 0,1 s vs. 1,26 s bei ETS 10 %), u. a. weil die neurale Inspirationszeit fest 40 % des Zyklus beträgt.
+
 ### 2.17b NIV-Gerät: Modi und Einstellungen (neu in 0.6.3)
 Abgebildet sind die an NIV-Geräten üblichen Grundeinstellungen (geräteneutral, keine herstellerspezifische Logik):
 - **Modus CPAP:** konstanter Druck, keine Druckunterstützung. Rekrutiert und hält offen, entlastet die Atemarbeit bei Hyperkapnie aber kaum (Modelltest COPD: PaCO2 81 vs. 53 mmHg unter S, Pmus 14,5 vs. 7,8 cmH2O).
@@ -497,7 +505,7 @@ Der exspiratorische Spitzenfluss war im Modell doppelt so hoch wie gemessen (pas
 
 ## 7. Bekannte Grenzen
 
-- Einkompartiment-Lunge: keine regionale Inhomogenität, keine Pendelluft, kein patientengetriggerter Atemzug unter VC/PC (Asynchronien nur indirekt über verzögerten NIV-Trigger).
+- Einkompartiment-Lunge: keine regionale Inhomogenität, keine Pendelluft, kein patientengetriggerter Atemzug unter VC/PC. Asynchronien unter PSV/NIV: Doppel-, Autotrigger, ineffektive Anstrengungen, zu frühes und verspätetes Inspirationsende (siehe 2.17c, mit offenen Abweichungen); kein Reverse Triggering, kein Flussmangel unter VC.
 - Keine Antibiotika/Fokussanierung (septische Laktatproduktion konstant), keine apnoeische Oxygenierung über Nasenbrille.
 - Reanimation vereinfacht: keine Kompressionstiefe/-frequenz als Eingabe (nur gut/schlecht), keine mechanische Reanimationshilfe, keine eCPR, kein Kalium; Rhythmen schematisch.
 - Kein rechtsventrikuläres Modell (PEEP-bedingte RV-Nachlast fehlt), keine Herzrhythmusstörungen außer Stillstand.
@@ -577,6 +585,9 @@ sim.debrief();                   // Auswertung
 41. Aubier M, Murciano D, Milic-Emili J et al. Effects of the administration of O2 on ventilation and blood gases in patients with chronic obstructive pulmonary disease during acute respiratory failure. Am Rev Respir Dis 1980;122:747–54.
 42. Robinson TD, Freiberg DB, Regnis JA, Young IH. The role of hypoventilation and ventilation-perfusion redistribution in oxygen-induced hypercapnia during acute exacerbations of COPD. Am J Respir Crit Care Med 2000;161:1524–9.
 43. Tuxen DV, Lane S. The effects of ventilatory pattern on hyperinflation, airway pressures, and circulation in mechanical ventilation of patients with severe air-flow obstruction. Am Rev Respir Dis 1987;136:872–9.
+44. Hess DR. Ventilator waveforms and the physiology of pressure support ventilation. Respir Care 2005;50(2):166–86. (Abstract geprüft)
+45. Tassaux D, Gainnier M, Battisti A, Jolliet P. Impact of expiratory trigger setting on delayed cycling and inspiratory muscle workload. Am J Respir Crit Care Med 2005;172(10):1283–9. doi:10.1164/rccm.200407-880OC (Abstract geprüft)
+46. Spahija J et al. Patient-ventilator interaction during pressure support ventilation and neurally adjusted ventilatory assist. Crit Care Med 2010;38(2):518–26. doi:10.1097/CCM.0b013e3181cb0d7b (Abstract geprüft)
 
 Hinweis zu 32–43: Bibliografische Angaben und Kennwerte stammen aus einer KI-gestützten Literaturrecherche (12/2026). Vor einer Veröffentlichung sind sie gegen die Originalarbeiten zu prüfen.
 

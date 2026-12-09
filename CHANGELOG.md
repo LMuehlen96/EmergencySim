@@ -1,5 +1,13 @@
 # Änderungsprotokoll
 
+## 0.18.0 – 09.12.2026
+- **Verspätetes Inspirationsende unter PSV:** Läuft die Druckunterstützung über die Einatmung des Patienten hinaus, aktiviert er die Exspirationsmuskulatur. Das bremst den Fluss und erzeugt eine sichtbare **Druckspitze am Hubende**; ab +3 cmH2O beendet der Respirator den Hub druckgesteuert (Modellannahme, siehe MODELL.md 2.17c). Ein höherer Exspirationstrigger verringert Verzögerung und Druckspitze (Richtung wie Tassaux 2005). Bei NIV vorerst nicht aktiv.
+- **Ti max** (maximale Inspirationszeit flussgesteuerter Hübe) für PSV und NIV S/ST einstellbar (0,8–3 s); Ti min in der Engine (0,2–1,5 s).
+- **Asynchronie-Kennzahlen** in der Engine (`snapshot().ventilator.async`): Zyklusverzögerung, zu frühes/verspätetes Inspirationsende, ineffektive Anstrengungen, Doppel-/Autotrigger pro Minute, intrinsischer PEEP beim Trigger. Grundlage für das Lernmodul „Master of Air“.
+- **Lernhinweise** (Stufe 1–2) bei verspätetem oder zu frühem Inspirationsende und bei ineffektiven Atemanstrengungen.
+- Neurale Inspirationszeit je Szenario einstellbar (`params.tiTtot`, Standard 0,4).
+- Bekannte offene Abweichungen dokumentiert (intrinsischer PEEP reagiert kaum auf den Exspirationstrigger; zu frühes Cycling bei stark dyspnoeischem COPD-Patienten unter hoher Druckunterstützung).
+
 ## 0.17.0 – 06.12.2026
 - **Layout:** Monitor links, fortlaufender Verlauf (Dokumentation) daneben auf Monitorhöhe (PC-Ansicht); Untersuchungsbefunde in eigener Spalte „Befunde“ rechts neben den Bedienreitern.
 - **Monitor zeilenweise wie am Gerät:** EKG ↔ HF, ABP-Kurve ↔ Blutdruckwerte, Pleth ↔ SpO2, Paw ↔ etCO2/AF, Flow ↔ Vigilanz, Volumen ↔ Temperatur. Ohne Arterie zeigt die ABP-Zeile „keine invasive Messung – NIBP“.

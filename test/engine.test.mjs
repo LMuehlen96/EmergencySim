@@ -1086,3 +1086,42 @@ test('Wärmeerhalt stoppt Auskühlung, aktive Erwärmung wärmt; Sono beidseits;
   assert.match(r.apply({ type: 'drug', id: 'ketamine', doseMg: 80 }).message, /1 mg\/kg|ketamine/);
   assert.ok(new Simulation('copd_hypercapnia', 1, { seed: 1 }).examine('A').length >= 1);
 });
+
+// ---------------------------------------------------------------- Cycling / Exspirationstrigger (0.18)
+// Qualitative Prüfung nach Tassaux 2005 (AJRCCM 172:1283) und Hess 2005 (Respir Care 50:166): Bei Obstruktion verkürzt
+// ein höherer Exspirationstrigger die Zyklusverzögerung. Die Größen sind Modellwerte, nicht kalibriert.
+function copdPsv(cycle, extra = {}) {
+  const s = new Simulation('copd_hypercapnia', 1, { seed: 2, access: 'pvk' });
+  intubateFor(s, { vtMl: 450, rr: 14, peep: 5, fio2: 0.4 });
+  s.apply({ type: 'sedation', level: 0 });
+  s.apply({ type: 'sugammadex' });
+  s.advance(600);
+  assert.ok(s.apply({ type: 'setVentilator', mode: 'PSV', peep: 5, pinsp: 10, fio2: 0.4, cycle, ...extra }).ok);
+  s.advance(120);
+  return s;
+}
+
+test('PSV bei COPD: höherer Exspirationstrigger verkürzt die Zyklusverzögerung und die Druckspitze am Hubende', () => {
+  const lo = copdPsv(10), hi = copdPsv(70);
+  const a = lo.snapshot().ventilator.async, b = hi.snapshot().ventilator.async;
+  assert.ok(a && b && a.breaths > 5 && b.breaths > 5, 'Asynchronie-Kennzahlen vorhanden');
+  assert.ok(a.cycleDelayMs > b.cycleDelayMs + 40, `Verzögerung ETS 10 % ${a.cycleDelayMs} ms vs. 70 % ${b.cycleDelayMs} ms`);
+  let spLo = 0, spHi = 0;
+  for (let i = 0; i < 1000; i++) { lo._advanceInternal(0.02); hi._advanceInternal(0.02); spLo = Math.max(spLo, lo.resp.expSpike); spHi = Math.max(spHi, hi.resp.expSpike); }
+  assert.ok(spLo > 1 && spLo > spHi, `Druckspitze ETS 10 % ${spLo.toFixed(1)} vs. 70 % ${spHi.toFixed(1)} cmH2O`);
+});
+
+test('PSV: maximale Inspirationszeit begrenzt flussgesteuerte Hübe', () => {
+  const s = copdPsv(5, { tiMax: 0.8 });
+  assert.equal(s.settings.tiMax, 0.8);
+  const r = s.resp;
+  let prev = false, t0 = 0, longest = 0;
+  for (let i = 0; i < 6000; i++) {
+    s._advanceInternal(0.005);
+    const on = r.cur.support.on;
+    if (on && !prev) t0 = s.t;
+    if (!on && prev) longest = Math.max(longest, s.t - t0);
+    prev = on;
+  }
+  assert.ok(longest > 0 && longest <= 0.82, `längster Hub ${longest.toFixed(2)} s`);
+});

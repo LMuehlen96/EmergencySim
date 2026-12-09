@@ -157,6 +157,16 @@ const K = {
   pmusMax: 45, // maximal nachführbarer Atemmuskeldruck in cmH2O (Kalibrierung; MIP gesunder Erwachsener deutlich höher)
   chemoCO2: 2.0, // l/min pro mmHg
   ve0: 6,
+  // Neurale Inspirationszeit als Anteil des Atemzyklus (Ti/Ttot); Szenarien können über params.tiTtot abweichen.
+  tiTtot: 0.4,
+  // Rekrutierung der Exspirationsmuskulatur, wenn die Druckunterstützung über das Ende der neuralen Inspiration
+  // hinaus anhält (verspätetes Cycling): Anteil der inspiratorischen Pmus-Amplitude, Anstieg über 0,2 s.
+  // Modellannahme (qualitativ nach Tassaux 2005, Hess 2005), nicht kalibriert.
+  expMuscleFrac: 0.5,
+  // Anteil des exspiratorischen Muskeldrucks, der als Druckspitze am Respirator sichtbar wird (Servo-Trägheit) – Modellannahme
+  expSpikeFrac: 0.5,
+  // Druckgesteuertes Inspirationsende (Sicherheitskriterium vieler Respiratoren): Paw > Soll + 3 cmH2O – Modellannahme
+  pressureCycleMargin: 3,
 };
 
 function bsa(heightCm, weightKg) {
@@ -198,7 +208,7 @@ const FLUID_NAMES = { crystalloid: 'Kristalloid', prbc: 'Erythrozytenkonzentrat'
 const FLUID_SHORT = { crystalloid: 'Kristalloid', prbc: 'EK', ffp: 'FFP', plt: 'TK' };
 
 /** Version der Engine (für Feedback und Debriefing). */
-export const ENGINE_VERSION = '0.17.0';
+export const ENGINE_VERSION = '0.18.0';
 
 export class Simulation {
   constructor(scenarioOrId, level = 1, { seed = 1, warmupSec = 900, access = null } = {}) {
@@ -218,7 +228,7 @@ export class Simulation {
     this.airway = 'none';
     this.o2Device = this.scenario.initial?.o2Device ?? 'room';
     this.airwayAdjunct = false;
-    this.settings = { mode: 'OFF', vt: 0.5, rr: 14, peep: 5, fio2: 1.0, ti: 1.0, pause: 0, pinsp: 15, pmax: 40, cycle: 25, rise: 0.15, nivMode: 'S', trigger: 2, backupRate: 12, tiBackup: 1.0 };
+    this.settings = { mode: 'OFF', vt: 0.5, rr: 14, peep: 5, fio2: 1.0, ti: 1.0, pause: 0, pinsp: 15, pmax: 40, cycle: 25, rise: 0.15, nivMode: 'S', trigger: 2, backupRate: 12, tiBackup: 1.0, tiMin: 0.25, tiMax: 2.0 };
 
     this.resp = {
       V: 0,
@@ -360,6 +370,59 @@ export class Simulation {
     if (!this.supported || (this.niv && this.settings.nivMode === 'CPAP') || !this.resp.dev) return null;
     const dl = this.resp.dev.list.filter((b) => this.t - b.t < 30);
     return dl.length >= 2 ? 60 / (dl.reduce((a, b) => a + b.dur, 0) / dl.length) : null;
+  }
+
+  /** Asynchronie-Kennzahlen (rollendes Fenster) für Monitor, Debriefing und Lernmodul. */
+  _asyncEvent(type, data) {
+    const r = this.resp;
+    if (!r.asyncLog) r.asyncLog = [];
+    r.asyncLog.push({ t: this.t, type, ...data });
+    while (r.asyncLog.length && this.t - r.asyncLog[0].t > 120) r.asyncLog.shift();
+    // Lernhinweise (nur Stufen mit Hinweisen, höchstens alle 5 min je Typ)
+    if (!this.difficulty.hints || this.warmingUp) return;
+    const recent = (r.asyncHintAt ??= {});
+    const due = (k) => !(recent[k] > this.t - 300);
+    const last = r.asyncLog.filter((e) => this.t - e.t <= 30);
+    if (type === 'cycle' && due('late')) {
+      const cyc = last.filter((e) => e.type === 'cycle');
+      if (cyc.length >= 4 && cyc.filter((e) => e.delay > 0.3 || e.pressure).length >= cyc.length / 2) {
+        recent.late = this.t;
+        this._log('hint', 'Verspätetes Inspirationsende: Die Druckunterstützung läuft über das Ende der Patienteneinatmung hinaus (Druckspitze am Hubende, Patient atmet gegen das Gerät aus). Exspirationstrigger erhöhen, Druckunterstützung prüfen – typisch bei Obstruktion.');
+      }
+      if (cyc.length >= 4 && cyc.filter((e) => e.delay < -0.1).length >= cyc.length * 0.75 && due('early')) {
+        recent.early = this.t;
+        this._log('hint', 'Zu frühes Inspirationsende: Der Hub endet, während der Patient noch einatmet. Exspirationstrigger senken, ggf. minimale Inspirationszeit erhöhen.');
+      }
+    }
+    if (type === 'ineffective' && due('ineff') && last.filter((e) => e.type === 'ineffective').length >= 3) {
+      recent.ineff = this.t;
+      this._log('hint', 'Ineffektive Atemanstrengungen: Der Patient atmet ein, ohne einen Hub auszulösen. Häufige Ursache ist intrinsischer PEEP (Fluss am Exspirationsende ≠ 0) oder eine zu hohe Druckunterstützung. Exspirationszeit verlängern, externen PEEP und Trigger prüfen.');
+    }
+  }
+
+  /** Auswertung der letzten `windowS` Sekunden: Zyklusverzögerung (Ende Hub − Ende neurale Inspiration), Anteile zu frühes/
+   *  verspätetes Inspirationsende, ineffektive Anstrengungen, Doppel-/Autotrigger pro Minute, intrinsischer PEEP beim Trigger.
+   *  Schwellen früh < −0,1 s, verspätet > 0,3 s sind Modellschwellen. */
+  asyncStats(windowS = 60) {
+    const r = this.resp;
+    const log = (r.asyncLog ?? []).filter((e) => this.t - e.t <= windowS);
+    const span = Math.max(1, Math.min(windowS, this.t)) / 60;
+    const cyc = log.filter((e) => e.type === 'cycle').map((e) => e.delay).sort((a, b) => a - b);
+    const pe = log.filter((e) => e.type === 'peepi').map((e) => e.value).sort((a, b) => a - b);
+    const med = (a) => (a.length ? a[Math.floor(a.length / 2)] : null);
+    const evPerMin = (type) => +(log.filter((e) => e.type === type).length / span).toFixed(1);
+    return {
+      windowS,
+      breaths: cyc.length,
+      cycleDelayMs: cyc.length ? Math.round(med(cyc) * 1000) : null,
+      earlyPct: cyc.length ? Math.round((cyc.filter((d) => d < -0.1).length / cyc.length) * 100) : null,
+      delayedPct: cyc.length ? Math.round((cyc.filter((d) => d > 0.3).length / cyc.length) * 100) : null,
+      pressureCycledPct: cyc.length ? Math.round((log.filter((e) => e.type === 'cycle' && e.pressure).length / cyc.length) * 100) : null,
+      ineffectivePerMin: evPerMin('ineffective'),
+      doublePerMin: evPerMin('double'),
+      autoPerMin: evPerMin('auto'),
+      peepiAtTrigger: pe.length ? +med(pe).toFixed(1) : null,
+    };
   }
 
   _newBreath() {
@@ -673,7 +736,7 @@ export class Simulation {
     const sp = r.spont;
     const tCycle = 60 / sp.rr;
     if (r.cycleT >= tCycle) this._startBreath(tCycle);
-    const ti = 0.4 * (60 / sp.rr);
+    const ti = (this.p.tiTtot ?? K.tiTtot) * (60 / sp.rr);
     const tt = r.cycleT;
     // Postinspiratorische Aktivität (Bremsung der frühen Exspiration): bei ruhiger Atmung länger, bei hohem Antrieb kurz.
     // Kalibriert an Canterbury-CPAP-Daten (exspiratorischer Spitzenfluss Ruheatmung Median ca. 21–22 l/min).
@@ -707,34 +770,57 @@ export class Simulation {
       const patientTriggerAllowed = !(this.niv && nivMode === 'T');
       // Autotriggerung: sehr empfindlicher Trigger plus Maskenleckage löst Hübe ohne Patientenanstrengung aus (Kalibrierung)
       const autoTrig = this.niv && (s.trigger ?? 2) < 1 && !sup.on && r.phase === 'exp' && tt - (sup.tOff ?? 0) > 0.6 && this.rng() < 0.4 * this._nivLeak() * dt * 10;
-      if (autoTrig) { r.autoTrig = (r.autoTrig ?? 0) + 1; r.lastAutoT = this.t; sup.on = true; sup.t0 = tt; sup.peak = 0; sup.n = (sup.n ?? 0) + 1; sup.trigT = this.t; r.nivLastTrig = this.t; this._deviceBreath(false); }
+      if (autoTrig) { r.autoTrig = (r.autoTrig ?? 0) + 1; r.lastAutoT = this.t; this._asyncEvent('auto', {}); sup.on = true; sup.t0 = tt; sup.peak = 0; sup.n = (sup.n ?? 0) + 1; sup.trigT = this.t; r.nivLastTrig = this.t; this._deviceBreath(false); }
       if (patientTriggerAllowed && canTrigger && r.flow > trigFlow) {
         if (sup.done) {
           r.asyncDouble = (r.asyncDouble ?? 0) + 1;
           r.lastAsyncT = this.t;
+          this._asyncEvent('double', {});
           if (this.difficulty.hints && !(r.asyncHintT > this.t - 300)) {
             r.asyncHintT = this.t;
             this._log('hint', 'Doppeltrigger: Die Druckunterstützung endet vor der Patientenanstrengung (vorzeitiges Cycling). Exspirationstrigger senken, Rampe verlängern – und hohen Atemantrieb als Warnzeichen werten.');
           }
         }
         sup.on = true; sup.timed = false; sup.t0 = tt; sup.peak = 0; sup.n = (sup.n ?? 0) + 1; sup.trigT = this.t; r.nivLastTrig = this.t;
+        // Ende der neuralen Inspiration (absolute Zeit) für die Messung der Zyklusverzögerung; intrinsischer PEEP beim Trigger
+        sup.tiEndAbs = this.t - tt + ti;
+        sup.patient = true;
+        r.cur.patientTrig = true;
+        if (r.cur.peepiTrig === undefined) r.cur.peepiTrig = Math.max(0, this._pel(r.V) - epap);
         this._deviceBreath(false);
       }
       if (sup.on) {
         const ts = tt - sup.t0;
         // patientengetriggert: Flow-Cycling; zeitgesteuert (Backup): Ende nach Backup-Ti
-        const end = sup.timed ? ts >= (s.tiBackup ?? 1) : (ts > 0.25 && r.flow < cyc * sup.peak) || ts > 2.0;
-        if (end) { sup.on = false; sup.done = true; sup.tOff = tt; }
-        else paw = epap + psEff * Math.min(1, ts / (s.rise ?? 0.15));
+        const tiMin = s.tiMin ?? 0.25, tiMax = s.tiMax ?? 2.0;
+        // Druckgesteuertes Ende: Druckspitze durch aktive Exspiration des Patienten (siehe unten)
+        const pCycle = !this.niv && (r.expSpike ?? 0) >= K.pressureCycleMargin; // NIV-Geräte: Leckage-Kompensation statt Druck-Cycling (Modellannahme)
+        const end = sup.timed ? ts >= (s.tiBackup ?? 1) : (ts > tiMin && (r.flow < cyc * sup.peak || pCycle)) || ts > tiMax;
+        if (end) {
+          sup.on = false; sup.done = true; sup.tOff = tt;
+          if (sup.patient && Number.isFinite(sup.tiEndAbs)) this._asyncEvent('cycle', { delay: this.t - sup.tiEndAbs, pressure: pCycle && !(r.flow < cyc * sup.peak), tiMax: ts > tiMax });
+        } else paw = epap + psEff * Math.min(1, ts / (s.rise ?? 0.15));
       }
       if (sup.on) sup.peak = Math.max(sup.peak, r.flow);
     }
+    // Verspätetes Cycling: Hält die Druckunterstützung über das Ende der neuralen Inspiration an, aktiviert der Patient
+    // die Exspirationsmuskulatur (bremst den Inspirationsfluss, erzeugt die Druckspitze am Inspirationsende).
+    // Modellannahme, qualitativ nach Hess 2005 und Tassaux 2005; Größe nicht kalibriert.
+    let pExp = 0;
+    const supNow = r.cur.support;
+    // Vorerst nur invasive PSV: Die NIV-Kalibrierung (Leckage, Präoxygenierung) erfolgte ohne diesen Effekt – offener Punkt.
+    if (this.psv && supNow?.on && !supNow.timed && Number.isFinite(supNow.tiEndAbs) && this.t > supNow.tiEndAbs) {
+      pExp = K.expMuscleFrac * r.pmusAmp * Math.min(1, (this.t - supNow.tiEndAbs) / 0.2);
+    }
+    r.expSpike = K.expSpikeFrac * pExp;
     this._gastricCheck(s, epap);
-    const drivingP = paw + pmus - this._pel(r.V);
+    const drivingP = paw + pmus - pExp - this._pel(r.V);
     // Exspiration mit Flusslimitierung; Pmus-Restaktivität bremst den Ausstrom (postinspiratorische Aktivität)
-    r.flow = drivingP >= 0 ? drivingP / this._rInsp() : Math.min(0, this._expFlow(paw + pmus));
+    r.flow = drivingP >= 0 ? drivingP / this._rInsp() : Math.min(0, this._expFlow(paw + pmus - pExp));
     r.V += r.flow * dt;
-    r.paw = paw;
+    // Am Respirator gemessener Druck: Druckspitze bei aktiver Exspiration gegen die laufende Druckunterstützung
+    r.paw = paw + r.expSpike;
+    paw = r.paw;
     r.pmus = pmus;
     r.phase = tt < ti ? 'insp' : 'exp';
     if (r.flow > 0) r.cur.vtIn += r.flow * dt;
@@ -844,6 +930,12 @@ export class Simulation {
     if (!this.ventilated) this._planSpontaneousBreath();
 
     const prevSup = r.cur.support;
+    // Ineffektive Anstrengung: Patientenzyklus unter Druckunterstützung ohne patientengetriggerten Hub
+    // (Anstrengung zu schwach gegen den intrinsischen PEEP oder fällt in einen noch laufenden Hub)
+    if (this.supported && !this.ventilated && !this.paralyzed && this.settings.pinsp > 0 && !(this.niv && this.settings.nivMode === 'CPAP') && r.pmusAmp > 1 && breath.dur > 0.5) {
+      if (!breath.patientTrig) this._asyncEvent('ineffective', {});
+      else if (breath.peepiTrig !== undefined) this._asyncEvent('peepi', { value: breath.peepiTrig });
+    }
     r.cycleT = 0;
     r.cur = this._newBreath();
     r.cur.startT = this.t;
@@ -2515,7 +2607,7 @@ export class Simulation {
         if (!['OFF', 'NIV', 'BVM', 'VC', 'PC', 'PSV'].includes(s.mode)) return fail(`Unbekannter Beatmungsmodus: ${s.mode}`);
         if (s.mode === 'PSV' && this.airway !== 'tube') return fail('PSV/CPAP über Tubus – ohne Tubus NIV wählen');
         const invalid = [];
-        for (const k of ['rr', 'peep', 'fio2', 'ti', 'pause', 'pinsp', 'vtMl', 'pmax', 'cycle', 'rise', 'trigger', 'backupRate', 'tiBackup']) {
+        for (const k of ['rr', 'peep', 'fio2', 'ti', 'pause', 'pinsp', 'vtMl', 'pmax', 'cycle', 'rise', 'trigger', 'backupRate', 'tiBackup', 'tiMin', 'tiMax']) {
           if (a[k] === undefined) continue;
           const v = Number(a[k]);
           if (a[k] === '' || a[k] === null || !Number.isFinite(v)) invalid.push(k);
@@ -2546,6 +2638,10 @@ export class Simulation {
         s.trigger = clamp(s.trigger ?? 2, 0.5, 10);
         s.backupRate = clamp(s.backupRate ?? 12, 4, 30);
         s.tiBackup = clamp(s.tiBackup ?? 1, 0.5, 2.5);
+        // minimale/maximale Inspirationszeit flussgesteuerter Hübe (PSV/NIV S)
+        s.tiMin = clamp(s.tiMin ?? 0.25, 0.2, 1.5);
+        s.tiMax = clamp(s.tiMax ?? 2.0, 0.8, 3);
+        if (s.tiMax < s.tiMin + 0.3) s.tiMax = +(s.tiMin + 0.3).toFixed(2);
         if (!['CPAP', 'S', 'ST', 'T'].includes(s.nivMode ?? 'S')) return fail(`Unbekannter NIV-Modus: ${s.nivMode}`);
         const wasOff = this.settings.mode === 'OFF';
         this.settings = s;
@@ -2555,8 +2651,8 @@ export class Simulation {
             ? 'Beatmung aus'
             : s.mode === 'NIV' || s.mode === 'PSV'
             ? s.mode === 'NIV'
-              ? `NIV ${{ CPAP: 'CPAP', S: 'S (spontan)', ST: 'S/T', T: 'T (zeitgesteuert)' }[s.nivMode]}: ${s.nivMode === 'CPAP' ? `CPAP ${s.peep}` : `IPAP ${s.peep + s.pinsp} / EPAP ${s.peep} cmH2O`}${s.nivMode === 'CPAP' ? '' : `, Rampe ${s.rise} s, Insp.-Trigger ${s.trigger} l/min, Exsp.-Trigger ${s.cycle} %`}${s.nivMode === 'ST' || s.nivMode === 'T' ? `, Backup ${s.backupRate}/min, Ti ${s.tiBackup} s` : ''}, FiO2 ${s.fio2.toFixed(2)}`
-              : `PSV/CPAP über Tubus: PEEP ${s.peep}, Druckunterstützung ${s.pinsp}, Rampe ${s.rise} s, Exsp.-Trigger ${s.cycle} %, FiO2 ${s.fio2.toFixed(2)}`
+              ? `NIV ${{ CPAP: 'CPAP', S: 'S (spontan)', ST: 'S/T', T: 'T (zeitgesteuert)' }[s.nivMode]}: ${s.nivMode === 'CPAP' ? `CPAP ${s.peep}` : `IPAP ${s.peep + s.pinsp} / EPAP ${s.peep} cmH2O`}${s.nivMode === 'CPAP' ? '' : `, Rampe ${s.rise} s, Insp.-Trigger ${s.trigger} l/min, Exsp.-Trigger ${s.cycle} %, Ti max ${s.tiMax} s`}${s.nivMode === 'ST' || s.nivMode === 'T' ? `, Backup ${s.backupRate}/min, Ti ${s.tiBackup} s` : ''}, FiO2 ${s.fio2.toFixed(2)}`
+              : `PSV/CPAP über Tubus: PEEP ${s.peep}, Druckunterstützung ${s.pinsp}, Rampe ${s.rise} s, Exsp.-Trigger ${s.cycle} %, Ti max ${s.tiMax} s, FiO2 ${s.fio2.toFixed(2)}`
             : `${s.mode}: ${s.mode === 'VC' ? `VT ${Math.round(s.vt * 1000)} ml` : `Pinsp ${s.pinsp} über PEEP`}, AF ${s.rr}, PEEP ${s.peep}, FiO2 ${s.fio2.toFixed(2)}, ${s.timing === 'ie' ? `I:E 1:${s.ie} (Ti ${s.ti} s)` : `Ti ${s.ti} s (I:E 1:${(60 / s.rr / (s.ti + (s.pause ?? 0)) - 1).toFixed(1)})`}`;
         return ok(desc);
       }
@@ -3182,6 +3278,8 @@ export class Simulation {
             // dynamische Compliance wie am Respirator: VTe / (Ppeak − PEEP), enthält Widerstandsanteil
             cdyn: ventilated && this.settings.mode !== 'BVM' ? Math.round((last.vtOut * 1000) / Math.max(last.ppeak - this.settings.peep, 1)) : null,
             breathDur: last.dur,
+            // Asynchronie-Kennzahlen unter Druckunterstützung (letzte 60 s)
+            async: this.supported && !ventilated ? this.asyncStats(60) : null,
           };
         })()
         : null,
