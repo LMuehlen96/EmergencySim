@@ -16,6 +16,7 @@ export const BASE_PARAMS = {
   lowVQ: 0.05,
   lowVQFactor: 0.7,
   vdAlvFrac: 0.05,
+  etco2VdShare: 1, // Anteil des alveolären Totraums, der als PaCO2−etCO2-Differenz sichtbar wird
   o2VdSensitivity: 0,
   vco2: 200,
   vo2: 250,
@@ -76,7 +77,7 @@ export const SCENARIOS = {
       lung: ['Lunge beidseits: Lungengleiten vorhanden, multiple B-Linien (konfluierend), subpleurale Konsolidierungen dorsobasal'],
       lvNote: 'bei septischer Kardiomyopathie Funktion wiederholt beurteilen',
     },
-    lytes: { na: 133, k: 4.8, cl: 102 }, // Elektrolyte zu Fallbeginn (Falldesign)
+    lytes: { na: 133, k: 4.8 }, // Elektrolyte zu Fallbeginn (Falldesign)
     ecg12: { features: { axisDeg: 50 }, key: 'keine ischämietypischen Veränderungen' },
     guideline: {
       minLevel: 3,
@@ -211,7 +212,7 @@ export const SCENARIOS = {
     sono: {
       lung: ['Lunge beidseits: Lungengleiten vorhanden, A-Linien-Muster, keine B-Linien (kein Hinweis auf Lungenödem oder Pneumonie)'],
     },
-    lytes: { na: 139, k: 4.3, cl: 94 }, // Elektrolyte zu Fallbeginn (Falldesign)
+    lytes: { na: 139, k: 4.3 }, // Elektrolyte zu Fallbeginn (Falldesign)
     ecg12: { // Falldesign
       features: { axisDeg: 100, pPulmonale: true, lowVoltage: true, poorRProgression: true },
       key: 'P pulmonale (überhöhte P-Wellen in II, III, aVF), Rechtslagetyp, Niedervoltage, verzögerte R-Progression – vereinbar mit chronischer Lungenerkrankung (Lungenüberblähung, Rechtsherzbelastung)',
@@ -238,6 +239,9 @@ export const SCENARIOS = {
       lowVQ: [0.3, 0.4],
       lowVQFactor: [0.45, 0.35],
       vdAlvFrac: [0.3, 0.34],
+      // Kalibrierung: steile Phase III – etCO2 erfasst langsame (Low-V/Q-)Kompartimente teilweise.
+      // Ziel: beatmete AECOPD PaCO2−etCO2 ca. 20–27 mmHg bei PaCO2 ≈ 75 (Tyagi 2021, doi:10.5005/jp-journals-10071-23762)
+      etco2VdShare: 0.65,
       o2VdSensitivity: [0.15, 0.25],
       vco2: [220, 230],
       vo2: [270, 280],

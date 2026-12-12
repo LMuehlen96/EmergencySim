@@ -201,7 +201,7 @@ const FLUID_NAMES = { crystalloid: 'Kristalloid', prbc: 'Erythrozytenkonzentrat'
 const FLUID_SHORT = { crystalloid: 'Kristalloid', prbc: 'EK', ffp: 'FFP', plt: 'TK' };
 
 /** Version der Engine (für Feedback und Debriefing). */
-export const ENGINE_VERSION = '0.17.1';
+export const ENGINE_VERSION = '0.18.0';
 
 export class Simulation {
   constructor(scenarioOrId, level = 1, { seed = 1, warmupSec = 900, access = null } = {}) {
@@ -502,6 +502,10 @@ export class Simulation {
   _openingFraction(palvMax) {
     if (this.p.recruitable <= 0) return 1;
     return 1 / (1 + Math.exp(-(palvMax - (this.p.pClose50 + this.p.openingOffset)) / 3));
+  }
+
+  _propofolAgeFactor() {
+    return Math.exp(0.012 * ((this.patient.age ?? 35) - 35));
   }
 
   _vdAnat() {
@@ -2135,7 +2139,7 @@ export class Simulation {
     }
     if (!last || this.resp.timeSinceBreath > 10) return 0;
     const vt = Math.max(last.vtOut, 0.05);
-    const vdAlv = this._vdAlvFrac() * vt;
+    const vdAlv = this._vdAlvFrac() * (this.p.etco2VdShare ?? 1) * vt;
     const alvVt = Math.max(vt - this._vdAnat() - this._vdApparatus(), 0.05);
     const perfusion = Math.sqrt(clamp(this.circ.co / 3, 0, 1));
     return Math.max(0, this.gas.paco2 * (1 - vdAlv / alvVt) * perfusion);
@@ -2576,7 +2580,9 @@ export class Simulation {
         }
         const dose = a.doseMg !== undefined ? Number(a.doseMg) / kg : Number(a.doseMgPerKg);
         if (!(dose > 0)) return fail('Ungültige Dosis');
-        if (a.id === 'propofol') this.drugs.propofol.cp += dose / 2;
+        // Propofol: Alterseffekt nach Eleveld-PK/PD (BJA 2018, doi:10.1016/j.bja.2018.01.018): Spitzen-Ce/C50 je mg/kg
+        // relativ zu 35 J ≈ exp(0,012·(Alter−35)) (20 J 0,82; 65 J 1,44; 80 J 1,71) – Auswertung tools/propofol_eleveld (lokal)
+        if (a.id === 'propofol') this.drugs.propofol.cp += (dose / 2) * this._propofolAgeFactor();
         else if (a.id === 'ketamine') this.drugs.ketamine.cp += dose / 1.0;
         else if (a.id === 'rocuronium') this.drugs.rocuronium.cp += dose / 1.0;
         else return fail('Unbekanntes Medikament');
@@ -3079,7 +3085,12 @@ export class Simulation {
     const dpH = (7.4 - this.met.ph) / 0.1;
     const k = clamp(L.k + (this.drugs.kcl?.effect ?? 0) + 0.15 * dpH + 0.05 * Math.max(0, -this.met.be) - 0.25 * Math.min(this.drugs.broncho?.beta ?? 0, 1.5) + n(0.05), 2, 8);
     const ica = this.coag ? this.coag.ica : clamp(L.ica + 0.04 * dpH, 0.8, 1.5);
-    const na = Math.round(L.na + n(0.6)), cl = Math.round(L.cl + n(0.6));
+    // Chlorid aus Elektroneutralität: Cl = Na − HCO3 − AG, AG = 10 + (Laktat − 1). So steigt die Anionenlücke nur durch Laktat,
+    // chronische Hyperkapnie senkt Cl (Chloridverschiebung). AG 10 kalibriert an eICU-Demo (ODbL): Aufnahme-Na/Cl/HCO3 bei Sepsis ≈ AG 11, AECOPD ≈ 9.
+    // Grenze: Hyperchlorämie nach großen NaCl-Mengen ist nicht modelliert. Ein fester Falldesign-Wert (`lytes.clFixed`) hat Vorrang.
+    const na = Math.round(L.na + n(0.6));
+    const clCalc = L.clFixed ?? (na - this.met.hco3 - (10 + Math.max(0, this.met.lactate - 1)));
+    const cl = Math.round(clCalc + n(0.6));
     return { na, k: +k.toFixed(1), cl, ica: +(ica + n(0.01)).toFixed(2), ag: Math.round(na - cl - this.met.hco3) };
   }
 

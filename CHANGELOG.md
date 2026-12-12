@@ -1,5 +1,10 @@
 # Änderungsprotokoll
 
+## 0.18.0 – 12.12.2026
+- **etCO2 bei COPD:** Neuer Parameter `etco2VdShare` (COPD 0,65): Bei steiler Phase III erfasst etCO2 langsame Kompartimente teilweise. Beatmete COPD jetzt PaCO2−etCO2 23 mmHg (Stufe 1, PaCO2 70) bzw. 34 mmHg (Stufe 3, PaCO2 92) statt 36/53. Referenz: Tyagi 2021 (beatmete AECOPD, n = 100: PaCO2 75,5, etCO2 48,7 mmHg; Bias −19,4, LoA −40 bis 1,1).
+- **Propofol altersabhängig:** Wirkstärke je mg/kg ×exp(0,012·(Alter−35)) nach Eleveld-PK/PD (BJA 2018): 62 J ×1,38, 71 J ×1,54. Ältere Patienten brauchen weniger Propofol, Standarddosis wirkt stärker und länger.
+- **Chlorid und Anionenlücke:** Cl aus Elektroneutralität (AG = 10 + Laktat − 1). Behebt AG 16 bei COPD Stufe 1 ohne Laktatanstieg; Hyperkapnie senkt Cl. AG 10 an eICU-Demo kalibriert (Sepsis ≈ 11, AECOPD ≈ 9).
+
 ## 0.17.1 – 12.12.2026
 - **Kalibrierung PaCO2 − etCO2:** Zusätzlicher alveolärer Totraum unter Intubation (+0,05 VT). Lungengesund beatmet jetzt 6,5–8,1 mmHg statt 3–4 mmHg; Referenz VitalDB (OP, kontrolliert beatmet, ohne Thoraxchirurgie): Median 6, IQR 4–9 mmHg. Nebenwirkung: PaCO2 unter Beatmung ca. 2 mmHg höher.
 - Neues Prüfskript `tools/gradient.mjs`.
