@@ -1,5 +1,9 @@
 # Änderungsprotokoll
 
+## 0.17.1 – 12.12.2026
+- **Kalibrierung PaCO2 − etCO2:** Zusätzlicher alveolärer Totraum unter Intubation (+0,05 VT). Lungengesund beatmet jetzt 6,5–8,1 mmHg statt 3–4 mmHg; Referenz VitalDB (OP, kontrolliert beatmet, ohne Thoraxchirurgie): Median 6, IQR 4–9 mmHg. Nebenwirkung: PaCO2 unter Beatmung ca. 2 mmHg höher.
+- Neues Prüfskript `tools/gradient.mjs`.
+
 ## 0.17.0 – 06.12.2026
 - **Layout:** Monitor links, fortlaufender Verlauf (Dokumentation) daneben auf Monitorhöhe (PC-Ansicht); Untersuchungsbefunde in eigener Spalte „Befunde“ rechts neben den Bedienreitern.
 - **Monitor zeilenweise wie am Gerät:** EKG ↔ HF, ABP-Kurve ↔ Blutdruckwerte, Pleth ↔ SpO2, Paw ↔ etCO2/AF, Flow ↔ Vigilanz, Volumen ↔ Temperatur. Ohne Arterie zeigt die ABP-Zeile „keine invasive Messung – NIBP“.

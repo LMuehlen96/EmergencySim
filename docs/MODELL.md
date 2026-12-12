@@ -44,7 +44,7 @@ Die Engine ist eine eigenständige Neuentwicklung aus Lehrbuchphysiologie (kein 
 
 ### 2.2 Totraum und Ventilation
 - Anatomischer Totraum: 2,2 ml/kg PBW (Lehrbuchwert). Bei Intubation ×0,6 (der Tubus überbrückt die oberen Atemwege), plus 50 ml Gerätetotraum (**Kalibrierung**).
-- Alveolärer Totraum: als Anteil am Tidalvolumen je Szenario. Er steigt bei Pplat > 30 cmH2O, niedrigem HZV und bei COPD mit der FiO2 (Aufhebung der hypoxischen Vasokonstriktion, **Kalibrierung**).
+- Alveolärer Totraum: als Anteil am Tidalvolumen je Szenario. Unter Intubation/Narkose +0,05 (Atelektasen, V/Q-Verschiebung). Kalibriert an VitalDB (CC BY 4.0; OP-Patienten, kontrolliert beatmet, ohne Thoraxchirurgie, n = 6.282 BGAs): PaCO2 − etCO2 Median 6 mmHg (IQR 4–9, P95 14). Modell lungengesund, VT 6–8 ml/kg: 6,5–8,1 mmHg (vorher 3,1–3,9). Prüfskript `tools/gradient.mjs`, Datenskript `Analysen/bga_vitaldb_v2.py` (lokal). **Offen:** Bei COPD liefert das Modell unter Beatmung 36–53 mmHg Gradient – nicht gegen Daten geprüft (VitalDB enthält keine Exazerbationen). Er steigt bei Pplat > 30 cmH2O, niedrigem HZV und bei COPD mit der FiO2 (Aufhebung der hypoxischen Vasokonstriktion, **Kalibrierung**).
 - PBW nach ARDSNet: Männer 50 + 0,91·(Größe − 152,4), Frauen 45,5 + 0,91·(Größe − 152,4) [1].
 
 ### 2.3 CO2

@@ -1656,6 +1656,9 @@ const K = {
   co2TauSlow: 10, // min, Austausch-Zeitkonstante langsames Kompartiment – Modellannahme
   vdAnatPerKg: 0.0022, // l/kg PBW
   vdTube: 0.05,
+  // Zusätzlicher alveolärer Totraum unter Narkose/Intubation (Atelektasen, V/Q). Kalibriert an VitalDB
+  // (OP, kontrolliert beatmet, ohne Thoraxchirurgie: PaCO2 − etCO2 Median 6, IQR 4–9 mmHg; Analysen/bga_vitaldb_v2.py)
+  vdAlvTube: 0.05,
   vdMask: 0.1,
   rTube: 4,
   do2CritPerM2: 330, // ml/min/m²
@@ -1704,7 +1707,7 @@ const FLUID_NAMES = { crystalloid: 'Kristalloid', prbc: 'Erythrozytenkonzentrat'
 const FLUID_SHORT = { crystalloid: 'Kristalloid', prbc: 'EK', ffp: 'FFP', plt: 'TK' };
 
 /** Version der Engine (für Feedback und Debriefing). */
-const ENGINE_VERSION = '0.17.0';
+const ENGINE_VERSION = '0.17.1';
 
 class Simulation {
   constructor(scenarioOrId, level = 1, { seed = 1, warmupSec = 900, access = null } = {}) {
@@ -2019,7 +2022,7 @@ class Simulation {
   }
 
   _vdAlvFrac() {
-    let f = this.p.vdAlvFrac;
+    let f = this.p.vdAlvFrac + (this.airway === 'tube' ? K.vdAlvTube : 0);
     f += this.p.o2VdSensitivity * Math.max(0, this.fio2 - 0.28);
     const palv = this.resp.last?.palvMax ?? 0;
     if (this.ventilated && palv > 30) f += 0.1 * Math.min(1, (palv - 30) / 10);
