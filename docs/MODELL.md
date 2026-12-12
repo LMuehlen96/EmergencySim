@@ -511,6 +511,7 @@ Der exspiratorische Spitzenfluss war im Modell doppelt so hoch wie gemessen (pas
 - Kein rechtsventrikuläres Modell (PEEP-bedingte RV-Nachlast fehlt), keine Herzrhythmusstörungen außer Stillstand.
 - Keine Kalium-, Glukose- oder Temperaturdynamik; HbO2-Kurve ohne Bohr-Effekt.
 - Medikamentenwirkungen sind didaktisch skaliert und **keine** Dosisempfehlungen.
+- Kein Narkose-Effekt auf die Compliance (VitalDB: beatmet ca. 36 ml/cmH2O gegenüber Basiswert 80); COPD-Compliance (60–70) über den eICU-Intensivdaten. Siehe docs/referenzdaten-beatmung.md.
 - Die Kalibrierungswerte sind Annahmen und müssen vor jedem Produkteinsatz klinisch begutachtet werden.
 
 ## 8. Einordnung gegenüber anderen Simulatoren (Stand 12/2026, nur öffentlich beschriebene Funktionen)

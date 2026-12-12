@@ -1,5 +1,11 @@
 # Änderungsprotokoll
 
+## 0.18.1 – 12.12.2026
+- **Referenzdaten Atemmechanik** aus VitalDB (3.415 beatmete OP-Fälle) und eICU-Demo (163 beatmete Intensivpatienten): `docs/referenzdaten-beatmung.md`, Skript `tools/referenzdaten_beatmung.py`.
+- **Fall Kammerflimmern:** Compliance 80 → 45 ml/cmH2O (beatmete Intensivpatienten nach Herzstillstand/Infarkt: Median 43, IQR 31–50).
+- Neuer Test: Szenario-Compliance im Bereich beatmeter Intensivpatienten (eICU P5–P95; COPD als dokumentierte Ausnahme).
+- Offen: kein Narkose-Effekt auf die Compliance; COPD-Compliance über den Intensivdaten (Untergruppe zu klein).
+
 ## 0.18.0 – 09.12.2026
 - **Verspätetes Inspirationsende unter PSV:** Läuft die Druckunterstützung über die Einatmung des Patienten hinaus, aktiviert er die Exspirationsmuskulatur. Das bremst den Fluss und erzeugt eine sichtbare **Druckspitze am Hubende**; ab +3 cmH2O beendet der Respirator den Hub druckgesteuert (Modellannahme, siehe MODELL.md 2.17c). Ein höherer Exspirationstrigger verringert Verzögerung und Druckspitze (Richtung wie Tassaux 2005). Bei NIV vorerst nicht aktiv.
 - **Ti max** (maximale Inspirationszeit flussgesteuerter Hübe) für PSV und NIV S/ST einstellbar (0,8–3 s); Ti min in der Engine (0,2–1,5 s).

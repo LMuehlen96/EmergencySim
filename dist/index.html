@@ -1152,6 +1152,9 @@ const SCENARIOS = {
       ],
     },
     params: {
+      // Compliance beatmeter Intensivpatienten nach Herzstillstand/Infarkt: eICU-Demo (n = 27) Median ca. 43 ml/cmH2O,
+      // IQR 31–50; alle beatmeten eICU-Patienten Median 40 (P5–P95 23–66). Vorher Basiswert 80 ml/cmH2O (über P95).
+      complianceOpen: 0.045,
       contractility: [0.85, 0.75],
       lactate0: [1.8, 2.5],
       hrExtra: [12, 18],
@@ -1715,7 +1718,7 @@ const FLUID_NAMES = { crystalloid: 'Kristalloid', prbc: 'Erythrozytenkonzentrat'
 const FLUID_SHORT = { crystalloid: 'Kristalloid', prbc: 'EK', ffp: 'FFP', plt: 'TK' };
 
 /** Version der Engine (für Feedback und Debriefing). */
-const ENGINE_VERSION = '0.18.0';
+const ENGINE_VERSION = '0.18.1';
 
 class Simulation {
   constructor(scenarioOrId, level = 1, { seed = 1, warmupSec = 900, access = null } = {}) {

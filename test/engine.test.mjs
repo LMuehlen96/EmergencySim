@@ -1125,3 +1125,16 @@ test('PSV: maximale Inspirationszeit begrenzt flussgesteuerte Hübe', () => {
   }
   assert.ok(longest > 0 && longest <= 0.82, `längster Hub ${longest.toFixed(2)} s`);
 });
+
+// ---------------------------------------------------------------- Referenzdaten Atemmechanik (0.18.1)
+// Statische Compliance beatmeter Patienten: eICU-CRD-Demo 2.0.1 (n = 163 mit Plateaudruck), VT/(Pplat − PEEP) je Patient,
+// P5–P95 22,7–66,4 ml/cmH2O; VitalDB (Narkose, Rückenlage, offen, BMI 18,5–30, n = 911) P5–P95 23,1–53,9.
+// COPD darf darüber liegen (Emphysem, hohe Compliance; eICU-Untergruppe nur n = 9) – siehe docs/referenzdaten-beatmung.md.
+test('Szenario-Compliance liegt im Bereich beatmeter Intensivpatienten (eICU-Demo P5–P95)', () => {
+  for (const sc of ['sepsis_ards', 'polytrauma_shock', 'vf_acs', 'copd_hypercapnia']) for (const lv of [1, 2, 3, 4]) {
+    const s = new Simulation(sc, lv, { seed: 1, access: 'pvk' });
+    const c = s.p.complianceOpen * 1000;
+    const hi = sc === 'copd_hypercapnia' ? 75 : 66.4;
+    assert.ok(c >= 22.7 && c <= hi, `${sc} Stufe ${lv}: ${c.toFixed(0)} ml/cmH2O`);
+  }
+});

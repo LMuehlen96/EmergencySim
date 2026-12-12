@@ -490,6 +490,9 @@ export const SCENARIOS = {
       ],
     },
     params: {
+      // Compliance beatmeter Intensivpatienten nach Herzstillstand/Infarkt: eICU-Demo (n = 27) Median ca. 43 ml/cmH2O,
+      // IQR 31–50; alle beatmeten eICU-Patienten Median 40 (P5–P95 23–66). Vorher Basiswert 80 ml/cmH2O (über P95).
+      complianceOpen: 0.045,
       contractility: [0.85, 0.75],
       lactate0: [1.8, 2.5],
       hrExtra: [12, 18],
