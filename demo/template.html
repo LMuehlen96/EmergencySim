@@ -185,6 +185,7 @@ button.attn{animation:pulse 1.2s ease-in-out infinite}
 .step{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}.step button{border:0;border-radius:0;margin:0;width:34px;min-height:34px;padding:0;font-size:18px}.step select{border:0;border-left:1px solid var(--line);border-right:1px solid var(--line);border-radius:0;width:54px;text-align:center;text-align-last:center;font-size:15px;font-weight:600;-webkit-appearance:none;appearance:none;background:var(--card);margin:0}.step button:disabled,.step select:disabled{opacity:.4}
 .o2fio2{margin-left:auto;font-size:13px;background:rgba(42,127,168,.14);color:inherit;border-radius:999px;padding:3px 10px}.o2fio2 b{font-size:15px}
 .btngrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:6px}.btngrid button{margin:0;width:100%}.btngrid button.on{background:#2e7d32;border-color:#2e7d32;color:#fff}.btngrid .danger-o{border-color:#c0392b;color:#c0392b}
+.soapme button.done, .prepO.done{background:#1f6f43;color:#fff;border-color:#1f6f43}.prepO{display:inline-block;padding:4px 8px;border:1px dashed #888;border-radius:6px;font-size:.9em}
 </style>
 </head>
 <body>
@@ -286,6 +287,8 @@ button.attn{animation:pulse 1.2s ease-in-out infinite}
     </section>
     <section class="card" aria-labelledby="hRsi" data-tab="rsi">
       <h2 id="hRsi"><span class="abc">A</span>Narkose & Intubation</h2>
+      <div class="sub2">Vorbereitung: SOAP ME</div>
+      <div class="row soapme"><button data-prep="S" title="Suction: Absaugung bereit und getestet">S Absaugung</button><span class="prepO" id="prepO" title="Oxygen: Präoxygenierung ≥ 2 min mit FiO2 ≥ 0,9 (wird gemessen)">O Präoxygenierung</span><button data-prep="A" title="Airway: Plan A-B-C (Videolaryngoskop, supraglottischer Atemweg, Koniotomie)">A Atemwegsplan</button><button data-prep="P" title="Position: Oberkörper 20–30° hoch, Schnüffelposition">P Lagerung</button><button data-prep="M" title="Medication: Hypnotikum, Relaxans, Katecholamin bereit">M Medikamente</button><button data-prep="E" title="Equipment + etCO2: Tubus, Führungsstab, Cuff-Spritze, Respirator, Kapnographie">E Equipment + etCO2</button></div>
       <div class="row"><span class="seg" role="radiogroup" aria-label="Dosierung"><button id="doseKg" aria-checked="true" role="radio">mg/kg</button><button id="doseAbs" role="radio" aria-checked="false">mg absolut</button></span><span class="hint" id="doseWt"></span></div>
       <div class="row"><label><span class="dl">Propofol mg/kg</span><input type="number" id="dProp" value="1.5" step="0.5" min="0"></label><button data-drug="propofol">geben</button><span class="hint dEq" data-for="dProp"></span></div>
       <div class="row"><label><span class="dl">Ketamin mg/kg</span><input type="number" id="dKet" value="1.5" step="0.5" min="0"></label><button data-drug="ketamine">geben</button><span class="hint dEq" data-for="dKet"></span></div>
@@ -327,6 +330,9 @@ button.attn{animation:pulse 1.2s ease-in-out infinite}
       <div class="hint" id="ieHint"></div>
       <div class="row"><button id="gApply" class="pri">Übernehmen</button><button id="gStandby">Standby (Gerät aus)</button><span class="hint" id="gPend"></span></div>
       <div class="hint" id="pbwHint"></div>
+      <div class="sub2">Beatmungsnotfall: HANDS</div>
+      <div class="row hands"><button id="hH" title="Vom Respirator trennen, mit Beutel und FiO2 1,0 von Hand beatmen: hören, sehen, fühlen">H Handbeatmung</button><button id="hA" title="Geschlossen absaugen – Katheter lässt sich problemlos vorschieben = Tubus durchgängig">A Absaugen</button><button id="hMs" title="Magensonde bei geblähtem Abdomen">A Magensonde</button><button id="hN" title="Gerät, Schläuche, Gasversorgung und Einstellungen prüfen (Air-Trapping?)">N Gerät prüfen</button><button data-sono="efast" title="Thoraxsonographie: Pneumothorax?">D Sono</button><button id="hD" title="Arterielle BGA">D BGA</button><button id="hS" title="Sedierungsbolus Propofol 0,5 mg/kg bei Pressen">S Sedierungsbolus</button></div>
+      <div class="hint">Ursachen nach DOPES: Dislokation, Obstruktion, Patient (Pneumothorax, Pressen, Kreislauf), Equipment, Stomach/Sedation.</div>
       <div class="sub2">Manöver</div>
       <div class="row"><button id="iHold">Insp.-Halt</button><button id="eHold">Exsp.-Halt</button></div>
       <div class="sub2">Sedierung, Weaning, Lagerung</div>
@@ -806,6 +812,13 @@ $('airwayMan').addEventListener('click', () => act({ type: 'airwayManeuver' }));
 $('iHold').addEventListener('click', () => act({ type: 'inspHold' }));
 $('eHold').addEventListener('click', () => act({ type: 'expHold' }));
 $('suction').addEventListener('click', () => act({ type: 'suction', system: 'closed' }));
+document.querySelectorAll('[data-prep]').forEach((b) => b.addEventListener('click', () => act({ type: 'prep', item: b.dataset.prep })));
+$('hH').addEventListener('click', () => act({ type: 'handBag' }));
+$('hA').addEventListener('click', () => act({ type: 'suction', system: 'closed' }));
+$('hMs').addEventListener('click', () => act({ type: 'gastricTube' }));
+$('hN').addEventListener('click', () => act({ type: 'ventCheck' }));
+$('hD').addEventListener('click', () => act({ type: 'abg' }));
+$('hS').addEventListener('click', () => act({ type: 'drug', id: 'propofol', doseMgPerKg: 0.5 }));
 $('suctionOpen').addEventListener('click', () => act({ type: 'suction', system: 'open' }));
 const EXAM_NAMES = { A: 'Atemweg (A)', B: 'Atmung (B)', C: 'Kreislauf (C)', D: 'Neurologie (D)', E: 'Exposition (E)' };
 function showFindings(title, blocks) {
@@ -1002,10 +1015,14 @@ $('vgGo').addEventListener('click', () => { saveTargets(); $('vgOv').classList.r
 function guideHtml(d) {
   const g = d.guideline; let h = '';
   if (g) {
-    const st = { done: '<span class="ok">✓ erfüllt</span>', late: '<span class="bad">✓ zu spät</span>', missing: '<span class="bad">✗ fehlt</span>', wrong: '<span class="bad">✗ falsche Reihenfolge</span>', na: '<span class="sub">nicht indiziert</span>' };
+    const st = { done: '<span class="ok">✓ erfüllt</span>', late: '<span class="bad">✓ zu spät</span>', missing: '<span class="bad">✗ fehlt</span>', wrong: '<span class="bad">✗ nicht leitliniengerecht</span>', na: '<span class="sub">nicht indiziert</span>' };
     const rows = g.items.map((x) => `<tr><td>${esc(x.label)}</td><td>${st[x.status]}</td><td>${x.rel === null || x.rel === undefined ? '–' : mmss(x.rel) + ' min'}</td><td class="sub">${esc(x.note ?? '')}</td></tr>`).join('');
     h += `<h2>Leitliniengerechte Therapie: ${esc(g.title)}</h2><p class="sub">Sekundäre Lernpunkte – im Modell ohne Einfluss auf die akute Stabilisierung, aber Teil guter Versorgung.</p><table class="tqr"><thead><tr><th>Element</th><th>Status</th><th>Zeitpunkt</th><th>Hinweis</th></tr></thead><tbody>${rows}</tbody></table><p class="hint">${esc(g.source)}${g.note ? '<br>' + esc(g.note) : ''}</p>`;
   }
+  const sm = d.soapme;
+  if (sm) h += `<h2>Vorbereitung der Intubation: SOAP ME</h2><ul style="padding-left:18px">${sm.items.map((x) => `<li>${x.done ? '<span class="ok">✓</span>' : '<span class="bad">✗</span>'} ${esc(x.label)}</li>`).join('')}</ul>${sm.missing.length ? `<p class="sub">Vor dem ersten Versuch nicht vorbereitet: ${sm.missing.join(', ')}. Eine strukturierte Vorbereitung senkt das Risiko von Hypoxie, Hypotonie und Fehlintubation.</p>` : ''}<p class="hint">${esc(sm.source)}</p>`;
+  const dp = d.dopes;
+  if (dp) h += `<h2>Beatmungsnotfall: DOPES / HANDS</h2><p>Ursache: <b>${esc(dp.letter)} – ${esc(dp.cause)}</b>, ab ${mmss(dp.at)} · ${dp.resolvedAt !== null ? `<span class="ok">behoben nach ${mmss(dp.resolvedAt - dp.at)} min</span>` : '<span class="bad">nicht behoben</span>'}${dp.minSpo2 !== null ? ` · SpO2 minimal ${dp.minSpo2} %` : ''}</p><p class="sub">Lösung: ${esc(dp.fix)}</p><table class="tqr"><thead><tr><th>HANDS</th><th>Zeitpunkt (nach Beginn)</th></tr></thead><tbody>${dp.steps.map((x) => `<tr><td>${esc(x.label)}</td><td>${x.rel === null ? '–' : mmss(x.rel) + ' min'}</td></tr>`).join('')}</tbody></table><p class="sub">Merke: Bei jedem Beatmungsnotfall zuerst vom Gerät trennen und mit Beutel und FiO2 1,0 von Hand beatmen – das trennt Patienten- von Geräteproblemen.</p><p class="hint">${esc(dp.source)}</p>`;
   const a = d.access;
   if (a) h += `<h2>Gefäßzugang</h2><ul style="padding-left:18px">${a.lines.filter((l) => l.initial).map((l) => `<li>${E.ACCESS_KINDS[l.kind].name}: lag bei Fallbeginn</li>`).join('')}${a.attempts.map((x) => `<li>${mmss(x.at)}: ${E.ACCESS_KINDS[x.kind].name} – ${x.ok ? `<span class="ok">liegt ab ${mmss(x.doneAt)}</span>` : '<span class="bad">frustran</span>'}${x.shock ? ' (im Schock)' : ''}</li>`).join('') || ''}</ul>`;
   return h;
@@ -1303,7 +1320,9 @@ function renderNumbers() {
   ].join('');
   if (stateHtml !== lastStateHtml) { $('state').innerHTML = stateHtml; lastStateHtml = stateHtml; }
   renderTasks(s);
-  ['suction', 'suctionOpen', 'extub'].forEach((id) => { $(id).disabled = s.airway !== 'tube'; });
+  ['suction', 'suctionOpen', 'extub', 'hH', 'hA', 'hN'].forEach((id) => { $(id).disabled = s.airway !== 'tube'; });
+  document.querySelectorAll('[data-prep]').forEach((b) => b.classList.toggle('done', s.soapme?.[b.dataset.prep] !== null && s.soapme?.[b.dataset.prep] !== undefined));
+  $('prepO').classList.toggle('done', (s.soapme?.preoxSec ?? 0) >= 120);
   { const bvmOn = sim.settings.mode === 'BVM'; $('bvm').hidden = bvmOn; $('bvmOff').hidden = !bvmOn; }
   $('intub').disabled = $('intub2').disabled = s.airway === 'tube';
   if (s.airway !== lastAirway || sim.settings.mode !== lastVentMode) { lastAirway = s.airway; lastVentMode = sim.settings.mode; gPending = null; syncDevice(true); syncO2(); }
@@ -1542,7 +1561,8 @@ function renderTrainer() {
   <section class="card"><h2>Zustand</h2><div id="trState" class="sub">Warte auf Simulation … (Simulator in einem anderen Tab/Fenster geöffnet lassen)</div></section>
   <section class="card"><h2>Ereignisse auslösen</h2>
     <div class="row"><button data-ev="vf" class="danger">Kammerflimmern</button><button data-ev="ptx">Spannungspneumothorax</button><button data-ev="secretion">Tubusverlegung (Sekret)</button></div>
-    <div class="row"><button data-ev="bronchospasm">Bronchospasmus</button><button data-ev="vasoplegia">Vasoplegie</button><button data-ev="bleed">Neue Blutung</button><button data-ev="extubation">Akzidentelle Extubation</button></div></section>
+    <div class="row"><button data-ev="bronchospasm">Bronchospasmus</button><button data-ev="vasoplegia">Vasoplegie</button><button data-ev="bleed">Neue Blutung</button><button data-ev="extubation">Akzidentelle Extubation</button></div>
+    <div class="row"><span class="sub">DOPES:</span><button data-ev="equipment">E: O2-Versorgung fällt aus</button><button data-ev="stomach">S: Magenüberblähung</button><button data-ev="pressing">S: Pressen (Sedierung zu flach)</button></div></section>
   <section class="card"><h2>Ablauf</h2><div class="row"><button data-sp="0">Pause</button><button data-sp="1">1×</button><button data-sp="2">2×</button><button data-sp="4">4×</button><button data-sp="8">8×</button><button data-sp="16">16×</button><button id="trDeb">Debriefing zeigen</button></div></section>
   <section class="card"><h2>Letzte Maßnahmen</h2><div id="trAct" class="sub"></div><h2 style="margin-top:10px">Schwere Fehler</h2><div id="trErr" class="sub"></div></section>
   </div></main>`;

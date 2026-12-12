@@ -360,7 +360,7 @@ Das Debriefing zeigt: Diagnose, Ergebnis, Punkte, Verlaufsgrafik SpO2/MAP mit Ma
 - **Prüfung:** `node tools/expert.mjs` spielt für jeden Fall, jede Stufe und drei Seeds eine Expertenstrategie (`tools/expert-lib.mjs`). Ein Regressionstest stellt sicher, dass alle Fälle so gelöst werden.
 - **Stand 0.8.1:**
   - COPD Stufe 4 (intubiert): pH ≥ 7,15 statt 7,25 (permissive Hyperkapnie) und Auto-PEEP ≤ 10 statt 5 cmH2O.
-  - Sepsis/ARDS Stufe 4 bei fehlendem Ansprechen auf die Bauchlage: SpO2 ≥ 84 % statt 88 %, mit Hinweis auf die ECMO-Indikation.
+  - Sepsis/ARDS Stufe 4 bei fehlendem Ansprechen auf die Bauchlage: SpO2 ≥ 84 % statt 88 % (Ziel abgesenkt; ECMO bewusst nicht Teil des Simulators, Recherche offen).
 - **Debriefing:** Die angepassten Ziele erscheinen mit Original, neuem Wert und Begründung. Bei Lösung ohne schwere Fehler steht dort „Bestmögliches Ergebnis“; bei angepassten Zielen zusätzlich, dass mehr nicht erreichbar war.
 - **Therapieabhängige Progression:** Bei der COPD bremsen Bronchodilatation und Atemunterstützung das Fortschreiten der Atempumpenschwäche. Auf Stufe 1–3 trägt gut eingestellte NIV, auf Stufe 4 bleibt ein Rest; dort ist ein NIV-Versagen mit nachfolgender Intubation das Lernziel.
 - **Fehlerwertung präzisiert:**
@@ -645,3 +645,10 @@ Aus dem Modell: Rhythmus/Frequenz, QT (QTc 420 ms, 460 ms bei K⁺ < 3,6, +40 ms
 - **eICU-CRD Demo 2.0.1** (ODbL 1.0; nur abgeleitete Kennzahlen): Aufnahmewerte erste 6 h. Sepsis (n = 327 Aufenthalte): Laktat 2,0 [1,5–3,1], pH 7,34, HCO3 22,2, Na 138, Cl 105, K 4,05. AECOPD (n = 92): PaCO2 53 [40–71], HCO3 28,2, Cl 101. → Chloridmodell (AG 10). Intensiv-Aufnahme, nach Notaufnahme-Therapie; die Fälle des Simulators sind auf höheren Stufen bewusst schwerer.
 - **Propofol:** Eleveld DJ et al., Br J Anaesth 2018, doi:10.1016/j.bja.2018.01.018 (Parameter wie im R-Paket tci 0.2.1 implementiert). Bolus 2 mg/kg, 35 J/70 kg: Ce ≥ C50 von ca. 2 bis 4,7 min; Simulator ce ≥ 0,4 von 34 s bis 4,7 min (Dauer passend; Wirkbeginn klinisch schneller als der BIS-basierte ke0). Neu: Altersfaktor exp(0,012·(Alter−35)).
 - **Nicht verwendet:** CapnoBase (Lizenz laut README nur „free to use for research“ – kommerzielle Nutzung ungeklärt), Challenge 2015 (GPL-3), HF_Lung/CirCor (aktuell kein Modellbezug), EKG-Datenbanken (eigenes Projekt: Abgleich der 12-Kanal-Synthese).
+
+
+## SOAP ME und DOPES/HANDS (0.19.0)
+- Merkhilfen nach notfallguru.de (Atemwegsmanagement + Notfallnarkose; Beatmungsnotfall), vom Projektverantwortlichen vorgegeben. Didaktische Struktur, keine Leitlinie.
+- SOAP ME wird beim ersten Intubationsversuch festgehalten; O (Präoxygenierung) wird gemessen (≥ 2 min FiO2 ≥ 0,9 oder PAO2 ≥ 300). Einzige physiologische Wirkung: Lagerung P → FRC ×1,1 bis zur Intubation (**Kalibrierung**, nicht gegen Studiendaten geprüft).
+- DOPES-Ursachen und Modellwirkung (**Kalibrierung**): E – Respirator liefert FiO2 0,21, behoben durch „Gerät prüfen“; Handbeatmung überbrückt. S-Stomach – Compliance ×0,65, behoben durch Magensonde. S-Sedation – Zusatzwiderstand 12 cmH2O/(l/s) bei Hypnose < 0,6 ohne Relaxierung (Sedierungsperfusor leer), behoben durch Hypnotikum. D/O/P wie bisher (Extubation, Sekret, Spannungspneumothorax).
+- Heparin: ESC 2023 Guidelines for the management of acute coronary syndromes, doi:10.1093/eurheartj/ehad191, Dosistabelle UFH 70–100 IE/kg i. v. Bolus.

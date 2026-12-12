@@ -379,7 +379,7 @@ const SCENARIOS = {
       criteria: [
         { id: 'airway', label: 'Atmung stabil – spontan (O2/NIV) ohne Versagenszeichen oder intubiert', hint: 'Versagenszeichen: AF > 30, VTe > 9,5 ml/kg PBW bei P/F ≤ 200, zunehmende Erschöpfung, GCS < 13, SpO2 < 88 %', metric: 'respStable', equals: true },
         { id: 'spo2', label: 'SpO2 ≥ 88 %', metric: 'spo2', min: 88,
-          byLevel: { 4: { when: 'proneNonResponder', min: 84, label: 'SpO2 ≥ 84 % (refraktäre Hypoxämie)', reason: 'Trotz FiO2 1,0, angepasstem PEEP, lungenprotektiver Beatmung und Bauchlage bessert sich die Oxygenierung bei diesem Patienten nicht (Bauchlage-Non-Responder). Mehr ist konventionell nicht erreichbar. Klinisch wäre jetzt eine ECMO zu prüfen (Kontakt zum ECMO-Zentrum; Kriterien z. B. nach EOLIA), die im Simulator nicht zur Verfügung steht.' } } },
+          byLevel: { 4: { when: 'proneNonResponder', min: 84, label: 'SpO2 ≥ 84 % (refraktäre Hypoxämie)', reason: 'Trotz FiO2 1,0, angepasstem PEEP, lungenprotektiver Beatmung und Bauchlage bessert sich die Oxygenierung bei diesem Patienten nicht (Bauchlage-Non-Responder). Mehr ist mit den im Simulator verfügbaren Maßnahmen nicht erreichbar; das Ziel wurde deshalb abgesenkt.' } } },
         { id: 'map', label: 'MAP ≥ 65 mmHg', metric: 'map', min: 65 },
         { id: 'vt', label: 'VT ≤ 8 ml/kg PBW', metric: 'vtPerKg', max: 8 },
         { id: 'pplat', label: 'Pplat ≤ 30 cmH2O', metric: 'pplat', max: 30 },
@@ -407,6 +407,7 @@ const SCENARIOS = {
   },
 
   copd_hypercapnia: {
+    dopes: 'stomach', // Beatmungsnotfall auf Stufe 4 (DOPES/HANDS), 6 min nach Intubation
     id: 'copd_hypercapnia',
     title: 'COPD-Exazerbation mit hyperkapnischem Versagen',
     caseTitle: 'Zunehmende Atemnot und Somnolenz', // neutrale Bezeichnung ohne Diagnose (Stufe 3–4)
@@ -540,6 +541,7 @@ const SCENARIOS = {
   },
 
   polytrauma_shock: {
+    dopes: 'equipment', // Beatmungsnotfall auf Stufe 4 (DOPES/HANDS), 6 min nach Intubation
     id: 'polytrauma_shock',
     title: 'Polytrauma mit hämorrhagischem Schock',
     caseTitle: 'Schockraum nach Verkehrsunfall', // neutrale Bezeichnung ohne Diagnose (Stufe 3–4)
@@ -669,6 +671,7 @@ const SCENARIOS = {
     ],
   },
   vf_acs: {
+    dopes: 'pressing', // Beatmungsnotfall auf Stufe 4 (DOPES/HANDS), 6 min nach Intubation
     id: 'vf_acs',
     title: 'Kammerflimmern bei akutem Koronarsyndrom (innerklinischer Stillstand)',
     caseTitle: 'Brustschmerz in der Notaufnahme', // neutrale Bezeichnung ohne Diagnose (Stufe 3–4)
@@ -901,9 +904,9 @@ const DRUG_CATALOG = [
     prep: 'Trockensubstanz 500 mg, gelöst', onset: 'sofort',
     info: 'Ladedosis 150–300 mg p. o. bzw. 75–250 mg i. v., wenn eine orale Gabe nicht möglich ist (ESC 2023).',
     model: 'Keine Wirkung auf die Kreislaufstabilisierung im Modell; zählt als leitliniengerechte Therapie.' },
-  { id: 'heparin_iv', group: 'acs', name: 'Heparin (unfraktioniert)', route: 'i. v.', unit: 'IE', std: 5000, min: 1000, max: 10000, step: 1000,
+  { id: 'heparin_iv', group: 'acs', name: 'Heparin (unfraktioniert)', route: 'i. v.', unit: 'IE', std: 7000, min: 1000, max: 12000, step: 500,
     prep: '5000 IE/ml', onset: 'sofort',
-    info: 'Antikoagulation bei STEMI vor/zur primären PCI. Gewichtsadaptierte Bolusdosis nach ESC 2023 bitte im Original prüfen (in diesem Simulator nicht verifiziert).',
+    info: 'Antikoagulation bei STEMI vor/zur primären PCI: Bolus 70–100 IE/kg i. v. (ESC 2023, Dosistabelle; doi:10.1093/eurheartj/ehad191). Im Debriefing wird die Dosis pro kg geprüft.',
     model: 'Keine Wirkung auf die Kreislaufstabilisierung im Modell; zählt als leitliniengerechte Therapie.' },
   // --- Analgesie (Ergänzung)
   { id: 'fentanyl_iv', group: 'analg', name: 'Fentanyl', route: 'i. v.', unit: 'µg', std: 50, min: 25, max: 200, step: 25,
@@ -1271,7 +1274,7 @@ const FLUID_NAMES = { crystalloid: 'Kristalloid', prbc: 'Erythrozytenkonzentrat'
 const FLUID_SHORT = { crystalloid: 'Kristalloid', prbc: 'EK', ffp: 'FFP', plt: 'TK' };
 
 /** Version der Engine (für Feedback und Debriefing). */
-const ENGINE_VERSION = '0.18.0';
+const ENGINE_VERSION = '0.19.0';
 
 class Simulation {
   constructor(scenarioOrId, level = 1, { seed = 1, warmupSec = 900, access = null } = {}) {
@@ -1395,6 +1398,12 @@ class Simulation {
     this.history = [];
     this.crit = { ptx: [], arrests: [], failedIntubations: [], roscs: [] };
     this.coag = this._initCoag();
+    // SOAP ME (Vorbereitung Notfallintubation) und DOPES/HANDS (Beatmungsnotfall)
+    this.soapme = { S: null, A: null, P: null, M: null, E: null, atIntubation: null };
+    this.positioned = false;
+    this.ventEmerg = null; // { kind, at, steps: {H,A,N,D,S}, resolvedAt }
+    this.ventFault = null; // aktive neue Ursache: equipment | pressing | stomach
+    this.gastricTube = false;
     // Gefäßzugang: ab Stufe 3 Aufgabe der Lernenden (Stufe 1–2: Zugang vorhanden). Option `access` für Tests.
     {
       // Alle Stufen: Zugang muss gelegt werden (Stufe 1–2: Standard-PVK 18 G; Stufe 1 gelingt immer,
@@ -1445,6 +1454,8 @@ class Simulation {
   }
 
   get fio2() {
+    // Geräteausfall (DOPES „E“): Druckgasversorgung O2 ausgefallen – der Respirator liefert nur Raumluft
+    if (this.ventFault?.kind === 'equipment' && this.airway === 'tube' && ['VC', 'PC', 'PSV'].includes(this.settings.mode)) return 0.21;
     if (this.settings.mode !== 'OFF' || this.airway === 'tube') return this.settings.fio2;
     const o = parseO2(this.o2Device);
     return o ? +O2_SYSTEMS[o.system].fio2(o.flow).toFixed(2) : 0.21;
@@ -1498,7 +1509,8 @@ class Simulation {
 
   _compliance() {
     const ptxFactor = this.ptx.active ? 1 - Math.min(0.4, this._ptxProg() * 0.4) : 1;
-    return this.p.complianceOpen * (1 - this.p.recruitable * (1 - this.resp.recruitFrac)) * ptxFactor;
+    const stomach = this.ventFault?.kind === 'stomach' ? 0.65 : 1; // Magenüberblähung: Zwerchfellhochstand (Kalibrierung)
+    return this.p.complianceOpen * (1 - this.p.recruitable * (1 - this.resp.recruitFrac)) * ptxFactor * stomach;
   }
 
   /** Anteil des reversiblen Atemwegswiderstands, der durch Inhalation aufgehoben ist (0..1). */
@@ -1514,12 +1526,12 @@ class Simulation {
 
   _rInsp() {
     const rev = 1 - (this.p.rReversible ?? 0) * this.bronchodilation;
-    return this.p.rInsp * rev + (this.airway === 'tube' ? K.rTube : 0) + this.resp.rAdd + this._upperAirwayR();
+    return this.p.rInsp * rev + (this.airway === 'tube' ? K.rTube : 0) + this.resp.rAdd + this._pressR() + this._upperAirwayR();
   }
 
   _rExp() {
     const rev = 1 - (this.p.rReversible ?? 0) * this.bronchodilation;
-    return this.p.rExp * rev + (this.airway === 'tube' ? K.rTube : 0) + this.resp.rAdd + this._upperAirwayR();
+    return this.p.rExp * rev + (this.airway === 'tube' ? K.rTube : 0) + this.resp.rAdd + this._pressR() + this._upperAirwayR();
   }
 
   /** Grad der Verlegung der oberen Atemwege bei Bewusstseinsminderung (0..1): Zurückfallen der Zunge, Schnarchen. */
@@ -1572,6 +1584,60 @@ class Simulation {
   _openingFraction(palvMax) {
     if (this.p.recruitable <= 0) return 1;
     return 1 / (1 + Math.exp(-(palvMax - (this.p.pClose50 + this.p.openingOffset)) / 3));
+  }
+
+  /** Zusatzwiderstand durch Pressen/Husten bei zu flacher Narkose (DOPES „S“, Kalibrierung). */
+  _pressR() {
+    return this.ventFault?.kind === 'pressing' && !this.paralyzed ? 12 : 0;
+  }
+
+  static get DOPES() {
+    return {
+      dislocation: { letter: 'D', label: 'Dislokation (akzidentelle Extubation)' },
+      obstruction: { letter: 'O', label: 'Obstruktion (Sekretverlegung des Tubus)' },
+      patient: { letter: 'P', label: 'Patient (Spannungspneumothorax)' },
+      equipment: { letter: 'E', label: 'Equipment (Ausfall der O2-Druckgasversorgung am Respirator)' },
+      stomach: { letter: 'S', label: 'Stomach (Magenüberblähung nach Maskenbeatmung)' },
+      pressing: { letter: 'S', label: 'Sedation (Pressen bei zu flacher Narkose)' },
+    };
+  }
+
+  /** Beatmungsnotfall beginnen (Ereignis oder Trainer). Neue Ursachen wirken über ventFault. */
+  _startVentEmergency(kind) {
+    if (this.ventEmerg && this.ventEmerg.resolvedAt === null) return false;
+    if (['equipment', 'pressing', 'stomach'].includes(kind)) {
+      if (this.airway !== 'tube') return false;
+      this.ventFault = { kind, since: this.t };
+      if (kind === 'pressing') { this.sedationLevel = Math.min(this.sedationLevel ?? 0.5, 0.15); this.drugs.propofol.cp = Math.min(this.drugs.propofol.cp, 0.15); this.drugs.propofol.ce = Math.min(this.drugs.propofol.ce, 0.3); }
+      if (kind === 'stomach') this.gastricTube = false;
+    }
+    this.ventEmerg = { kind, at: this.t, steps: {}, resolvedAt: null };
+    return true;
+  }
+
+  _hands(letter) {
+    const v = this.ventEmerg;
+    if (v && v.resolvedAt === null && v.steps[letter] === undefined) v.steps[letter] = this.t;
+  }
+
+  _updateVentEmergency() {
+    const v = this.ventEmerg;
+    if (!v || v.resolvedAt !== null) return;
+    v.minSpo2 = Math.min(v.minSpo2 ?? 100, Math.round(this.gas.sao2 * 100));
+    const f = this.ventFault;
+    let ok = false;
+    if (v.kind === 'obstruction') ok = this.resp.rAdd <= 0;
+    else if (v.kind === 'patient') ok = !this.ptx.active;
+    else if (v.kind === 'dislocation') ok = this.airway === 'tube';
+    else if (v.kind === 'equipment') ok = !f;
+    else if (v.kind === 'stomach') ok = this.gastricTube;
+    else if (v.kind === 'pressing') ok = this.paralyzed || this.hypnosis > 0.6;
+    if (ok) {
+      v.resolvedAt = this.t;
+      if (f && v.kind !== 'equipment') this.ventFault = null;
+      if (v.kind === 'pressing' && this.sedationLevel < 0.5) this.sedationLevel = 0.5; // Sedierungsperfusor wieder angeschlossen (Ursache: Spritze leer)
+      this._log('info', 'Beatmungsproblem behoben', { hidden: !this.difficulty.hints });
+    }
   }
 
   _propofolAgeFactor() {
@@ -1680,7 +1746,7 @@ class Simulation {
       const ti = Math.min(s.ti, tCycle * 0.8);
       if (r.holdRequest === 'insp' && r.cycleT >= ti && r.cycleT - dt < ti) { r.holdRequest = null; r.hold = { kind: 'insp', left: 2 }; return; }
       const inInsp = r.cycleT < ti;
-      const leak = s.mode === 'BVM' ? 0.75 : 1;
+      const leak = s.mode === 'BVM' && this.airway !== 'tube' ? 0.75 : 1;
       if (inInsp) {
         r.phase = 'insp';
         if (s.mode === 'VC') {
@@ -1890,7 +1956,7 @@ class Simulation {
     // mehrere abgegebene Hübe in einem Patientenzyklus (S/T-Backup): Totraum je Hub
     const nDel = Math.max(1, breath.delivered ?? 1);
     const vd = (this._vdAnat() + this._vdApparatus()) * nDel + this._vdAlvFrac() * vt;
-    const leak = this.settings.mode === 'BVM' ? 0.75 : this.niv ? 0.95 : 1;
+    const leak = this.settings.mode === 'BVM' && this.airway !== 'tube' ? 0.75 : this.niv ? 0.95 : 1;
     const vaInst = (Math.max(0, vt - vd) * 60 * leak) / Math.max(breath.dur, 0.5);
     r.vaBreath = vaInst;
     this.gas.va += (vaInst - this.gas.va) * 0.35;
@@ -2358,7 +2424,7 @@ class Simulation {
 
   _updateGasExchange(dtMin) {
     const g = this.gas;
-    const eelv = this.p.frc + Math.max(this.resp.V, 0) * (this.ventilated ? 1 : 0.2);
+    const eelv = this.p.frc * (this.positioned && this.airway !== 'tube' ? 1.1 : 1) + Math.max(this.resp.V, 0) * (this.ventilated ? 1 : 0.2);
     const PIO2 = pio2(this.fio2);
     const vco2 = this.met.vco2;
     // Im Kreislaufstillstand begrenzt die Lungendurchblutung den CO2-Abtransport (Kalibrierung)
@@ -2905,6 +2971,7 @@ class Simulation {
       }
       if (ev.resolvedBy === 'decompress' && this.ptx.active) return false;
       if (ev.resolvedBy === 'suction' && this.resp.rAdd > 0) return false;
+      if (this.ventEmerg && this.ventEmerg.resolvedAt === null) return false;
       if (ev.resolvedBy === 'rosc' && this.arrest.active) return false;
     }
     return true;
@@ -3242,11 +3309,18 @@ class Simulation {
           : { kind: 'trauma' };
         this._startPtx();
       }
-      if (eff.rAdd) this.resp.rAdd += eff.rAdd;
+      if (eff.rAdd) { this.resp.rAdd += eff.rAdd; if (this.airway === 'tube') this._startVentEmergency('obstruction'); }
       if (eff.arrest && !this.arrest.active) this._startArrest(eff.arrest, 'cardiac', { trainer: true });
       if (eff.residualBleedingAfterControl !== undefined) this.p.residualBleedingAfterControl = eff.residualBleedingAfterControl;
       if (!ev.silent) this._log('event', ev.title, { eventId: ev.id, hidden: !this.difficulty.hints });
     }
+    // DOPES-Ereignis auf Stufe 4 (Szenario-Feld `dopes`), 6 min nach Intubation
+    const dk = this.scenario.dopes;
+    if (dk && this.difficulty.id >= 4 && !this.firedEvents.has('dopes') && this.intubation.intubatedAt >= 0 && this.airway === 'tube' && this.t - this.intubation.intubatedAt >= 360 && !this.arrest.active && !(dk === 'pressing' && this.paralyzed)) {
+      this.firedEvents.add('dopes');
+      if (this._startVentEmergency(dk)) this._log('event', `Beatmungsnotfall: ${Simulation.DOPES[dk].label}`, { eventId: 'dopes', hidden: !this.difficulty.hints });
+    }
+    this._updateVentEmergency();
     if (this.ptx.decompressing >= 0 && this.t >= this.ptx.decompressing) {
       this.ptx.active = false;
       this.ptx.decompressing = -1;
@@ -3586,6 +3660,7 @@ class Simulation {
         return ok(o.system === 'room' ? `O2 beendet (Raumluft)${note}` : `O2: ${sys.label} ${o.flow} l/min (FiO2 ≈ ${sys.fio2(o.flow).toFixed(2).replace('.', ',')})${note}`);
       }
       case 'setVentilator': {
+        if (this.airway === 'tube' && ['VC', 'PC', 'PSV'].includes(a.mode ?? this.settings.mode)) this._hands('N');
         const s = { ...this.settings };
         if (a.mode !== undefined) s.mode = a.mode;
         if (a.nivMode !== undefined) s.nivMode = a.nivMode;
@@ -3652,6 +3727,7 @@ class Simulation {
         if (!(dose > 0)) return fail('Ungültige Dosis');
         // Propofol: Alterseffekt nach Eleveld-PK/PD (BJA 2018, doi:10.1016/j.bja.2018.01.018): Spitzen-Ce/C50 je mg/kg
         // relativ zu 35 J ≈ exp(0,012·(Alter−35)) (20 J 0,82; 65 J 1,44; 80 J 1,71) – Auswertung tools/propofol_eleveld (lokal)
+        if (a.id === 'propofol' || a.id === 'ketamine') this._hands('S');
         if (a.id === 'propofol') this.drugs.propofol.cp += (dose / 2) * this._propofolAgeFactor();
         else if (a.id === 'ketamine') this.drugs.ketamine.cp += dose / 1.0;
         else if (a.id === 'rocuronium') this.drugs.rocuronium.cp += dose / 1.0;
@@ -3811,6 +3887,10 @@ class Simulation {
         const preoxNeed = this.intubation.attempts > 0 ? 60 : 120;
         if (!this.arrest.active && (this.errorTimers._preoxSec ?? 0) < preoxNeed && this.gas.pao2Alv < 300)
           this._recordError('intubationWithoutPreox', `FiO2 ≥ 0,9 nur ${Math.round(this.errorTimers._preoxSec ?? 0)} s, alveolärer PO2 ${Math.round(this.gas.pao2Alv)} mmHg`);
+        if (this.intubation.attempts === 0 && !this.arrest.active) {
+          const O = (this.errorTimers._preoxSec ?? 0) >= 120 || this.gas.pao2Alv >= 300;
+          this.soapme.atIntubation = { t: this.t, S: this.soapme.S, O: O ? this.t : null, A: this.soapme.A, P: this.soapme.P, M: this.soapme.M, E: this.soapme.E };
+        }
         this.intubation.inProgress = true;
         this.intubation.attempts++;
         this.intubation.endsAt = this.t + this.difficulty.intubation.durationSec;
@@ -3909,12 +3989,13 @@ class Simulation {
         const k = a.kind;
         const note = (t) => { this._log('trainer', `Trainer: ${t}`, { hidden: true, action: a }); return { ok: true, message: t }; };
         if (k === 'vf') { if (this.arrest.active) return fail('Bereits Stillstand'); this._startArrest('VF', 'cardiac', { trainer: true }); return note('Kammerflimmern ausgelöst'); }
-        if (k === 'ptx') { if (this.ptx.active) return fail('Spannungspneumothorax bereits aktiv'); this._startPtx(); return note('Spannungspneumothorax ausgelöst'); }
+        if (k === 'ptx') { if (this.ptx.active) return fail('Spannungspneumothorax bereits aktiv'); this._startPtx(); if (this.airway === 'tube') this._startVentEmergency('patient'); return note('Spannungspneumothorax ausgelöst'); }
         if (k === 'bleed') { this.p.bleeding = (this.p.bleeding ?? 0) + 0.1; this.bleedingControlAt = -1; return note('Neue Blutung (ca. 100 ml/min)'); }
-        if (k === 'secretion') { if (this.airway !== 'tube') return fail('Nur bei liegendem Tubus'); this.resp.rAdd += 14; return note('Sekretverlegung des Tubus'); }
+        if (k === 'secretion') { if (this.airway !== 'tube') return fail('Nur bei liegendem Tubus'); this.resp.rAdd += 14; this._startVentEmergency('obstruction'); return note('Sekretverlegung des Tubus'); }
+        if (['equipment', 'pressing', 'stomach'].includes(k)) { if (this.airway !== 'tube') return fail('Nur bei liegendem Tubus'); if (!this._startVentEmergency(k)) return fail('Es läuft bereits ein Beatmungsnotfall'); return note(Simulation.DOPES[k].label); }
         if (k === 'bronchospasm') { this.p.rInsp *= 1.5; this.p.rExp *= 1.8; this.p.rReversible = Math.max(this.p.rReversible ?? 0, 0.45); return note('Bronchospasmus'); }
         if (k === 'vasoplegia') { this.p.svrFactor *= 0.7; return note('Vasoplegie (SVR −30 %)'); }
-        if (k === 'extubation') { if (this.airway !== 'tube') return fail('Nur bei liegendem Tubus'); this.airway = 'none'; this.settings = { ...this.settings, mode: 'OFF' }; return note('Akzidentelle Extubation'); }
+        if (k === 'extubation') { if (this.airway !== 'tube') return fail('Nur bei liegendem Tubus'); this.airway = 'none'; this.settings = { ...this.settings, mode: 'OFF' }; this._startVentEmergency('dislocation'); return note('Akzidentelle Extubation'); }
         return fail('Unbekanntes Trainer-Ereignis');
       }
       case 'sugammadex': {
@@ -3925,6 +4006,7 @@ class Simulation {
         return ok('Sugammadex i. v. – Rocuronium-Wirkung aufgehoben');
       }
       case 'sedation': {
+        if (Number(a.level) >= 0.5) this._hands('S');
         const lvl = Number(a.level);
         if (!(lvl >= 0 && lvl <= 1)) return fail('Ungültiger Sedierungsgrad');
         this.sedationLevel = lvl;
@@ -3993,6 +4075,7 @@ class Simulation {
         return { ok: true, message: '12-Kanal-EKG geschrieben', ecg: spec };
       }
       case 'sono': {
+        this._hands('D');
         const proto = a.protocol === 'rush' ? 'rush' : 'efast';
         const f = this.sonography(proto);
         this.sonoDone ??= {};
@@ -4007,6 +4090,46 @@ class Simulation {
         this._log('exam', `Untersuchung ${names[a.region]}`, { findings: f, action: a });
         return { ok: true, message: f.join(' · '), findings: f };
       }
+      case 'prep': {
+        // SOAP ME – Vorbereitung der Notfallintubation (Suction, Oxygen, Airway-Plan, Position, Medication, Equipment/etCO2)
+        const items = { S: 'Absaugung bereit und getestet', A: 'Atemwegsplan A-B-C besprochen (Videolaryngoskop, supraglottischer Atemweg, Koniotomie-Set)', P: 'Lagerung: Oberkörper 20–30° hoch, Kopf in Schnüffelposition', M: 'Medikamente aufgezogen: Hypnotikum, Relaxans, Katecholamin (Push-dose/Perfusor) bereit', E: 'Equipment geprüft: Tubus mit Führungsstab, Cuff-Spritze, Beatmungsgerät, Kapnographie (etCO2)' };
+        const k = a.item;
+        if (!items[k]) return fail('Unbekannter Vorbereitungspunkt');
+        if (this.soapme[k] === null) this.soapme[k] = this.t;
+        if (k === 'P') this.positioned = true;
+        return ok(`SOAP ME – ${k}: ${items[k]}`);
+      }
+      case 'handBag': {
+        // HANDS „H“: vom Respirator trennen, mit Beutel und FiO2 1,0 von Hand beatmen; hören, sehen, fühlen
+        if (this.airway !== 'tube') return fail('Handbeatmung über Tubus nur bei liegendem Tubus – sonst Beutel-Masken-Beatmung');
+        this._hands('H');
+        this.settings = { ...this.settings, mode: 'BVM', fio2: 1, pinsp: this.settings.pinsp ?? 15, rr: Math.min(this.settings.rr ?? 12, 12) };
+        const f = this.ventFault?.kind, find = [];
+        if (this.resp.rAdd > 0) find.push('Beutel geht schwer, kaum Thoraxhebung, Rasseln über der Trachea');
+        if (this.ptx.active) find.push('einseitig abgeschwächtes Atemgeräusch, Beutel zunehmend schwer');
+        if (f === 'stomach') find.push('Beutel geht schwer, Abdomen gebläht und tympanitisch');
+        if (f === 'pressing') find.push('Patient presst und hustet gegen den Beutel, Abwehrbewegungen');
+        if (f === 'equipment') find.push('Beutel geht leicht, Thorax hebt sich seitengleich – SpO2 erholt sich unter Handbeatmung: Ursache eher am Gerät');
+        if (!find.length) find.push('Beutelbeatmung unauffällig, seitengleiches Atemgeräusch');
+        return ok(`Handbeatmung über Tubus mit FiO2 1,0: ${find.join('; ')}`);
+      }
+      case 'gastricTube': {
+        this._hands('A');
+        if (this.gastricTube) return ok('Magensonde liegt bereits');
+        this.gastricTube = true;
+        const had = this.ventFault?.kind === 'stomach';
+        if (had) this.ventFault = null;
+        return ok(had ? 'Magensonde gelegt: reichlich Luft entweicht, Abdomen weicher' : 'Magensonde gelegt: wenig Luft, kein relevanter Befund');
+      }
+      case 'ventCheck': {
+        // HANDS „N“: Gerät, Schläuche, Gasversorgung und Einstellungen prüfen
+        this._hands('N');
+        const st = this.settings, l = this.resp.last;
+        const set = `${st.mode}${st.vt ? `, VT ${Math.round(st.vt * 1000)} ml` : ''}${st.pinsp ? `, Pinsp ${st.pinsp}` : ''}, AF ${st.rr}, PEEP ${st.peep}, FiO2 ${(+st.fio2).toFixed(2)}${l ? `, PEEPi ${(l.autoPeep ?? 0).toFixed(0)} cmH2O` : ''}`;
+        if (this.ventFault?.kind === 'equipment') { this.ventFault = null; return ok(`Gerät geprüft: O2-Druckgasversorgung ausgefallen (Anschluss/Zentralversorgung) – auf O2-Flasche umgestellt. Einstellungen: ${set}`); }
+        const ap = (l?.autoPeep ?? 0) > 5 ? ' – Air-Trapping: Exspirationszeit verlängern (AF ↓, Ti ↓)' : '';
+        return ok(`Gerät, Schläuche und Gasversorgung unauffällig. Einstellungen: ${set}${ap}`);
+      }
       case 'suction': {
         if (this.airway !== 'tube') return fail('Endotracheales Absaugen nur bei liegendem Tubus');
         const open = a.system === 'open';
@@ -4015,6 +4138,7 @@ class Simulation {
         const lossFrac = this.p.recruitable > 0 ? (open ? 0.45 : 0.12) : 0;
         r.recruitFrac = Math.max(0, r.recruitFrac * (1 - lossFrac));
         if (open) r.disconnectUntil = this.t + 12;
+        this._hands('A');
         const had = r.rAdd > 0;
         r.rAdd = had ? Math.max(0, r.rAdd - (open ? 14 : 10)) : 0;
         const sec = had ? (r.rAdd > 0 ? 'Sekret teilweise entfernt – ggf. wiederholen' : 'zähes Sekret entfernt, Tubus frei') : 'kaum Sekret';
@@ -4110,6 +4234,7 @@ class Simulation {
         return ok(`Eigene Zielwerte festgelegt (${Object.keys(t).length} von ${quiz.length})`);
       }
       case 'abg': {
+        this._hands('D');
         const values = this._abgValues();
         this.labs.pending.push({ kind: 'abg', drawnAt: this.t, readyAt: this.t + this.difficulty.labDelaySec, values });
         return ok('BGA abgenommen');
@@ -4194,6 +4319,8 @@ class Simulation {
     const ventilated = this.ventilated;
     return {
       t: this.t,
+      soapme: { S: this.soapme.S, A: this.soapme.A, P: this.soapme.P, M: this.soapme.M, E: this.soapme.E, preoxSec: Math.round(this.errorTimers._preoxSec ?? 0) },
+      gastricTube: this.gastricTube,
       tasks: this._checklist().filter((c) => c.applicable).map((c) => ({ ...c, withinSec: this.scenario.completion.checklist.find((x) => x.id === c.id)?.withinSec ?? null })),
       nrs: Math.round(this.nrs),
       access: { required: this.access.required, lines: this.access.lines.map((l) => l.kind), lineNames: this.access.lines.map((l) => this._lineName(l)), capacityMlH: Math.round(this._accessCapacityMlH()), demandMlH: Math.round(this._demandMlH().total), limited: this.access.limited, pressureBag: this.access.pressureBag, pending: this.access.pending ? { kind: this.access.pending.kind, leftSec: Math.max(0, this.access.pending.doneAt - this.t) } : null, failed: this.access.attempts.filter((x) => !x.ok).length },
@@ -4424,6 +4551,8 @@ class Simulation {
       ecgs: (this.ecgs ?? []).map((e) => ({ n: e.n, t: e.t, key: e.key })),
       access: this.access.required ? { lines: this.access.lines.map((l) => ({ kind: l.kind, at: l.at, initial: !!l.initial })), attempts: this.access.attempts } : null,
       guideline: this._guidelineResult(),
+      soapme: this._soapmeResult(),
+      dopes: this._dopesResult(),
       alarms: { changes: this.alarmLog.changes, limits: JSON.parse(JSON.stringify(this.alarmLimits)), outside: Object.fromEntries(Object.entries(this.alarmLog.outside).map(([k, v]) => [k, Math.round(v)])), params: ALARM_PARAMS },
       coag: this.coag ? { components: { ...this.coag.components }, txaAt: this.coag.txaAt, given: { ...this.coag.given }, warming: this.coag.warming, injuryAgoMin: this.coag.injuryAgoMin } : null,
     };
@@ -4433,6 +4562,26 @@ class Simulation {
    * Leitliniengerechte Therapie als sekundäre Lernpunkte (ab Szenario-Mindeststufe): wirken nicht auf die akute
    * Stabilisierung im Modell, werden aber im Debriefing mit Zeitpunkt und Quelle bewertet.
    */
+  /** SOAP ME vor dem ersten Intubationsversuch (Merkhilfe nach notfallguru.de). */
+  _soapmeResult() {
+    const a = this.soapme.atIntubation;
+    if (!a) return null;
+    const lbl = { S: 'Suction – Absaugung bereit', O: 'Oxygen – Präoxygenierung (≥ 2 min FiO2 ≥ 0,9 oder alveolärer PO2 ≥ 300)', A: 'Airway – Plan A-B-C', P: 'Position – Lagerung', M: 'Medication – Narkose und Katecholamin bereit', E: 'Equipment + etCO2' };
+    const items = Object.keys(lbl).map((k) => ({ k, label: lbl[k], done: a[k] !== null && a[k] !== undefined }));
+    return { at: a.t, items, missing: items.filter((x) => !x.done).map((x) => x.k), source: 'Merkhilfe SOAP ME (notfallguru.de, Atemwegsmanagement + Notfallnarkose)' };
+  }
+
+  /** Beatmungsnotfall: Ursache nach DOPES, Vorgehen nach HANDS (Merkhilfen nach notfallguru.de). */
+  _dopesResult() {
+    const v = this.ventEmerg;
+    if (!v) return null;
+    const c = Simulation.DOPES[v.kind];
+    const lbl = { H: 'Hand: Handbeatmung FiO2 1,0 – hören, sehen, fühlen', A: 'Absaugen (ggf. Magensonde)', N: 'Neueinstellung/Prüfung Beatmungsgerät', D: 'Diagnostik (Sono, BGA)', S: 'Sedierung (Bolus)' };
+    const steps = Object.keys(lbl).map((k) => ({ k, label: lbl[k], rel: v.steps[k] !== undefined ? v.steps[k] - v.at : null }));
+    const fix = { dislocation: 'Reintubation (Tubuslage mit Kapnographie bestätigen)', obstruction: 'Absaugen', patient: 'Entlastung des Pneumothorax', equipment: 'Gerät prüfen (Druckgasversorgung) – bis dahin Handbeatmung', stomach: 'Magensonde', pressing: 'Sedierungsbolus und Sedierung fortführen (Perfusor war leer)' };
+    return { letter: c.letter, cause: c.label, at: v.at, resolvedAt: v.resolvedAt, minSpo2: v.minSpo2 ?? null, fix: fix[v.kind], steps, source: 'Merkhilfen DOPES/HANDS (notfallguru.de, Beatmungsnotfall)' };
+  }
+
   _guidelineResult() {
     const g = this.scenario.guideline;
     if (!g || this.difficulty.id < (g.minLevel ?? 99)) return null;
@@ -4453,7 +4602,14 @@ class Simulation {
       bronchodilator: () => ({ at: firstAct((a) => a.type === 'nebulize' || (a.type === 'med' && ['salbutamol_neb', 'combo_neb', 'ipratropium_neb'].includes(a.id))) }),
       noHyperoxia: () => { const hi = this.history.filter((h) => h.spo2 > 96).length * (this.history.length > 1 ? this.history[1].t - this.history[0].t : 10); return { at: hi <= 300 ? 0 : null, note: `SpO2 > 96 % für ${mm(hi)} min` }; },
       aspirin: () => ({ at: firstAct((a) => a.type === 'med' && a.id === 'aspirin_iv') }),
-      heparin: () => ({ at: firstAct((a) => a.type === 'med' && a.id === 'heparin_iv') }),
+      heparin: () => {
+        // ESC 2023 (doi:10.1093/eurheartj/ehad191), Dosistabelle: UFH 70–100 IE/kg i. v. als Bolus
+        const l = acts.find((x) => x.data.action?.type === 'med' && x.data.action.id === 'heparin_iv');
+        if (!l) return { at: null };
+        const ie = Number(l.data.action.dose ?? drugById('heparin_iv').std), perKg = ie / this.patient.weightKg, lo = 70 * this.patient.weightKg, hi = 100 * this.patient.weightKg;
+        const ok = perKg >= 70 - 1e-6 && perKg <= 100 + 1e-6;
+        return { at: l.t, bad: !ok, note: `${Math.round(ie)} IE = ${Math.round(perKg)} IE/kg${ok ? '' : ` – ESC 2023: 70–100 IE/kg (hier ${Math.round(lo / 500) * 500}–${Math.round(hi / 500) * 500} IE)`}` };
+      },
       pci: () => ({ at: this.consults?.pci ?? null }),
       ecg12: () => ({ at: (this.ecgs ?? []).find((e) => this.als.rosc.length && e.t >= this.als.rosc[0])?.t ?? null }),
     };

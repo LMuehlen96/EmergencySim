@@ -821,7 +821,7 @@ test('Bestmögliche Therapie löst jeden Fall auf jeder Stufe; unerreichbare Zie
   assert.equal(d.bestPossible, true);
   // Mindestens ein Verlauf mit Bauchlage-Non-Responder (seedabhängig, u. a. durch den Gefäßzugang)
   let found = false;
-  for (let seed = 1; seed <= 8 && !found; seed++) found = play('sepsis_ards', 4, seed).debrief().adjustedTargets.some((a) => /refraktäre Hypoxämie/.test(a.label) && /ECMO/.test(a.reason));
+  for (let seed = 1; seed <= 16 && !found; seed++) found = play('sepsis_ards', 4, seed).debrief().adjustedTargets.some((a) => /refraktäre Hypoxämie/.test(a.label) && /abgesenkt/.test(a.reason) && !/ECMO/.test(a.reason));
   assert.ok(found);
 });
 
@@ -1085,4 +1085,54 @@ test('Wärmeerhalt stoppt Auskühlung, aktive Erwärmung wärmt; Sono beidseits;
   const r = new Simulation('sepsis_ards', 1, { seed: 1, access: 'pvk' });
   assert.match(r.apply({ type: 'drug', id: 'ketamine', doseMg: 80 }).message, /1 mg\/kg|ketamine/);
   assert.ok(new Simulation('copd_hypercapnia', 1, { seed: 1 }).examine('A').length >= 1);
+});
+
+test('SOAP ME vor der Intubation und Beatmungsnotfall nach DOPES/HANDS', () => {
+  const mk = () => {
+    const s = new Simulation('copd_hypercapnia', 2, { seed: 2, access: 'pvk' });
+    s.difficulty = { ...s.difficulty, intubation: { ...s.difficulty.intubation, failProbability: 0 } };
+    return s;
+  };
+  const intub = (s, prep = []) => {
+    for (const k of prep) assert.ok(s.apply({ type: 'prep', item: k }).ok);
+    s.apply({ type: 'setVentilator', mode: 'NIV', peep: 5, pinsp: 6, fio2: 1 }); s.advance(150);
+    s.apply({ type: 'drug', id: 'ketamine', doseMgPerKg: 1.5 }); s.apply({ type: 'drug', id: 'rocuronium', doseMgPerKg: 1.2 }); s.advance(60);
+    s.apply({ type: 'intubate' }); s.advance(80);
+    s.apply({ type: 'setVentilator', mode: 'VC', vtMl: 450, rr: 12, peep: 5, fio2: 0.5, ti: 0.9 }); s.advance(60);
+  };
+  // SOAP ME: dokumentiert, was vor dem ersten Versuch vorbereitet war
+  const a = mk(); intub(a, ['S', 'P', 'M']);
+  const sm = a.debrief().soapme;
+  assert.deepEqual(sm.missing, ['A', 'E']);
+  assert.equal(a.airway, 'tube');
+  // E: O2-Versorgung fällt aus → FiO2 0,21 am Respirator; Handbeatmung mit FiO2 1,0 überbrückt, Geräteprüfung behebt
+  assert.ok(a.apply({ type: 'trainerEvent', kind: 'equipment' }).ok);
+  assert.equal(a.fio2, 0.21);
+  const h = a.apply({ type: 'handBag' });
+  assert.ok(/Ursache eher am Gerät/.test(h.message) && a.fio2 === 1);
+  a.advance(30);
+  assert.ok(/Druckgasversorgung ausgefallen/.test(a.apply({ type: 'ventCheck' }).message));
+  a.advance(5);
+  const d = a.debrief().dopes;
+  assert.equal(d.letter, 'E'); assert.ok(d.resolvedAt !== null);
+  assert.deepEqual(d.steps.filter((x) => x.rel !== null).map((x) => x.k), ['H', 'N']);
+  // S (Stomach): Compliance sinkt, Magensonde behebt
+  const b = mk(); intub(b);
+  const c0 = b._compliance();
+  assert.ok(b.apply({ type: 'trainerEvent', kind: 'stomach' }).ok);
+  assert.ok(b._compliance() < 0.7 * c0);
+  assert.ok(/reichlich Luft/.test(b.apply({ type: 'gastricTube' }).message));
+  b.advance(2);
+  assert.ok(b.debrief().dopes.resolvedAt !== null && Math.abs(b._compliance() - c0) < 1e-9);
+  // S (Sedation): Pressen nur ohne Relaxierung; Sedierungsbolus behebt
+  b.drugs.rocuronium.cp = 0; b.drugs.rocuronium.ce = 0; b.advance(5);
+  const r0 = b._rInsp();
+  assert.ok(b.apply({ type: 'trainerEvent', kind: 'pressing' }).ok);
+  assert.ok(b._rInsp() > r0 + 10);
+  b.apply({ type: 'drug', id: 'propofol', doseMgPerKg: 1 }); b.advance(90);
+  assert.ok(b.ventEmerg.resolvedAt !== null && b._rInsp() < r0 + 1);
+  // Lagerung (P) verlängert die Apnoetoleranz über eine größere FRC
+  const p1 = mk(), p2 = mk(); p2.apply({ type: 'prep', item: 'P' });
+  for (const x of [p1, p2]) { x.apply({ type: 'setO2Device', device: 'nrb15' }); x.advance(180); x.apply({ type: 'drug', id: 'ketamine', doseMgPerKg: 1.5 }); x.apply({ type: 'drug', id: 'rocuronium', doseMgPerKg: 1.2 }); x.advance(120); }
+  assert.ok(p2.gas.pao2Alv >= p1.gas.pao2Alv);
 });

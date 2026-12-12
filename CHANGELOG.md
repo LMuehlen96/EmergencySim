@@ -1,5 +1,12 @@
 # Änderungsprotokoll
 
+## 0.19.0 – 12.12.2026
+- **SOAP ME** (Vorbereitung Notfallintubation, Merkhilfe notfallguru.de) im Reiter Narkose: S Absaugung, O Präoxygenierung (gemessen), A Atemwegsplan, P Lagerung, M Medikamente/Katecholamin, E Equipment + etCO2. Stand beim ersten Versuch im Debriefing. Lagerung (Oberkörper hoch) vergrößert die FRC vor der Intubation um 10 % (Kalibrierung).
+- **Beatmungsnotfall nach DOPES/HANDS** (Merkhilfen notfallguru.de): neue Ursachen E (Ausfall der O2-Druckgasversorgung: Respirator liefert FiO2 0,21), S-Stomach (Magenüberblähung: Compliance −35 %), S-Sedation (Pressen bei zu flacher Narkose, nur ohne Relaxierung). Bestehende Ereignisse zählen als D (Extubation), O (Sekret), P (Pneumothorax). HANDS-Leiste am Beatmungsgerät: Handbeatmung mit Befund (hören/sehen/fühlen), Absaugen, Magensonde, Gerät prüfen, Sono, BGA, Sedierungsbolus. Stufe 4: COPD Magenüberblähung, Trauma O2-Ausfall, VF Pressen – je 6 min nach Intubation. Debriefing mit Ursache, Zeit bis zur Lösung, SpO2-Minimum und HANDS-Zeitpunkten; Fall erst gelöst, wenn das Problem behoben ist.
+- **Heparin:** Bolus 70–100 IE/kg nach ESC 2023 (Dosistabelle), Standard 7000 IE; Dosis pro kg wird im Debriefing geprüft.
+- **ECMO** aus dem Debriefing entfernt (Recherche offen); Sepsis Stufe 4 Non-Responder: Ziel SpO2 ≥ 84 % bleibt als abgesenktes Ziel mit Begründung.
+- Beutelbeatmung über Tubus ohne Maskenleck.
+
 ## 0.18.0 – 12.12.2026
 - **etCO2 bei COPD:** Neuer Parameter `etco2VdShare` (COPD 0,65): Bei steiler Phase III erfasst etCO2 langsame Kompartimente teilweise. Beatmete COPD jetzt PaCO2−etCO2 23 mmHg (Stufe 1, PaCO2 70) bzw. 34 mmHg (Stufe 3, PaCO2 92) statt 36/53. Referenz: Tyagi 2021 (beatmete AECOPD, n = 100: PaCO2 75,5, etCO2 48,7 mmHg; Bias −19,4, LoA −40 bis 1,1).
 - **Propofol altersabhängig:** Wirkstärke je mg/kg ×exp(0,012·(Alter−35)) nach Eleveld-PK/PD (BJA 2018): 62 J ×1,38, 71 J ×1,54. Ältere Patienten brauchen weniger Propofol, Standarddosis wirkt stärker und länger.

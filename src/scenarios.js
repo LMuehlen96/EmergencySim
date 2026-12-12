@@ -158,7 +158,7 @@ export const SCENARIOS = {
       criteria: [
         { id: 'airway', label: 'Atmung stabil – spontan (O2/NIV) ohne Versagenszeichen oder intubiert', hint: 'Versagenszeichen: AF > 30, VTe > 9,5 ml/kg PBW bei P/F ≤ 200, zunehmende Erschöpfung, GCS < 13, SpO2 < 88 %', metric: 'respStable', equals: true },
         { id: 'spo2', label: 'SpO2 ≥ 88 %', metric: 'spo2', min: 88,
-          byLevel: { 4: { when: 'proneNonResponder', min: 84, label: 'SpO2 ≥ 84 % (refraktäre Hypoxämie)', reason: 'Trotz FiO2 1,0, angepasstem PEEP, lungenprotektiver Beatmung und Bauchlage bessert sich die Oxygenierung bei diesem Patienten nicht (Bauchlage-Non-Responder). Mehr ist konventionell nicht erreichbar. Klinisch wäre jetzt eine ECMO zu prüfen (Kontakt zum ECMO-Zentrum; Kriterien z. B. nach EOLIA), die im Simulator nicht zur Verfügung steht.' } } },
+          byLevel: { 4: { when: 'proneNonResponder', min: 84, label: 'SpO2 ≥ 84 % (refraktäre Hypoxämie)', reason: 'Trotz FiO2 1,0, angepasstem PEEP, lungenprotektiver Beatmung und Bauchlage bessert sich die Oxygenierung bei diesem Patienten nicht (Bauchlage-Non-Responder). Mehr ist mit den im Simulator verfügbaren Maßnahmen nicht erreichbar; das Ziel wurde deshalb abgesenkt.' } } },
         { id: 'map', label: 'MAP ≥ 65 mmHg', metric: 'map', min: 65 },
         { id: 'vt', label: 'VT ≤ 8 ml/kg PBW', metric: 'vtPerKg', max: 8 },
         { id: 'pplat', label: 'Pplat ≤ 30 cmH2O', metric: 'pplat', max: 30 },
@@ -186,6 +186,7 @@ export const SCENARIOS = {
   },
 
   copd_hypercapnia: {
+    dopes: 'stomach', // Beatmungsnotfall auf Stufe 4 (DOPES/HANDS), 6 min nach Intubation
     id: 'copd_hypercapnia',
     title: 'COPD-Exazerbation mit hyperkapnischem Versagen',
     caseTitle: 'Zunehmende Atemnot und Somnolenz', // neutrale Bezeichnung ohne Diagnose (Stufe 3–4)
@@ -319,6 +320,7 @@ export const SCENARIOS = {
   },
 
   polytrauma_shock: {
+    dopes: 'equipment', // Beatmungsnotfall auf Stufe 4 (DOPES/HANDS), 6 min nach Intubation
     id: 'polytrauma_shock',
     title: 'Polytrauma mit hämorrhagischem Schock',
     caseTitle: 'Schockraum nach Verkehrsunfall', // neutrale Bezeichnung ohne Diagnose (Stufe 3–4)
@@ -448,6 +450,7 @@ export const SCENARIOS = {
     ],
   },
   vf_acs: {
+    dopes: 'pressing', // Beatmungsnotfall auf Stufe 4 (DOPES/HANDS), 6 min nach Intubation
     id: 'vf_acs',
     title: 'Kammerflimmern bei akutem Koronarsyndrom (innerklinischer Stillstand)',
     caseTitle: 'Brustschmerz in der Notaufnahme', // neutrale Bezeichnung ohne Diagnose (Stufe 3–4)

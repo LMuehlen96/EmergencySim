@@ -108,9 +108,9 @@ export const DRUG_CATALOG = [
     prep: 'Trockensubstanz 500 mg, gelöst', onset: 'sofort',
     info: 'Ladedosis 150–300 mg p. o. bzw. 75–250 mg i. v., wenn eine orale Gabe nicht möglich ist (ESC 2023).',
     model: 'Keine Wirkung auf die Kreislaufstabilisierung im Modell; zählt als leitliniengerechte Therapie.' },
-  { id: 'heparin_iv', group: 'acs', name: 'Heparin (unfraktioniert)', route: 'i. v.', unit: 'IE', std: 5000, min: 1000, max: 10000, step: 1000,
+  { id: 'heparin_iv', group: 'acs', name: 'Heparin (unfraktioniert)', route: 'i. v.', unit: 'IE', std: 7000, min: 1000, max: 12000, step: 500,
     prep: '5000 IE/ml', onset: 'sofort',
-    info: 'Antikoagulation bei STEMI vor/zur primären PCI. Gewichtsadaptierte Bolusdosis nach ESC 2023 bitte im Original prüfen (in diesem Simulator nicht verifiziert).',
+    info: 'Antikoagulation bei STEMI vor/zur primären PCI: Bolus 70–100 IE/kg i. v. (ESC 2023, Dosistabelle; doi:10.1093/eurheartj/ehad191). Im Debriefing wird die Dosis pro kg geprüft.',
     model: 'Keine Wirkung auf die Kreislaufstabilisierung im Modell; zählt als leitliniengerechte Therapie.' },
   // --- Analgesie (Ergänzung)
   { id: 'fentanyl_iv', group: 'analg', name: 'Fentanyl', route: 'i. v.', unit: 'µg', std: 50, min: 25, max: 200, step: 25,

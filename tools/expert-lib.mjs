@@ -157,7 +157,23 @@ export const EXPERT = Object.fromEntries(Object.entries(EXPERT_RAW).map(([k, mk]
   if (!s.access.lines.length) s.advance = (sec) => { let left = sec; while (left > 0) { const d = Math.min(10, left); origAdv(d); left -= d; tryAccess(); if (s.access.lines.length) { while (queue.length) orig(queue.shift()); if (left > 0) origAdv(left); s.advance = origAdv; break; } } return s; };
   tryAccess();
   const step = mk(s);
+  // Beatmungsnotfall (DOPES): Vorgehen nach HANDS – Hand (Beutel, FiO2 1,0), Absaugen/Magensonde, Gerät prüfen, Sedierung; danach zurück an den Respirator
+  let saved = null;
+  const hands = () => {
+    const v = s.ventEmerg;
+    if (!v || v.resolvedAt !== null || s.airway !== 'tube') {
+      if (saved && s.airway === 'tube' && !s.arrest.active) orig({ type: 'setVentilator', ...saved });
+      saved = null; return false;
+    }
+    if (!saved) { const st = s.settings; saved = { mode: st.mode === 'BVM' ? 'VC' : st.mode, vtMl: Math.round((st.vt ?? 0.4) * 1000), pinsp: st.pinsp, rr: st.rr, peep: st.peep, fio2: st.fio2, ti: st.ti }; orig({ type: 'handBag' }); }
+    if (s.resp.rAdd > 0) orig({ type: 'suction', system: 'closed' });
+    if (s.ventFault?.kind === 'stomach') orig({ type: 'gastricTube' });
+    if (s.ventFault?.kind === 'equipment') orig({ type: 'ventCheck' });
+    if (s.ventFault?.kind === 'pressing') orig({ type: 'drug', id: 'propofol', doseMgPerKg: 0.5 });
+    return s.ventEmerg.resolvedAt === null && !['patient', 'dislocation'].includes(v.kind);
+  };
   return () => {
+    if (hands()) return;
     tryAccess();
     if (s.access.lines.length) while (queue.length) orig(queue.shift());
     step();
