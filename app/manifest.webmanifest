@@ -1,0 +1,12 @@
+{
+  "name": "EmergencyMasters",
+  "short_name": "EMasters",
+  "description": "Lernkosmos Notfallmedizin: Masters, Simulator, Skilltraining, Logbuch, Kompetenzprofil (Prototyp)",
+  "lang": "de",
+  "start_url": "./#start",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0d1114",
+  "theme_color": "#0d1114",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
