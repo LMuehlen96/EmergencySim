@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as C from '../app/core.js';
+import * as T from '../app/trust.js';
 
 const today = '2026-12-16';
 
@@ -28,22 +29,77 @@ test('Logbuch: Reihenfolge wird erzwungen', () => {
   assert.throws(() => C.transition(e, 'mental', { today }), /Theorie/);
   e = C.transition(e, 'read', { today });
   e = C.transition(e, 'mental', { today, selfRating: 3 });
-  e = C.transition(e, 'request', { today });
+  e = C.transition(e, 'request', { today, nonce: 'N0' });
   assert.equal(e.state, 'angefragt');
 });
 
-test('Logbuch: keine Selbstfreigabe, PIN und Checkliste nötig', () => {
+// Ende-zu-Ende: Leitung → Teacher-Zertifikat → Anfrage → signierte Freigabe → Prüfung
+const IT = 1000; // PBKDF2-Iterationen nur im Test abgesenkt
+async function setup() {
+  const admin = await T.adminSetup('ZNA Test', 'leitung-pin', IT);
+  let teacher = await T.teacherSetup('Dr. T', 'OÄ', 'teach1', IT);
+  const treq = T.fromCode(T.certRequestCode(teacher));
+  const cert = await T.issueCert(admin, treq, { pin: 'leitung-pin', scopes: ['tourniquet'], exp: '2028-12-16', today });
+  teacher = T.acceptCert(teacher, T.fromCode(T.toCode(cert)));
+  const anchor = await T.importAnchor(T.fromCode(T.anchorCode(admin)));
+  return { admin, teacher, anchor, cert };
+}
+const sk = C.SKILLS.find((s) => s.id === 'tourniquet');
+const allOk = Object.fromEntries(sk.checklist.map((c) => [c.id, 'ok']));
+
+test('Signierte Freigabe: gültig, übernehmbar, Stufe-2-Logik', async () => {
+  const { teacher, anchor } = await setup();
   let e = C.newLogEntry('tourniquet', today, 'x2');
-  for (const a of ['read', 'mental', 'request']) e = C.transition(e, a, { today });
-  const teacher = { id: 't1', name: 'T. Eacher' };
-  assert.throws(() => C.transition(e, 'approve', { today, teacher: { id: 'u1', name: 'Ich' }, learnerId: 'u1', pinOk: true }), /selbst/);
-  assert.throws(() => C.transition(e, 'approve', { today, teacher, learnerId: 'u1', pinOk: false }), /PIN/);
-  assert.throws(() => C.transition(e, 'approve', { today, teacher, learnerId: 'u1', pinOk: true, checklist: [true, false] }), /Checkliste/);
-  const ok = C.transition(e, 'approve', { today, teacher, learnerId: 'u1', pinOk: true, checklist: [true, true] });
-  assert.equal(ok.state, 'freigegeben');
+  for (const a of ['read', 'mental']) e = C.transition(e, a, { today });
+  e = C.transition(e, 'request', { today, nonce: 'N1' });
+  const preq = { t: 'preq', v: 1, pid: 'TN-A', skill: 'tourniquet', kind: 'phantom', nonce: 'N1', iat: today, simDoneAt: today, simErrors: 0 };
+  const entry = await T.signEntry(teacher, preq, { pin: 'teach1', items: allOk, grs: 4, date: today, checklist: sk.checklist, today });
+  assert.equal(entry.result, 'bestanden');
+  const rel = T.fromCode(T.toCode({ t: 'release', v: 1, entry, fb: 'gut' }));
+  const check = await T.verifyEntry(rel.entry, anchor, [], 'TN-A');
+  assert.deepEqual(check, { ok: true, r: [] });
+  const done = C.transition(e, 'release', { today, signed: rel.entry, check });
+  assert.equal(done.state, 'freigegeben');
+  assert.equal(done.teacher.name, 'Dr. T');
   assert.equal(e.state, 'angefragt', 'Original bleibt unverändert');
-  const back = C.transition(e, 'return', { today, reason: 'Zeit nicht dokumentiert' });
-  assert.equal(C.transition(back, 'request', { today }).state, 'angefragt');
+});
+
+test('Signierte Freigabe: Fälschung, fremde ID, Widerruf, falscher Skill, falsche PIN', async () => {
+  const { teacher, anchor, cert } = await setup();
+  const preq = { t: 'preq', v: 1, pid: 'TN-A', skill: 'tourniquet', nonce: 'N1' };
+  await assert.rejects(T.signEntry(teacher, preq, { pin: 'falsch', items: allOk, grs: 4, date: today, checklist: sk.checklist, today }), /PIN/);
+  await assert.rejects(T.signEntry(teacher, { ...preq, skill: 'io' }, { pin: 'teach1', items: {}, grs: 4, date: today, checklist: [], today }), /nicht freigeschaltet/);
+  await assert.rejects(T.signEntry(teacher, preq, { pin: 'teach1', items: {}, grs: 4, date: today, checklist: sk.checklist, today }), /alle Punkte/);
+  const entry = await T.signEntry(teacher, preq, { pin: 'teach1', items: allOk, grs: 4, date: today, checklist: sk.checklist, today });
+  assert.equal((await T.verifyEntry({ ...entry, result: 'bestanden', grs: 5 }, anchor, [], 'TN-A')).ok, false, 'veränderter Eintrag');
+  assert.equal((await T.verifyEntry(entry, anchor, [], 'TN-B')).ok, false, 'andere Teilnehmer-ID');
+  assert.equal((await T.verifyEntry(entry, anchor, [cert.id], 'TN-A')).ok, false, 'widerrufen');
+  const other = await T.importAnchor({ t: 'anchor', org: 'X', pub: (await T.adminSetup('X', 'pinpinpin', IT)).pub });
+  assert.equal((await T.verifyEntry(entry, other, [], 'TN-A')).ok, false, 'fremde Leitung');
+  // Übernahme verlangt gültige Prüfung und passende Anfrage
+  let e = C.newLogEntry('tourniquet', today, 'x3');
+  for (const a of ['read', 'mental']) e = C.transition(e, a, { today });
+  assert.throws(() => C.transition(e, 'request', { today }), /Kennung/);
+  e = C.transition(e, 'request', { today, nonce: 'ANDERS' });
+  assert.throws(() => C.transition(e, 'release', { today, signed: entry, check: { ok: true, r: [] } }), /anderen Anfrage/);
+  assert.throws(() => C.transition(e, 'release', { today, signed: entry, check: { ok: false, r: ['x'] } }), /ungültig/);
+  assert.throws(() => C.transition({ ...e, nonce: 'N1' }, 'release', { today, signed: entry, check: { ok: true, r: [] }, ownTeacherPub: teacher.pub }), /selbst/);
+});
+
+test('Bestehensregel: kritischer Punkt, mehr als 2 Mängel, Gesamteindruck', () => {
+  const ok = { ...allOk };
+  assert.equal(T.resultFor(sk.checklist, { ...ok, c2: 'nok' }, 5).result, 'nicht bestanden');
+  assert.equal(T.resultFor(sk.checklist, { ...ok, c1: 'nok', c4: 'nok' }, 4).result, 'bestanden');
+  assert.equal(T.resultFor(sk.checklist, { ...ok, c1: 'nok', c4: 'nok', c5: 'nok' }, 4).result, 'nicht bestanden');
+  assert.equal(T.resultFor(sk.checklist, ok, 2).result, 'nicht bestanden');
+});
+
+test('Widerrufsliste nur von der eigenen Leitung', async () => {
+  const { admin, anchor, cert } = await setup();
+  admin.revoked.push(cert.id);
+  const rv = await T.signRevocation(admin, 'leitung-pin', today);
+  assert.deepEqual(await T.importRevocation(rv, anchor), [cert.id]);
+  await assert.rejects(T.importRevocation({ ...rv, ids: [] }, anchor), /nicht von der eigenen/);
 });
 
 test('Stufe 2 erst, wenn alle Skills des Patches freigegeben sind', () => {
@@ -76,14 +132,18 @@ test('Patientendaten im Freitext werden erkannt', () => {
   assert.ok(C.checkPersonalData('Zimmer 12').length === 1);
 });
 
-test('Teilen mit Leitung enthält nur Stufen und Ablaufdaten', () => {
+test('Nachweis enthält nur Stufen, Ablauf und signierte Einträge', () => {
   const s = C.emptyState();
   s.profile.displayName = 'Test';
-  s.log.push({ skillId: 'x', note: 'geheim' });
+  s.log.push({ skillId: 'x', note: 'geheim', feedback: 'auch geheim', signed: { t: 'entry', skill: 'x' } });
   s.achievements.push({ patch: 'rea', level: 1, date: '2026-12-01', source: 'test' });
-  const out = C.shareSummary(s, today);
-  assert.deepEqual(out.patches, [{ id: 'rea', level: 1, expires: '2028-12-01' }]);
+  const out = C.buildNachweis(s, today);
+  assert.equal(out.t, 'nachweis');
+  assert.match(out.pid, /^TN-/);
+  assert.deepEqual(out.levels, [{ id: 'rea', level: 1, expires: '2028-12-01' }]);
+  assert.equal(out.entries.length, 1);
   assert.ok(!JSON.stringify(out).includes('geheim'));
+  assert.equal(C.level2FromVerified('bleed', [{ skill: 'tourniquet', result: 'bestanden' }]).reached, false);
 });
 
 test('Migration repariert alte oder kaputte Daten', () => {
@@ -91,6 +151,8 @@ test('Migration repariert alte oder kaputte Daten', () => {
   const s = C.migrate({ profile: { displayName: 'A' }, log: 'kaputt' });
   assert.equal(s.profile.displayName, 'A');
   assert.ok(Array.isArray(s.log));
+  assert.match(s.profile.pid, /^TN-/);
+  assert.equal(C.migrate({ teachers: [{}] }).teachers, undefined);
 });
 
 test('Katalog ist in sich stimmig', () => {

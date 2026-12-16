@@ -2,7 +2,7 @@
 // Lehr- und Lernsoftware. Keine Patientendaten, keine Entscheidungshilfe für reale Patienten.
 // Alles lokal: Profil, Logbuch und Freischaltungen liegen im Browser der Person.
 
-export const APP_VERSION = '0.1.0';
+export const APP_VERSION = '0.2.0';
 export const STORAGE_KEY = 'em-hub-v1';
 export const DATA_VERSION = 1;
 
@@ -81,7 +81,8 @@ export const SKILLS = [
     id: 'tourniquet', patch: 'bleed', title: 'Tourniquet an der Extremität', demo: true,
     theory: ['Wann ein Tourniquet statt direkter Kompression?', 'Anlageort, Festziehen bis zum Blutungsstopp, Anlagezeit dokumentieren.', 'Typische Fehler: zu locker (venöse Stauung verstärkt die Blutung), zu spät, Zeit nicht notiert.'],
     mental: ['Du kommst zu einer spritzenden Blutung am Oberschenkel. Was siehst du, was hörst du?', 'Du drückst zuerst direkt auf die Wunde. Spüre den Druck unter deinen Händen.', 'Ein Kollege reicht dir das Tourniquet. Wo legst du es an? Stell dir deine Hände dabei vor.', 'Du ziehst den Knebel, bis die Blutung steht. Woran erkennst du das?', 'Du sagst laut die Uhrzeit an und lässt sie notieren.'],
-    checklist: ['Indikation benannt', 'Anlage proximal der Blutung', 'Festgezogen bis Blutungsstopp', 'Kontrolle der Blutung', 'Anlagezeit dokumentiert'],
+    // Format wie Skilltraining-Prototyp: crit = kritischer Punkt (nicht erfüllt → nicht bestanden)
+    checklist: [{ id: 'c1', t: 'Indikation benannt', crit: false }, { id: 'c2', t: 'Anlage proximal der Blutung', crit: true }, { id: 'c3', t: 'Festgezogen bis Blutungsstopp', crit: true }, { id: 'c4', t: 'Kontrolle der Blutung', crit: false }, { id: 'c5', t: 'Anlagezeit dokumentiert', crit: false }],
   },
   { id: 'packing', patch: 'bleed', title: 'Wound Packing und Druckverband', theory: [], mental: [], checklist: [] },
   { id: 'pelvic', patch: 'bleed', title: 'Beckengurt anlegen', theory: [], mental: [], checklist: [] },
@@ -175,7 +176,8 @@ export function patchStatus(achievements, patchId, today, validityMonths = DEFAU
 
 // ---------- Logbuch ----------
 // Status: entwurf → angefragt → freigegeben | zurueckgegeben (→ angefragt)
-export const LOG_STATES = { entwurf: 'Entwurf', angefragt: 'beim Teacher angefragt', freigegeben: 'freigegeben', zurueckgegeben: 'zurückgegeben' };
+// Freigabe = signierter Eintrag des Teachers (trust.js), den die lernende Person importiert.
+export const LOG_STATES = { entwurf: 'Entwurf', angefragt: 'beim Teacher angefragt', freigegeben: 'freigegeben (signiert)', zurueckgegeben: 'nicht bestanden – erneut üben' };
 
 export function newLogEntry(skillId, today, id) {
   return { id, skillId, created: today, state: 'entwurf', read: false, mental: false, selfRating: null, note: '', history: [{ at: today, what: 'angelegt' }] };
@@ -189,25 +191,26 @@ export function transition(entry, action, ctx = {}) {
     case 'read': e.read = true; e.history.push({ at, what: 'Theorie gelesen' }); break;
     case 'mental':
       if (!e.read) fail('Erst die Theorie lesen.');
-      e.mental = true; e.selfRating = ctx.selfRating ?? null; e.history.push({ at, what: 'mentale Simulation abgeschlossen' }); break;
+      e.mental = true; e.mentalAt = at; e.selfRating = ctx.selfRating ?? null; e.history.push({ at, what: 'mentale Simulation abgeschlossen' }); break;
     case 'request':
       if (!['entwurf', 'zurueckgegeben'].includes(e.state)) fail('Nur Entwürfe können angefragt werden.');
       if (!e.read || !e.mental) fail('Vor der Anfrage: Theorie lesen und mentale Simulation abschließen.');
-      e.state = 'angefragt'; e.history.push({ at, what: 'beim Teacher angefragt' }); break;
-    case 'approve': {
+      if (!ctx.nonce) fail('Anfrage ohne Kennung.');
+      e.state = 'angefragt'; e.nonce = ctx.nonce; e.mentalAt = e.mentalAt || at; e.history.push({ at, what: 'beim Teacher angefragt' }); break;
+    case 'release': {
+      // ctx.signed = Eintrag des Teachers, ctx.check = Ergebnis von verifyEntry()
+      const s = ctx.signed;
       if (e.state !== 'angefragt') fail('Freigabe nur für angefragte Einträge.');
-      const t = ctx.teacher;
-      if (!t || !t.name || !t.id) fail('Teacher fehlt.');
-      if (t.id === ctx.learnerId) fail('Eigene Einträge können nicht selbst freigegeben werden.');
-      if (!ctx.pinOk) fail('Teacher-PIN falsch.');
-      const items = ctx.checklist || [];
-      if (items.length && !items.every(Boolean)) fail('Alle Checklistenpunkte müssen erfüllt sein. Sonst „zurückgeben“.');
-      e.state = 'freigegeben'; e.approvedAt = at; e.teacher = { id: t.id, name: t.name };
-      e.history.push({ at, what: `freigegeben durch ${t.name}` }); break;
+      if (!s || s.t !== 'entry') fail('Kein Freigabe-Eintrag.');
+      if (!ctx.check || !ctx.check.ok) fail('Freigabe ungültig: ' + ((ctx.check && ctx.check.r) || []).join(' '));
+      if (s.skill !== e.skillId) fail('Freigabe gehört zu einem anderen Skill.');
+      if (s.nonce !== e.nonce) fail('Freigabe gehört zu einer anderen Anfrage.');
+      if (s.cert && s.cert.pub && ctx.ownTeacherPub && JSON.stringify(s.cert.pub) === JSON.stringify(ctx.ownTeacherPub)) fail('Eigene Einträge können nicht selbst freigegeben werden.');
+      e.signed = s; e.teacher = { name: s.cert.name, role: s.cert.role, certId: s.cert.id };
+      if (s.result === 'bestanden') { e.state = 'freigegeben'; e.approvedAt = s.date; e.history.push({ at, what: `freigegeben durch ${s.cert.name} (signiert)` }); }
+      else { e.state = 'zurueckgegeben'; e.history.push({ at, what: `nicht bestanden bei ${s.cert.name}` }); }
+      break;
     }
-    case 'return':
-      if (e.state !== 'angefragt') fail('Zurückgeben nur für angefragte Einträge.');
-      e.state = 'zurueckgegeben'; e.history.push({ at, what: `zurückgegeben: ${ctx.reason || 'ohne Begründung'}` }); break;
     default: fail('Unbekannte Aktion.');
   }
   return e;
@@ -233,34 +236,50 @@ export function checkPersonalData(text) {
   return PII_PATTERNS.filter((p) => p.re.test(text || '')).map((p) => p.why);
 }
 
-// Nicht kryptografisch! Nur für den lokalen Demo-PIN. Echte Freigabe: Teacher signiert mit eigenem Schlüssel.
-export function demoHash(s) {
-  let h = 0x811c9dc5;
-  for (const c of String(s)) { h ^= c.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; }
-  return h.toString(16);
-}
-
-// ---------- Teilen mit der Leitung: nur Stufen und Ablaufdaten ----------
-export function shareSummary(state, today) {
+// ---------- Nachweis für die Leitung ----------
+// Format „nachweis“ aus dem Skilltraining-Konzept (Abschnitt 6), ergänzt um name und levels.
+// Enthält nur Stufen, Ablaufdaten und die signierten Freigaben – keine Notizen, kein Feedback.
+export function buildNachweis(state, today) {
   return {
-    v: 1, name: state.profile.displayName || 'ohne Namen', at: today,
-    patches: PATCHES.map((p) => {
-      const s = patchStatus(state.achievements, p.id, today);
+    t: 'nachweis', v: 1, pid: state.profile.pid, anchorFp: state.anchor ? state.anchor.fp : null, created: today,
+    name: state.profile.displayName || undefined,
+    self: Object.fromEntries(state.log.filter((e) => e.mentalAt).map((e) => [e.skillId, { simDoneAt: e.mentalAt }])),
+    levels: PATCHES.map((p) => {
+      const s = patchStatus(state.achievements, p.id, today, state.settings.validityMonths);
       const top = s.levels.filter((l) => l.n <= s.level).pop();
       return { id: p.id, level: s.level, expires: top ? top.expires : null };
     }).filter((x) => x.level > 0),
+    entries: state.log.filter((e) => e.signed).map((e) => e.signed),
   };
 }
 
+// Stufe 2 je Patch aus geprüften Einträgen (für die Leitung): alle Skills des Patches mit
+// mindestens einer gültigen, bestandenen Phantom-Freigabe.
+export function level2FromVerified(patchId, verifiedEntries, skills = SKILLS) {
+  const need = skills.filter((s) => s.patch === patchId).map((s) => s.id);
+  if (!need.length) return null;
+  const done = need.filter((id) => verifiedEntries.some((e) => e.skill === id && e.result === 'bestanden' && (e.kind || 'phantom') === 'phantom'));
+  return { done: done.length, need: need.length, reached: done.length === need.length };
+}
+
 // ---------- Zustand ----------
+export function newPid() {
+  const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const r = globalThis.crypto.getRandomValues(new Uint8Array(8));
+  return 'TN-' + [...r].map((x) => a[x % a.length]).join('');
+}
+
 export function emptyState() {
   return {
     dataVersion: DATA_VERSION,
-    profile: { id: 'u-' + Math.random().toString(36).slice(2, 10), displayName: '', role: 'learner' },
+    profile: { id: 'u-' + Math.random().toString(36).slice(2, 10), pid: newPid(), displayName: '', role: 'learner' },
     achievements: [],
     log: [],
     entitlements: [],
-    teachers: [],
+    anchor: null, // importierter Vertrauensanker der Ausbildungsleitung {org, pub, fp}
+    revoked: [], // geprüfte Widerrufsliste (Zertifikat-IDs)
+    teacher: null, // eigener Teacher-Zugang (Schlüssel PIN-verschlüsselt, Zertifikat)
+    admin: null, // Ausbildungsleitung auf diesem Gerät (nur Demo; gehört auf ein Klinikgerät)
     team: [],
     settings: { validityMonths: DEFAULT_VALIDITY_MONTHS },
   };
@@ -270,7 +289,9 @@ export function migrate(raw) {
   const base = emptyState();
   if (!raw || typeof raw !== 'object') return base;
   const s = { ...base, ...raw, profile: { ...base.profile, ...(raw.profile || {}) }, settings: { ...base.settings, ...(raw.settings || {}) } };
-  for (const k of ['achievements', 'log', 'entitlements', 'teachers', 'team']) if (!Array.isArray(s[k])) s[k] = [];
+  for (const k of ['achievements', 'log', 'entitlements', 'team', 'revoked']) if (!Array.isArray(s[k])) s[k] = [];
+  if (!s.profile.pid) s.profile.pid = newPid();
+  delete s.teachers; // 0.1.0: Demo-PIN-Teacher entfallen
   s.dataVersion = DATA_VERSION;
   return s;
 }

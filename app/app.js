@@ -1,4 +1,5 @@
 import * as C from './core.js';
+import * as T from './trust.js';
 {
 const $ = (s) => document.querySelector(s);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -58,6 +59,7 @@ function entryFor(skillId) { return S.log.find((e) => e.skillId === skillId && e
 function phaseIndex(e) {
   if (!e) return 0;
   if (e.state === 'freigegeben') return 5;
+  if (e.state === 'zurueckgegeben') return 4;
   if (e.state === 'angefragt') return 3;
   if (e.mental) return 2;
   if (e.read) return 1;
@@ -121,26 +123,21 @@ const VIEWS = {
       <br><div class="warnbox">Pop-up-Werbung ist bewusst nicht vorgesehen: Werbenetzwerke bedeuten Tracking (Einwilligung nach DSGVO/TDDDG), Arzneimittelwerbung ist nach HWG nur an Fachkreise erlaubt, CME verlangt Produktneutralität, und „alles lokal“ wäre gebrochen. Empfehlung: Basisversion über Stiftungs-Sponsoring. Entscheidung bei Lars.</div>`;
   },
   daten() {
+    const a = S.anchor;
     return `<h1>Daten</h1><div class="note">Alles liegt nur in diesem Browser auf diesem Gerät. Nichts wird übertragen. Browser-Daten löschen heißt: Profil weg. Deshalb regelmäßig exportieren.</div>
-      <div class="panel" style="margin-top:16px"><h3>Sichern und wiederherstellen</h3><div class="row"><button id="exp" class="pri">Export kopieren</button><label>Import (JSON-Datei)<input type="file" id="imp" accept="application/json,.json"></label></div>
-      <textarea id="expOut" readonly hidden></textarea></div>
-      <div class="panel"><h3>Mit der Leitung teilen</h3><p class="muted">Enthält nur Name, Patch-Stufen und Ablaufdaten. Kein Logbuch, keine Notizen.</p><button id="share">Freigabe-Code erzeugen</button><textarea id="shareOut" readonly hidden></textarea></div>
+      <div class="panel" style="margin-top:16px"><h3>Ausbildungsleitung (Vertrauensanker)</h3>
+      ${a ? `<p>${esc(a.org)} · Fingerabdruck <b>${esc(a.fp)}</b>. Vergleiche ihn mit dem Aushang deiner Klinik.</p>` : '<p class="muted">Noch kein Anker. Ohne ihn kannst du Teacher-Freigaben nicht prüfen und nicht übernehmen.</p>'}
+      <p class="muted">Teilnehmer-ID: <b>${esc(S.profile.pid)}</b> · ${S.revoked.length} widerrufene Zertifikate bekannt</p>
+      <div class="row"><label style="flex:1">Anker- oder Widerrufs-Code einfügen<textarea id="ancIn" placeholder="EMST1.…"></textarea></label><button id="ancGo">Übernehmen</button></div></div>
+      <div class="panel"><h3>Nachweis für die Leitung</h3><p class="muted">Enthält Teilnehmer-ID, Anzeigename, Stufen, Ablaufdaten und die signierten Freigaben. Keine Notizen, kein Feedback.</p><button id="share">Nachweis-Code erzeugen</button><textarea id="shareOut" class="code" readonly hidden></textarea></div>
+      <div class="panel"><h3>Sichern und wiederherstellen</h3><div class="row"><button id="exp" class="pri">Export kopieren</button><label>Import (JSON-Datei)<input type="file" id="imp" accept="application/json,.json"></label></div>
+      <textarea id="expOut" readonly hidden></textarea><p class="muted">Der Export enthält auch deinen PIN-verschlüsselten Teacher-Schlüssel, falls du Teacher bist.</p></div>
       <div class="panel"><h3>Alles löschen</h3><button class="danger" id="wipe">Alle Daten auf diesem Gerät löschen</button></div>`;
   },
-  freigabe() {
-    const pend = S.log.filter((e) => e.state === 'angefragt');
-    return `<h1>Freigaben</h1><p>Prüfe die praktische Durchführung mit der Checkliste. Freigabe mit deiner Teacher-PIN, direkt auf dem Gerät der lernenden Person.</p>
-      <div class="warnbox">Prototyp: Teacher und PIN liegen auf demselben Gerät, die Freigabe ist nicht fälschungssicher. Für echte Nachweise braucht es ein Teacher-Konto mit Signatur (siehe Architektur).</div><br>
-      ${teacherAdmin()}
-      ${pend.length ? pend.map((e) => approveForm(e)).join('') : '<div class="note">Keine offenen Anfragen.</div>'}`;
-  },
-  team() {
-    const rows = S.team.map((t, i) => `<tr><td>${esc(t.name)}</td>${C.PATCHES.map((p) => { const x = t.patches.find((q) => q.id === p.id); const exp = x && x.expires < today(); return `<td title="${x ? 'bis ' + fmt(x.expires) : ''}">${x ? (exp ? '<s>' + x.level + '</s>' : x.level) : ''}</td>`; }).join('')}<td>${fmt(t.at)}</td><td><button data-del="${i}" aria-label="entfernen">×</button></td></tr>`).join('');
-    return `<h1>Team-Übersicht</h1><p class="muted">Die Leitung sieht nur Stufen und Ablaufdaten, und nur von Personen, die ihren Freigabe-Code geteilt haben. Das Profil gehört der Person.</p>
-      <div class="panel"><div class="row"><label style="flex:1">Freigabe-Code einfügen<textarea id="code" placeholder='{"v":1,"name":…}'></textarea></label><button class="pri" id="addCode">Hinzufügen</button></div></div>
-      ${rows ? `<div class="scroll"><table><thead><tr><th>Name</th>${C.PATCHES.map((p) => `<th>${esc(p.name)}</th>`).join('')}<th>Stand</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="note">Noch keine Codes.</div>'}`;
-  },
+  freigabe() { return teacherView(); },
+  team() { return leadView(); },
 };
+
 
 function summitTile() {
   const r = C.summitProgress(S.achievements, today(), S.settings.validityMonths);
@@ -148,18 +145,61 @@ function summitTile() {
 }
 function simLink() { const m = C.MODULES.find((x) => x.id === 'emergencysim'); return C.canAccess(m, S.entitlements, today()).ok ? `<a class="btn pri" href="${m.url}" target="_blank" rel="noopener">Im Simulator spielen</a>` : `<a class="btn" href="#lizenz">Simulator freischalten</a>`; }
 
-function teacherAdmin() {
-  return `<details class="panel"><summary><b>Teacher verwalten</b> (${S.teachers.length})</summary>
-    <div class="row"><label>Name<input id="tName"></label><label>PIN (mind. 4 Ziffern)<input id="tPin" type="password" inputmode="numeric" autocomplete="new-password"></label><button id="tAdd">Anlegen</button></div>
-    <p class="muted">${S.teachers.map((t) => esc(t.name)).join(', ') || 'Noch kein Teacher angelegt.'}</p></details>`;
+const codeBox = (code, label) => `<label class="muted">${esc(label)}<textarea class="code" readonly>${esc(code)}</textarea></label><button type="button" data-copy>Kopieren</button>`;
+const preqFor = (e) => ({ t: 'preq', v: 1, pid: S.profile.pid, skill: e.skillId, kind: 'phantom', nonce: e.nonce, iat: e.history.find((h) => h.what === 'beim Teacher angefragt')?.at || today(), simDoneAt: e.mentalAt, simErrors: 0 });
+function wireCopy(root) { root.querySelectorAll('[data-copy]').forEach((b) => b.onclick = () => { const t = b.previousElementSibling.querySelector('textarea'); t.select(); navigator.clipboard?.writeText(t.value).then(() => toast('Kopiert'), () => toast('Text markiert – bitte selbst kopieren')); }); }
+
+function teacherView() {
+  const t = S.teacher;
+  const warn = `<div class="note">Freigaben werden mit deinem Teacher-Schlüssel signiert (ECDSA P-256, Verfahren aus dem Skilltraining-Prototyp). Der private Schlüssel bleibt auf diesem Gerät, verschlüsselt mit deiner PIN. Teacher und lernende Person nutzen verschiedene Geräte; zum Ausprobieren reicht ein zweites Browserfenster (z. B. privates Fenster).</div><br>`;
+  if (!t) return `<h1>Teacher</h1>${warn}<div class="panel"><h3>Teacher-Zugang einrichten</h3>
+    <div class="row"><label>Name (erscheint in Freigaben)<input id="tName" maxlength="80"></label><label>Funktion<input id="tRole" maxlength="80" placeholder="z. B. Oberärztin ZNA"></label></div>
+    <div class="row"><label>PIN (mind. 6 Zeichen)<input id="tPin" type="password" autocomplete="new-password"></label><label>PIN wiederholen<input id="tPin2" type="password" autocomplete="new-password"></label><button class="pri" id="tSetup">Schlüssel erzeugen</button></div></div>`;
+  if (!t.cert) return `<h1>Teacher</h1>${warn}<div class="panel"><h3>Zertifikat anfordern</h3><p>Gib diesen Code deiner Ausbildungsleitung. Du bekommst einen Zertifikat-Code zurück.</p>
+    ${codeBox(T.certRequestCode(t), 'Zertifikat-Anfrage')}
+    <div class="row"><label style="flex:1">Zertifikat-Code einfügen<textarea id="certIn" placeholder="EMST1.…"></textarea></label><button class="pri" id="certGo">Übernehmen</button></div>
+    <button class="danger" id="tReset">Teacher-Zugang löschen</button></div>`;
+  return `<h1>Freigaben</h1><div class="panel"><b>${esc(t.name)}</b> · ${esc(t.cert.role)} · Zertifikat ${esc(t.cert.id)} · gültig bis ${fmt(t.cert.exp)} · Skills: ${t.cert.scopes.includes('*') ? 'alle' : esc(t.cert.scopes.join(', '))}
+    ${t.cert.exp < today() ? '<div class="warnbox">Zertifikat abgelaufen. Bitte neues anfordern.</div>' : ''}</div>
+    <div class="panel"><h3>Praktische Abnahme</h3><p class="muted">Anfrage-Code der Person einfügen und die Teilnehmer-ID mit ihrem Bildschirm vergleichen.</p>
+    <div class="row"><label style="flex:1">Anfrage-Code<textarea id="rqIn" placeholder="EMST1.…"></textarea></label><button class="pri" id="rqGo">Anfrage öffnen</button></div><div id="rqArea"></div></div>
+    <div class="panel"><h3>Ausgestellt</h3>${t.issued.length ? `<table class="stack"><thead><tr><th>Datum</th><th>Teilnehmer-ID</th><th>Skill</th><th>Ergebnis</th></tr></thead><tbody>${t.issued.map((x) => `<tr><td>${fmt(x.date)}</td><td>${esc(x.pid)}</td><td>${esc(skill(x.skill)?.title || x.skill)}</td><td>${esc(x.result)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Noch keine.</p>'}
+    <p class="muted">Gespeichert werden nur Pseudonym-IDs.</p><button class="danger" id="tReset">Teacher-Zugang löschen</button></div>`;
 }
-function approveForm(e) {
-  const s = skill(e.skillId);
-  return `<div class="panel" data-entry="${e.id}"><h3>${esc(s.title)}</h3><p class="muted">angefragt · Selbsteinschätzung nach mentaler Simulation: ${e.selfRating ?? '–'}/5</p>
-    ${(s.checklist.length ? s.checklist : ['Durchführung korrekt']).map((c, i) => `<label class="check"><input type="checkbox" data-ck="${i}"> ${esc(c)}</label>`).join('')}
-    <div class="row"><label>Teacher<select data-t>${S.teachers.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select></label>
-    <label>PIN<input type="password" data-pin inputmode="numeric" autocomplete="off"></label>
-    <button class="pri" data-approve>Freigeben</button><button data-return>Zurückgeben</button></div></div>`;
+function abnahmeForm(r) {
+  const d = skill(r.skill);
+  if (!d) throw new Error('Unbekannter Skill.');
+  if (!d.checklist.length) throw new Error('Für diesen Skill gibt es noch keine Checkliste.');
+  return `<div class="note">Teilnehmer-ID <b>${esc(r.pid)}</b> · ${esc(d.title)} · mentale Simulation am ${fmt(r.simDoneAt)}</div>
+    <div class="scroll"><table><thead><tr><th>Punkt (★ kritisch)</th><th>erfüllt</th><th>nicht erfüllt</th><th>n. beurteilbar</th></tr></thead><tbody>
+    ${d.checklist.map((c) => `<tr><td>${c.crit ? '★ ' : ''}${esc(c.t)}</td>${['ok', 'nok', 'nb'].map((v) => `<td><input type="radio" name="${c.id}" value="${v}" aria-label="${v}"></td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <div class="row"><label>Gesamteindruck 1–5<select id="grs"><option value="">–</option>${[1, 2, 3, 4, 5].map((x) => `<option>${x}</option>`).join('')}</select></label>
+    <label>Datum<input id="dt" type="date" value="${today()}" max="${today()}"></label></div>
+    <label class="muted">Feedback an die Person (wird nicht signiert, nicht an die Leitung exportiert)<textarea id="fb" maxlength="500"></textarea></label>
+    <div class="row"><label>Deine PIN<input id="sPin" type="password" autocomplete="off"></label><button class="pri" id="sGo">Prüfen und signieren</button></div><div id="sOut"></div>
+    <p class="muted">Bestehensregel (Platzhalter): kein ★-Punkt nicht erfüllt, höchstens 2 Punkte nicht erfüllt, Gesamteindruck ≥ 3.</p>`;
+}
+
+function leadView() {
+  const a = S.admin;
+  const team = S.team.length ? `<div class="scroll"><table><thead><tr><th>Name / ID</th>${C.PATCHES.map((p) => `<th>${esc(p.name)}</th>`).join('')}<th>Freigaben</th><th>Stand</th><th></th></tr></thead><tbody>
+    ${S.team.map((m, i) => `<tr><td>${esc(m.name || '–')}<br><span class="muted">${esc(m.pid)}</span></td>${C.PATCHES.map((p) => { const x = (m.levels || []).find((q) => q.id === p.id); const v = C.level2FromVerified(p.id, m.valid || []); const exp = x && x.expires < today(); const doubt = x && x.level >= 2 && !(v && v.reached); return `<td title="${x ? 'bis ' + fmt(x.expires) : ''}">${x ? (exp ? '<s>' + x.level + '</s>' : x.level) + (doubt ? ' <span class="muted" title="Stufe 2 nicht durch gültige Freigaben belegt">?</span>' : '') : ''}</td>`; }).join('')}
+    <td>${(m.valid || []).length} gültig${m.invalid ? `, <b style="color:var(--warn)">${m.invalid} ungültig</b>` : ''}</td><td>${fmt(m.at)}</td><td><button data-del="${i}" aria-label="entfernen">×</button></td></tr>`).join('')}</tbody></table></div>
+    <p class="muted">Zahl = Stufe laut Profil. „?“ = Stufe 2 nicht durch gültige, signierte Freigaben belegt. Stufe 1 ist Selbstauskunft.</p>` : '<div class="note">Noch keine Nachweise.</div>';
+  if (!a) return `<h1>Team-Übersicht</h1><div class="panel"><h3>Ausbildungsleitung einrichten</h3><p class="muted">Erzeugt den Vertrauensanker der Einrichtung. Nur wer diesen Schlüssel (PIN) hat, kann Teacher zertifizieren. Im echten Betrieb gehört er auf ein eigenes, gesichertes Gerät der Klinik.</p>
+    <div class="row"><label>Einrichtung<input id="org" maxlength="80" placeholder="z. B. ZNA Musterklinik"></label><label>PIN (mind. 8 Zeichen)<input id="aPin" type="password" autocomplete="new-password"></label><label>PIN wiederholen<input id="aPin2" type="password" autocomplete="new-password"></label><button class="pri" id="aSetup">Anker erzeugen</button></div></div>`;
+  const scopes = C.SKILLS.filter((x) => x.checklist.length).map((x) => `<label class="check"><input type="checkbox" class="sc" value="${x.id}" checked> ${esc(x.title)}</label>`).join('');
+  return `<h1>Team-Übersicht</h1><p class="muted">Die Leitung sieht nur Stufen, Ablaufdaten und geprüfte Freigaben von Personen, die ihren Nachweis geteilt haben. Das Profil gehört der Person.</p>
+    <div class="panel"><div class="row"><label style="flex:1">Nachweis-Code einfügen<textarea id="code" placeholder="EMST1.…"></textarea></label><button class="pri" id="addCode">Prüfen und hinzufügen</button></div></div>
+    ${team}
+    <details class="panel"><summary><b>Ausbildungsleitung ${esc(a.org)}</b> · Fingerabdruck ${esc(a.fp)}</summary><br>${codeBox(T.anchorCode(a), 'Vertrauensanker-Code für Teilnehmende und Teacher')}</details>
+    <details class="panel"><summary><b>Teacher zertifizieren</b> (${a.certs.length})</summary>
+      <label class="muted">Zertifikat-Anfrage des Teachers<textarea id="tq" placeholder="EMST1.…"></textarea></label>
+      <label class="check"><input type="checkbox" id="scAll"> alle Skills (auch künftige)</label>${scopes}
+      <div class="row"><label>Gültig bis<input id="cExp" type="date" value="${C.addMonths(today(), 24)}"></label><label>PIN der Leitung<input id="cPin" type="password" autocomplete="off"></label><button class="pri" id="cGo">Zertifikat ausstellen</button></div><div id="cOut"></div>
+      ${a.certs.length ? `<table class="stack"><thead><tr><th>Name</th><th>Funktion</th><th>gültig bis</th><th>ID</th><th></th></tr></thead><tbody>${a.certs.map((c) => `<tr><td>${esc(c.name)}</td><td>${esc(c.role)}</td><td>${fmt(c.exp)}</td><td>${esc(c.id)}</td><td>${a.revoked.includes(c.id) ? 'widerrufen' : `<button class="danger" data-rev="${esc(c.id)}">widerrufen</button>`}</td></tr>`).join('')}</tbody></table>
+      <div class="row"><label>PIN für Widerruf<input id="rPin" type="password" autocomplete="off"></label></div><div id="rOut"></div>` : ''}
+    </details>`;
 }
 
 function skillView(s) {
@@ -171,12 +211,15 @@ function skillView(s) {
   if (!s.theory.length) body = `<div class="note">Für diesen Skill gibt es noch keinen Inhalt. Er entsteht im Arbeitsstrang Skilltraining.</div>`;
   else if (i === 0) body = `<div class="panel"><h3>Theorie</h3><ul>${s.theory.map((t) => `<li>${esc(t)}</li>`).join('')}</ul><button class="pri" id="doRead">Gelesen und verstanden</button></div>`;
   else if (i === 1) body = `<div class="mental" id="mental"><div class="ctr">Mentale Simulation · Augen schließen, Szene vorstellen, Hände mitbewegen</div><p id="mText">Bereit? Du gehst den Skill Schritt für Schritt im Kopf durch. Jeder Schritt hat 20 Sekunden.</p><div class="ring" id="mRing"></div><button class="pri" id="mGo">Starten</button></div>`;
-  else if (i === 2) body = `<div class="panel"><h3>Beim Teacher melden</h3><p>Du bist bereit für die praktische Durchführung. Zeig diesen Bildschirm einem Teacher oder sende die Anfrage.</p>
-    <textarea id="reqText" readonly>Skilltraining „${esc(s.title)}“ (${esc(p.name)}): Theorie und mentale Simulation abgeschlossen. Ich möchte den Skill praktisch zeigen. – ${esc(S.profile.displayName || '')}</textarea>
-    <div class="row"><button id="copyReq">Text kopieren</button><button class="pri" id="doReq">Als „angefragt“ markieren</button></div></div>`;
-  else if (i === 3) body = `<div class="panel"><h3>Praktische Durchführung</h3><p>Der Teacher prüft dich mit der Checkliste und gibt frei. Wechsle oben auf „Teacher“ oder gib dem Teacher dein Gerät.</p>
-    <h3>Checkliste</h3><ul>${(s.checklist.length ? s.checklist : ['Durchführung korrekt']).map((c) => `<li>${esc(c)}</li>`).join('')}</ul></div>`;
-  else body = `<div class="note">✓ Freigegeben am ${fmt(e.approvedAt)} durch ${esc(e.teacher?.name)}. ${(() => { const r = C.level2Reached(s.patch, S.log); return r ? `Patch ${esc(p.name)}: ${r.done} von ${r.need} Skills für Stufe 2.` : ''; })()}</div><br><button id="again">Erneut üben</button>`;
+  else if (i === 2) body = `<div class="panel"><h3>Beim Teacher melden</h3><p>Du bist bereit für die praktische Durchführung. Erzeuge einen Anfrage-Code und gib ihn einem zertifizierten Teacher.</p>
+    ${S.anchor ? '' : '<div class="warnbox">Importiere zuerst den Vertrauensanker deiner Ausbildungsleitung (Reiter „Daten“), sonst kannst du die Freigabe später nicht prüfen.</div><br>'}
+    <button class="pri" id="doReq">Anfrage-Code erzeugen</button></div>`;
+  else if (i === 3) body = `<div class="panel"><h3>Praktische Durchführung</h3><p>Zeig dem Teacher deine Teilnehmer-ID <b>${esc(S.profile.pid)}</b> und gib ihm diesen Code. Er prüft dich mit der Checkliste und gibt dir einen Freigabe-Code zurück.</p>
+    ${codeBox(T.toCode(preqFor(e)), 'Anfrage-Code')}
+    <div class="row"><label style="flex:1">Freigabe-Code des Teachers einfügen<textarea id="relIn" placeholder="EMST1.…"></textarea></label><button class="pri" id="relGo">Prüfen und übernehmen</button></div>
+    <h3>Checkliste</h3><ul>${s.checklist.map((c) => `<li>${c.crit ? '★ ' : ''}${esc(c.t)}</li>`).join('')}</ul></div>`;
+  else if (e.state === 'zurueckgegeben') body = `<div class="warnbox">Nicht bestanden bei ${esc(e.teacher?.name)}.${e.feedback ? ' Feedback: ' + esc(e.feedback) : ''}</div><br><button class="pri" id="doReq">Neue Anfrage erzeugen</button>`;
+  else body = `<div class="note">✓ Freigegeben am ${fmt(e.approvedAt)} durch ${esc(e.teacher?.name)} (Signatur geprüft).${e.feedback ? ' Feedback: ' + esc(e.feedback) : ''} ${(() => { const r = C.level2Reached(s.patch, S.log); return r ? `Patch ${esc(p.name)}: ${r.done} von ${r.need} Skills für Stufe 2.` : ''; })()}</div><br><button id="again">Erneut üben</button>`;
   return `<a href="#skills">← Alle Skills</a><h1>${esc(s.title)}</h1><p class="muted">Patch ${esc(p.name)}${s.demo ? ' · Demo-Inhalt, fachlich nicht geprüft' : ''}</p>${steps}${body}
     ${i < 5 && e ? `<div class="panel"><label class="muted">Notiz (nur Übung, keine Patientendaten)<textarea id="note">${esc(e.note)}</textarea></label><button id="saveNote">Notiz speichern</button></div>` : ''}`;
 }
@@ -203,8 +246,19 @@ function bind(v, arg) {
     const s = skill(arg);
     on('doRead', () => { act(ensureEntry(s.id), 'read'); route(); });
     on('mGo', () => runMental(s));
-    on('copyReq', () => navigator.clipboard?.writeText($('#reqText').value).then(() => toast('Kopiert'), () => toast('Kopieren nicht möglich – Text markieren')));
-    on('doReq', () => { act(entryFor(s.id), 'request'); route(); });
+    on('doReq', () => { act(entryFor(s.id), 'request', { nonce: T.rid(12) }); route(); });
+    on('relGo', async () => {
+      try {
+        const o = T.fromCode($('#relIn').value);
+        if (o.t !== 'release' || !o.entry) throw new Error('Das ist kein Freigabe-Code.');
+        const check = await T.verifyEntry(o.entry, S.anchor, S.revoked, S.profile.pid);
+        const n = act(entryFor(s.id), 'release', { signed: o.entry, check, ownTeacherPub: S.teacher?.pub });
+        if (!n) return;
+        if (o.fb && !C.checkPersonalData(o.fb).length) { n.feedback = String(o.fb).slice(0, 500); upd(n); }
+        if (n.state === 'freigegeben') grantLevel2(s.patch); else toast('Nicht bestanden – Feedback lesen und erneut üben');
+        route();
+      } catch (err) { toast(err.message); }
+    });
     on('again', () => { ensureEntry(s.id); route(); });
     on('saveNote', () => {
       const t = $('#note').value; const w = C.checkPersonalData(t);
@@ -219,32 +273,78 @@ function bind(v, arg) {
   });
   on('exp', () => { const t = $('#expOut'); t.hidden = false; t.value = JSON.stringify(S, null, 1); t.select(); navigator.clipboard?.writeText(t.value).then(() => toast('Export kopiert'), () => toast('Text markiert – bitte selbst kopieren')); });
   const imp = $('#imp'); if (imp) imp.onchange = async () => { try { S = C.migrate(JSON.parse(await imp.files[0].text())); save(); toast('Import fertig'); route(); } catch { toast('Datei nicht lesbar'); } };
-  on('share', () => { const t = $('#shareOut'); t.hidden = false; t.value = JSON.stringify(C.shareSummary(S, today())); t.select(); navigator.clipboard?.writeText(t.value).then(() => toast('Code kopiert'), () => {}); });
-  on('wipe', () => confirmDlg('Alle Daten auf diesem Gerät löschen? Das lässt sich nicht rückgängig machen.', () => { S = C.emptyState(); save(); route(); }));
-  on('tAdd', () => {
-    const n = $('#tName').value.trim(), pin = $('#tPin').value;
-    if (!n || !/^\d{4,}$/.test(pin)) return toast('Name und PIN (mind. 4 Ziffern) nötig');
-    S.teachers.push({ id: 't-' + Date.now().toString(36), name: n.slice(0, 40), pinHash: C.demoHash(pin) }); save(); route();
-  });
-  document.querySelectorAll('[data-entry]').forEach((box) => {
-    const e = S.log.find((x) => x.id === box.dataset.entry);
-    box.querySelector('[data-approve]').onclick = () => {
-      const t = S.teachers.find((x) => x.id === box.querySelector('[data-t]').value);
-      if (!t) return toast('Erst einen Teacher anlegen');
-      const pinOk = C.demoHash(box.querySelector('[data-pin]').value) === t.pinHash;
-      const checklist = [...box.querySelectorAll('[data-ck]')].map((c) => c.checked);
-      if (act(e, 'approve', { teacher: t, pinOk, checklist })) { toast('Freigegeben'); grantLevel2(skill(e.skillId).patch); route(); }
-    };
-    box.querySelector('[data-return]').onclick = () => reasonDlg((r) => { act(e, 'return', { reason: r }); route(); });
-  });
-  on('addCode', () => {
+  on('share', () => { const t = $('#shareOut'); t.hidden = false; t.value = T.toCode(C.buildNachweis(S, today())); t.select(); navigator.clipboard?.writeText(t.value).then(() => toast('Code kopiert'), () => {}); });
+  on('ancGo', async () => {
     try {
-      const c = JSON.parse($('#code').value);
-      if (c.v !== 1 || !Array.isArray(c.patches)) throw 0;
-      const clean = { name: String(c.name).slice(0, 40), at: String(c.at).slice(0, 10), patches: c.patches.filter((p) => patch(p.id)).map((p) => ({ id: p.id, level: Math.max(0, Math.min(4, Number(p.level) | 0)), expires: String(p.expires).slice(0, 10) })) };
-      S.team = S.team.filter((t) => t.name !== clean.name).concat(clean); save(); route();
-    } catch { toast('Code nicht lesbar'); }
+      const o = T.fromCode($('#ancIn').value);
+      if (o.t === 'anchor') { S.anchor = await T.importAnchor(o); S.revoked = []; toast('Vertrauensanker übernommen'); }
+      else if (o.t === 'revoc') { S.revoked = await T.importRevocation(o, S.anchor); toast('Widerrufsliste übernommen'); }
+      else throw new Error('Weder Anker noch Widerrufsliste.');
+      save(); route();
+    } catch (err) { toast(err.message); }
   });
+  on('wipe', () => confirmDlg('Alle Daten auf diesem Gerät löschen? Das lässt sich nicht rückgängig machen.', () => { S = C.emptyState(); save(); route(); }));
+  wireCopy(document);
+  const busy = async (btn, f) => { btn.disabled = true; try { await f(); } catch (err) { toast(err.message); } finally { btn.disabled = false; } };
+  on('tSetup', (ev) => busy(ev.target, async () => {
+    const n = $('#tName').value.trim(), r = $('#tRole').value.trim(), p = $('#tPin').value;
+    if (!n || !r) throw new Error('Name und Funktion angeben.');
+    if (p.length < 6 || p !== $('#tPin2').value) throw new Error('PIN zu kurz oder nicht identisch.');
+    S.teacher = await T.teacherSetup(n.slice(0, 80), r.slice(0, 80), p); save(); route();
+  }));
+  on('certGo', () => { try { S.teacher = T.acceptCert(S.teacher, T.fromCode($('#certIn').value)); save(); route(); } catch (err) { toast(err.message); } });
+  document.querySelectorAll('#tReset').forEach((b) => b.onclick = () => confirmDlg('Teacher-Schlüssel und Zertifikat von diesem Gerät löschen?', () => { S.teacher = null; save(); route(); }));
+  on('rqGo', () => {
+    try {
+      const r = T.fromCode($('#rqIn').value);
+      if (r.t !== 'preq') throw new Error('Das ist kein Anfrage-Code.');
+      const sc = S.teacher.cert.scopes;
+      if (!sc.includes('*') && !sc.includes(r.skill)) throw new Error('Du bist für diesen Skill nicht freigeschaltet.');
+      $('#rqArea').innerHTML = abnahmeForm(r);
+      $('#sGo').onclick = (ev) => busy(ev.target, async () => {
+        const d = skill(r.skill), items = {};
+        for (const c of d.checklist) { const v = document.querySelector(`input[name=${c.id}]:checked`); if (v) items[c.id] = v.value; }
+        const fb = $('#fb').value.trim();
+        if (C.checkPersonalData(fb).length) throw new Error('Feedback enthält vermutlich Patientendaten. Bitte entfernen.');
+        const entry = await T.signEntry(S.teacher, r, { pin: $('#sPin').value, items, grs: +$('#grs').value || null, date: $('#dt').value, checklist: d.checklist, today: today() });
+        S.teacher.issued.unshift({ date: entry.date, pid: entry.pid, skill: entry.skill, result: entry.result }); save();
+        $('#sOut').innerHTML = `<div class="note">Ergebnis: <b>${esc(entry.result)}</b></div>` + codeBox(T.toCode({ t: 'release', v: 1, entry, fb }), 'Freigabe-Code für die Person');
+        wireCopy($('#sOut')); ev.target.hidden = true;
+      });
+    } catch (err) { toast(err.message); }
+  });
+  on('aSetup', (ev) => busy(ev.target, async () => {
+    const o = $('#org').value.trim(), p = $('#aPin').value;
+    if (!o) throw new Error('Einrichtung angeben.');
+    if (p.length < 8 || p !== $('#aPin2').value) throw new Error('PIN zu kurz oder nicht identisch.');
+    S.admin = await T.adminSetup(o.slice(0, 80), p); save(); route();
+  }));
+  on('cGo', (ev) => busy(ev.target, async () => {
+    const scopes = $('#scAll').checked ? ['*'] : [...document.querySelectorAll('.sc:checked')].map((x) => x.value);
+    const cert = await T.issueCert(S.admin, T.fromCode($('#tq').value), { pin: $('#cPin').value, scopes, exp: $('#cExp').value, today: today() });
+    S.admin.certs.push({ id: cert.id, name: cert.name, role: cert.role, exp: cert.exp }); save();
+    $('#cOut').innerHTML = codeBox(T.toCode(cert), 'Zertifikat-Code für ' + cert.name); wireCopy($('#cOut'));
+  }));
+  document.querySelectorAll('[data-rev]').forEach((b) => b.onclick = () => busy(b, async () => {
+    const pin = $('#rPin').value;
+    await T.openPriv(S.admin.sealed, pin);
+    S.admin.revoked.push(b.dataset.rev);
+    const rv = await T.signRevocation(S.admin, pin, today()); save(); route();
+    toast('Widerrufen. Neue Liste verteilen.');
+    const o = $('#rOut'); if (o) { o.innerHTML = codeBox(T.toCode(rv), 'Widerrufsliste – an alle Geräte verteilen'); wireCopy(o); }
+  }));
+  on('addCode', (ev) => busy(ev.target, async () => {
+    const c = T.fromCode($('#code').value);
+    if (c.t !== 'nachweis' || !Array.isArray(c.entries)) throw new Error('Das ist kein Nachweis-Code.');
+    const anchor = { pub: S.admin.pub, fp: S.admin.fp };
+    const valid = [], bad = [];
+    for (const e of c.entries) { const v = await T.verifyEntry(e, anchor, S.admin.revoked, c.pid); (v.ok ? valid : bad).push(e); }
+    const clean = { pid: String(c.pid).slice(0, 20), name: c.name ? String(c.name).slice(0, 40) : '', at: String(c.created).slice(0, 10),
+      levels: (c.levels || []).filter((p) => patch(p.id)).map((p) => ({ id: p.id, level: Math.max(0, Math.min(4, Number(p.level) | 0)), expires: String(p.expires).slice(0, 10) })),
+      valid: valid.map((e) => ({ skill: e.skill, result: e.result, kind: e.kind, date: e.date })), invalid: bad.length };
+    S.team = S.team.filter((t) => t.pid !== clean.pid).concat(clean); save(); route();
+    toast(`${valid.length} gültige, ${bad.length} ungültige Freigaben`);
+  }));
   document.querySelectorAll('[data-del]').forEach((b) => b.onclick = () => { S.team.splice(+b.dataset.del, 1); save(); route(); });
 }
 
