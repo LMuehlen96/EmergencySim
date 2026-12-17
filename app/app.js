@@ -120,9 +120,9 @@ const VIEWS = {
       ${S.profile.displayName ? '' : `<div class="panel"><div class="row"><label>Anzeigename (nur auf diesem Gerät, für Logbuch und Teilen)<input id="name" autocomplete="nickname" placeholder="z. B. Vorname"></label><button id="saveName" class="pri">Speichern</button></div></div>`}`;
   },
   masters() {
-    const groups = [['simulator', 'Simulator'], ['master', 'Masters (Lernmodule)']];
-    return `<h1>Masters</h1><p class="muted">Alle Module des Kosmos. Konzepte und geplante Module sind sichtbar, damit der Weg zum Patch klar ist.</p>` +
-      groups.map(([k, l]) => `<h2>${l}</h2><div class="grid">${C.MODULES.filter((m) => m.kind === k).map(moduleCard).join('')}</div>`).join('<br>');
+    // Simulator und Fallmodule stehen unter „Fälle & Simulator“, nicht hier (Lars 17.12.: keine Doppelung im Menü).
+    return `<h1>Masters</h1><p class="muted">Alle Lernmodule des Kosmos. Konzepte und geplante Module sind sichtbar, damit der Weg zum Patch klar ist. Simulator und Fälle stehen im Reiter <a href="#faelle">Fälle & Simulator</a>.</p>` +
+      `<div class="grid">${C.MODULES.filter((m) => m.kind === 'master').map(moduleCard).join('')}</div>`;
   },
   skills(arg) {
     if (arg && skill(arg)) return skillView(skill(arg));
