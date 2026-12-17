@@ -1333,6 +1333,24 @@ test('Bohr-Effekt: Azidose verschiebt die Bindungskurve nach rechts', () => {
   assert.ok(satFromPO2(60, 7.6) > satFromPO2(60) + 0.03);
   // Ohne pH gilt weiterhin exakt die Standardkurve (Rückwärtskompatibilität aller Szenarien).
   assert.equal(satFromPO2(60, undefined), satFromPO2(60));
+  // 2,3-DPG: negative Verschiebung nach links, höhere Affinität, höhere Sättigung bei gleichem PO2.
+  assert.ok(Math.abs(p50(7.4, -0.1) - 21.4) < 0.2, `P50 bei dpgLog −0,10 = ${p50(7.4, -0.1).toFixed(1)}`);
+  assert.ok(satFromPO2(60, 7.2, -0.1) > satFromPO2(60, 7.2));
+});
+
+test('Ketoazidose: erniedrigtes 2,3-DPG wirkt dem Bohr-Effekt entgegen', () => {
+  // Clerbaux, Intensive Care Med 1989;15:495–498: in vivo P50 20,5–22,5 Torr bei Ketoazidose.
+  // Ohne diese Linksverschiebung läge die Sättigung bei pH 6,87 etwa 4 Prozentpunkte tiefer – das
+  // wäre ein Modellartefakt und kein erwartbarer klinischer Befund.
+  const s = new Simulation('dka_intubationsfalle', 4, { seed: 7, access: 'pvk' });
+  assert.equal(s.p.dpgLogShift, -0.1);
+  assert.ok(s.met.ph < 6.95, `pH ${s.met.ph.toFixed(2)}`);
+  assert.ok(s.gas.pao2 > 100, `PaO2 ${s.gas.pao2.toFixed(0)}`);
+  assert.ok(s.gas.sao2 > 0.94, `SaO2 ${(s.gas.sao2 * 100).toFixed(0)} % – bei gesunder Lunge zu tief`);
+  // Die übrigen Szenarien bleiben bei 0.
+  for (const id of ['sepsis_ards', 'copd_hypercapnia', 'lungenoedem_tachyarrhythmie']) {
+    assert.equal(new Simulation(id, 2, { seed: 3, access: 'pvk' }).p.dpgLogShift, 0, id);
+  }
 });
 
 test('Lungenödem: Vorhofflimmern senkt das Schlagvolumen und erzeugt RR-Streuung', () => {

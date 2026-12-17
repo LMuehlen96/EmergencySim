@@ -1551,6 +1551,9 @@ export class Simulation {
       // Bohr-Effekt: Der aktuelle arterielle pH verschiebt die Bindungskurve. Für das gemischtvenöse
       // Blut wird derselbe pH eingesetzt; der venöse pH liegt real etwas tiefer, das ist nicht modelliert.
       ph: this.met.ph,
+      // 2,3-DPG-Verschiebung des Szenarios (negativ = Linksverschiebung). Bei der Ketoazidose ist das
+      // Erythrozyten-2,3-DPG erniedrigt, was dem Bohr-Effekt entgegenwirkt; Begründung in docs/MODELL.md.
+      dpgLog: this.p.dpgLogShift ?? 0,
     });
     Object.assign(g, ox, { shunt });
 

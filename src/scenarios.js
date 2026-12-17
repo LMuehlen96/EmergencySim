@@ -11,6 +11,9 @@ export const BASE_PARAMS = {
   rInsp: 3,
   rExp: 3,
   frc: 2.5,
+  // Zusätzliche Verschiebung von log P50 (negativ = Linksverschiebung, höhere Sauerstoffaffinität),
+  // für ein verändertes 2,3-Diphosphoglycerat. 0 = nur der pH wirkt (Bohr-Effekt).
+  dpgLogShift: 0,
   shuntFixed: 0.03,
   shuntRecruitable: 0,
   lowVQ: 0.05,
@@ -640,6 +643,13 @@ export const SCENARIOS = {
       // Stoffwechselmodul: Startwerte und Geschwindigkeiten. Die Werte je Schweregrad stehen zusätzlich
       // exakt in levelParams (Tabelle in /mnt/project-files/faelle/Fall-05-DKA-Intubationsfalle.md, Abschnitt 5).
       metabolicModel: true,
+      // Bei der Ketoazidose ist das Erythrozyten-2,3-DPG erniedrigt (Ditzel/Standl, Acta Med Scand Suppl
+      // 1975;578:59–68, doi 10.1111/j.0954-6820.1975.tb06503.x; Gibby, Diabetologia 1978;15:381–385,
+      // doi 10.1007/BF01219647: 8,1–10,6 µmol/g Hb bei Aufnahme). Das verschiebt die Bindungskurve nach
+      // LINKS und wirkt dem Bohr-Effekt entgegen. Clerbaux, Intensive Care Med 1989;15:495–498,
+      // doi 10.1007/BF00273559, hat in vivo P50-Werte von 20,5–22,5 Torr gemessen, also deutlich unter
+      // den 26,9 Torr der Standardbedingungen. −0,10 log-Einheiten entsprechen P50 21,4 bei pH 7,40.
+      dpgLogShift: -0.1,
       ketones0: [4.5, 7.5],
       glucose0: [24, 34],
       na0: [132, 126],
