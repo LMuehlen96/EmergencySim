@@ -1136,3 +1136,147 @@ test('SOAP ME vor der Intubation und Beatmungsnotfall nach DOPES/HANDS', () => {
   for (const x of [p1, p2]) { x.apply({ type: 'setO2Device', device: 'nrb15' }); x.advance(180); x.apply({ type: 'drug', id: 'ketamine', doseMgPerKg: 1.5 }); x.apply({ type: 'drug', id: 'rocuronium', doseMgPerKg: 1.2 }); x.advance(120); }
   assert.ok(p2.gas.pao2Alv >= p1.gas.pao2Alv);
 });
+
+// ---------------------------------------------------------------- Stoffwechselmodul Ketoazidose (0.20.0)
+// Prüft die Rechenrichtung HCO3 = Na − Cl − Anionenlücke, die Wirkung von Insulin und Infusionen
+// sowie die Startwerte gegen Abschnitt 5 des Falldokuments. Keine klinische Validierung.
+const dka = (level = 3) => new Simulation(SCENARIOS.dka_intubationsfalle, level, { seed: 7, access: 'pvk' });
+
+test('Ketoazidose: Startwerte je Schweregrad entsprechen dem Falldokument', () => {
+  const soll = {
+    1: { ph: 7.22, hco3: 8, paco2: 20, ketones: 4.5, glucose: 24, na: 132, cl: 96, k: 4.6, gcs: 15 },
+    2: { ph: 7.10, hco3: 6, paco2: 20, ketones: 5.5, glucose: 28, na: 130, cl: 93, k: 5.0, gcs: 14 },
+    3: { ph: 6.98, hco3: 5, paco2: 22, ketones: 6.8, glucose: 32, na: 128, cl: 90, k: 5.4, gcs: 12 },
+    4: { ph: 6.84, hco3: 4, paco2: 24, ketones: 7.5, glucose: 34, na: 126, cl: 88, k: 5.8, gcs: 9 },
+  };
+  for (const level of [1, 2, 3, 4]) {
+    const s = dka(level);
+    const l = s._electrolytes(() => 0);
+    const S = soll[level];
+    assert.ok(Math.abs(s.met.ph - S.ph) <= 0.04, `Stufe ${level}: pH ${s.met.ph.toFixed(2)} statt ${S.ph}`);
+    assert.ok(Math.abs(s.met.hco3 - S.hco3) <= 0.5, `Stufe ${level}: HCO3 ${s.met.hco3.toFixed(1)}`);
+    assert.ok(Math.abs(s.gas.paco2 - S.paco2) <= 1.5, `Stufe ${level}: PaCO2 ${s.gas.paco2.toFixed(1)}`);
+    assert.ok(Math.abs(s.met.ketones - S.ketones) <= 0.1, `Stufe ${level}: Keton ${s.met.ketones}`);
+    assert.ok(Math.abs(s.met.glucose - S.glucose) <= 0.5, `Stufe ${level}: Glukose ${s.met.glucose}`);
+    assert.equal(l.na, S.na);
+    assert.equal(l.cl, S.cl);
+    assert.ok(Math.abs(l.k - S.k) <= 0.15, `Stufe ${level}: Kalium ${l.k}`);
+    assert.equal(s._vigilance().gcs, S.gcs, `Stufe ${level}: GCS ${s._vigilance().gcs}`);
+    // Elektroneutralität: HCO3 = Na − Cl − Anionenlücke
+    assert.ok(Math.abs(s.met.na - s.met.cl - s.met.ag - s.met.hco3) < 0.01);
+  }
+});
+
+test('Ketoazidose: metabolische Azidose dämpft den Atemantrieb nicht (CO2-Narkose nur bei Hyperkapnie)', () => {
+  const s = dka(4); // pH ca. 6,87 bei PaCO2 23 mmHg
+  assert.ok(s.met.ph < 6.95);
+  assert.equal(s._spontaneousDrive(), 1, 'Atemantrieb muss bei rein metabolischer Azidose voll erhalten sein');
+  assert.ok(s.resp.spont.ve > 12, `Kussmaul-Atmung erwartet, AMV ${s.resp.spont.ve.toFixed(1)}`);
+  // Umgekehrt: bei hyperkapnischem pH greift die Dämpfung weiterhin
+  const c = new Simulation(SCENARIOS.copd_hypercapnia, 4, { seed: 7, access: 'pvk' });
+  c.gas.paco2 = 95; c.met.ph = 6.92;
+  assert.ok(c._spontaneousDrive() < 0.3);
+});
+
+test('Ketoazidose: Insulin senkt Keton, Glukose und Kalium, HCO3 steigt', () => {
+  const s = dka(3);
+  const k0 = s._electrolytes(() => 0).k;
+  assert.ok(s.apply({ type: 'med', id: 'insulin_iv', dose: 6 }).ok);
+  assert.equal(s.drugs.insulin.rate, 6);
+  s.apply({ type: 'fluid', fluid: 'crystalloid', volumeMl: 1000, rateMlH: 1000 });
+  s.advance(3600);
+  assert.ok(s.met.ketones < 6.0, `Keton ${s.met.ketones.toFixed(2)} sollte unter Insulin fallen`);
+  assert.ok(s.met.glucose < 31, `Glukose ${s.met.glucose.toFixed(1)}`);
+  assert.ok(s.met.hco3 > 6, `HCO3 ${s.met.hco3.toFixed(1)} sollte steigen`);
+  assert.ok(s._electrolytes(() => 0).k < k0, 'Kalium muss unter Insulin fallen');
+  // 0 U/h stoppt den Perfusor
+  assert.ok(s.apply({ type: 'med', id: 'insulin_iv', dose: 0 }).ok);
+  assert.equal(s.drugs.insulin.rate, 0);
+});
+
+test('Ketoazidose: NaCl 0,9 % macht Hyperchlorämie, balanciert nicht', () => {
+  const runs = {};
+  for (const typ of ['nacl09', 'crystalloid']) {
+    const s = dka(3);
+    s.apply({ type: 'med', id: 'insulin_iv', dose: 6 });
+    for (let h = 0; h < 3; h++) { s.apply({ type: 'fluid', fluid: typ, volumeMl: 1000, rateMlH: 1000 }); s.advance(3600 * (h + 1) - s.t); }
+    runs[typ] = s._electrolytes(() => 0);
+    runs[typ].hco3 = s.met.hco3;
+    runs[typ].ketones = s.met.ketones;
+  }
+  assert.ok(runs.nacl09.cl > runs.crystalloid.cl + 8, `Cl ${runs.nacl09.cl} gegen ${runs.crystalloid.cl}`);
+  assert.ok(runs.nacl09.hco3 < runs.crystalloid.hco3 - 3, 'Bikarbonat muss unter NaCl 0,9 % niedriger bleiben');
+  // gleiche Ketonclearance: der Unterschied kommt allein vom Chlorid, nicht von der Ketose
+  assert.ok(Math.abs(runs.nacl09.ketones - runs.crystalloid.ketones) < 0.2);
+  assert.ok(Math.abs(runs.nacl09.ag - runs.crystalloid.ag) <= 12);
+});
+
+test('Ketoazidose: Hypoventilation nach Intubation ist der Leitfehler', () => {
+  const vorbereiten = (s) => {
+    s.apply({ type: 'fluid', fluid: 'crystalloid', volumeMl: 1500, rateMlH: 3000 });
+    s.apply({ type: 'med', id: 'insulin_iv', dose: 6 });
+    // 15 min Vorbehandlung: Kreislauf gestützt, Fall aber noch nicht gelöst (nach Fallabschluss
+    // wertet die Engine keine schweren Fehler mehr – siehe docs/MODELL.md, bekannte Grenzen)
+    s.advance(900);
+    s.apply({ type: 'setO2Device', device: 'nrb' });
+    s.advance(180);
+    s.apply({ type: 'drug', id: 'ketamine', doseMgPerKg: 1.5 });
+    s.apply({ type: 'drug', id: 'rocuronium', doseMgPerKg: 1.2 });
+    s.advance(60);
+    s.apply({ type: 'intubate' });
+    s.advance(s.difficulty.intubation.durationSec + 5);
+  };
+  // Vergleichswert ist der PaCO2 VOR dem Versuch, nicht der nach dessen Apnoe
+  const falle = dka(3); vorbereiten(falle);
+  assert.ok(falle.atIntubation.paco2 < 30, `Vergleichswert ${falle.atIntubation.paco2.toFixed(0)} mmHg`); // zuletzt spontan gehaltener PaCO2, nicht der nach der Apnoe der Einleitung
+  falle.apply({ type: 'setVentilator', mode: 'VC', vtMl: 420, rr: 14, peep: 5, fio2: 0.6, ti: 1.0 });
+  falle.advance(600);
+  assert.ok(falle.errors.some((e) => e.id === 'hypoventilationAcidosis'), 'Leitfehler muss ausgelöst werden');
+  assert.ok(falle.met.ph < 7.0, `pH ${falle.met.ph.toFixed(2)} muss unter die Ausgangslage fallen`);
+
+  const richtig = dka(3); vorbereiten(richtig);
+  richtig.apply({ type: 'setVentilator', mode: 'VC', vtMl: 400, rr: 32, peep: 5, fio2: 0.6, ti: 0.7 });
+  richtig.advance(600);
+  assert.ok(!richtig.errors.some((e) => e.id === 'hypoventilationAcidosis'), 'bedarfsgerechtes AMV ist kein Fehler');
+  assert.ok(richtig.met.ph > falle.met.ph + 0.1, `pH ${richtig.met.ph.toFixed(2)} gegen ${falle.met.ph.toFixed(2)}`);
+});
+
+test('Ketoazidose: Bikarbonat hebt HCO3 und Natrium, gilt als schwerer Fehler', () => {
+  const s = dka(3);
+  const na0 = s.met.na;
+  assert.ok(s.apply({ type: 'med', id: 'nahco3_iv', dose: 100 }).ok);
+  s.advance(1800);
+  assert.ok(s.met.hco3 > 9, `HCO3 ${s.met.hco3.toFixed(1)} muss deutlich steigen`);
+  assert.ok(s.met.na > na0 + 4, `Natrium ${s.met.na.toFixed(1)} statt ${na0.toFixed(1)}`);
+  assert.ok(s.errors.some((e) => e.id === 'routineBicarbonate'));
+});
+
+test('Ketoazidose: vorgesehener Weg ohne Intubation löst den Fall', () => {
+  const s = dka(3);
+  s.apply({ type: 'setO2Device', device: 'nasal' });
+  s.apply({ type: 'fluid', fluid: 'crystalloid', volumeMl: 1000, rateMlH: 1000 });
+  s.apply({ type: 'med', id: 'insulin_iv', dose: 6 });
+  s.advance(1800);
+  s.apply({ type: 'fluid', fluid: 'crystalloid', volumeMl: 1000, rateMlH: 500 });
+  s.apply({ type: 'med', id: 'kcl_iv', dose: 20 });
+  s.advance(1800);
+  s.apply({ type: 'med', id: 'kcl_iv', dose: 20 });
+  s.advance(1800);
+  assert.equal(s.outcome.status, 'solved');
+  assert.equal(s.errors.length, 0);
+  assert.equal(s.airway, 'none', 'Stabilisierung ohne Intubation ist der vorgesehene Weg');
+  assert.ok(s.score().total >= 70, `Punkte ${s.score().total}`);
+});
+
+test('Stoffwechselmodul bleibt in den übrigen Szenarien aus', () => {
+  for (const id of ['sepsis_ards', 'copd_hypercapnia', 'polytrauma_shock', 'vf_acs']) {
+    const s = new Simulation(id, 2, { seed: 3, access: 'pvk' });
+    assert.ok(!s.p.metabolicModel, `${id} darf das Stoffwechselmodul nicht aktivieren`);
+    assert.equal(s.met.ketones, undefined);
+    const abg = s._abgValues();
+    assert.equal(abg.glucose, undefined);
+    assert.equal(abg.ketones, undefined);
+    assert.ok(s.apply({ type: 'med', id: 'insulin_iv', dose: 5 }).ok === false);
+    assert.ok(s.apply({ type: 'med', id: 'nahco3_iv', dose: 50 }).ok === false);
+  }
+});

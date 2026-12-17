@@ -44,6 +44,23 @@ export const BASE_PARAMS = {
   hrStress: 0,
   stressMet: 0,
   encephalopathy: 0,
+
+  // --- Stoffwechselmodul (Ketoazidose). Nur aktiv bei metabolicModel: true; sonst sind alle Werte wirkungslos
+  // und die Säure-Basen-Rechnung läuft wie bisher über hco3Base und Laktat.
+  metabolicModel: false,
+  ketones0: 0, // β-Hydroxybutyrat zu Fallbeginn, mmol/l
+  glucose0: 5.0, // Glukose zu Fallbeginn, mmol/l
+  na0: 140, // Natrium (gemessen) zu Fallbeginn, mmol/l
+  cl0: 104, // Chlorid zu Fallbeginn, mmol/l
+  k0: 4.1, // Kalium ohne pH-Verschiebung, mmol/l (gemessenes Kalium = k0 + 0,15 je 0,1 pH-Einheit unter 7,40)
+  agBase: 10, // Eigenanionen der Anionenlücke (Fenves/Emmett 2021: Ausgangswert 10, Normbereich 8–12)
+  ketoAGPerKetone: 3.0, // Anionenlücke je mmol/l β-OHB (Kalibrierung; gemessen wird nur β-OHB, Acetoacetat zählt zur Lücke mit)
+  ketoProduction: 0, // Ketonbildung ohne Insulin, mmol/l/min
+  ketoClearance: 0, // Ketonabbau bei 0,1 U/kg/h Insulin, mmol/l/min
+  glucoseProduction: 0, // Glukoseanstieg ohne Insulin, mmol/l/min
+  glucoseClearance: 0, // Glukoseabfall bei 0,1 U/kg/h Insulin, mmol/l/min
+  insulinKShift: 0, // Kaliumverschiebung nach intrazellulär bei 0,1 U/kg/h, mmol/l/min
+  co2SetpointOffset: 0, // Versatz des CO2-Sollwerts gegenüber dem nach Winter erwarteten PaCO2, mmHg
 };
 
 export const SCENARIOS = {
@@ -546,6 +563,146 @@ export const SCENARIOS = {
       'Kreislaufstillstand sofort erkennen und Herzdruckmassage beginnen',
       'Frühe Defibrillation, Medikamente nach ERC-Algorithmus',
       'Postreanimationsbehandlung: Oxygenierung, Normokapnie, Kreislauf',
+    ],
+  },
+
+  dka_intubationsfalle: {
+    id: 'dka_intubationsfalle',
+    title: 'Diabetische Ketoazidose mit Intubationsfalle',
+    caseTitle: 'Bauchschmerzen, tiefe Atmung, zunehmend schläfrig', // neutrale Bezeichnung ohne Diagnose (Stufe 3–4)
+    teaching: [
+      'Bei schwerer metabolischer Azidose trägt die Hyperventilation den pH. Wer intubiert, muss das Atemminutenvolumen ersetzen – sonst fällt der pH, noch bevor die Sättigung abfällt.',
+      'Erwarteter pCO2 nach Winter (1,5 · HCO3 + 8) gegen gemessenen pCO2 ist bei metabolischer Azidose ein Atemwegsbefund: liegt der gemessene darüber, ist die Kompensation erschöpft.',
+      'Das nötige alveoläre Minutenvolumen folgt aus V̇A = 0,863 · V̇CO2 / pCO2. Bei V̇CO2 200 ml/min und Ziel-pCO2 15 mmHg sind das etwa 11,5 l/min – das kollidiert mit der lungenprotektiven Obergrenze. Genau deshalb ist Stabilisierung ohne Intubation hier der bessere Weg.',
+      'Kalium fällt unter Insulin planbar. Unter 3,5 mmol/l wird die Insulintherapie verschoben und zuerst Kalium substituiert (ADA/EASD/JBDS/AACE/DTS-Konsensus 2024).',
+      'Keine routinemäßige Bikarbonatgabe: Volumen und Insulin lösen die Azidose in der Regel auf.',
+      'Eine geschlossene Anionenlücke bei weiter saurem pH heißt in der Erholungsphase meist Chlorid und nicht Therapieversagen.',
+      'Leitlinienkriterium „Ketoazidose aufgelöst“ (Keton < 0,6 mmol/l und pH ≥ 7,3 oder HCO3 ≥ 18) ist NICHT das Ziel dieses Falls – der Fall endet in der Notaufnahmephase.',
+    ],
+    patient: { sex: 'w', heightCm: 168, weightKg: 62, age: 23 },
+    vignette: {
+      setting: 'Notaufnahme, Schockraum',
+      text: [
+        '23-jährige Patientin, Typ-1-Diabetes seit dem 11. Lebensjahr. Seit drei Tagen fieberhafter Infekt mit Erbrechen, die Insulinpumpe hat sie selbst pausiert („nichts gegessen“). Seit dem Morgen Bauchschmerzen, von der Mitbewohnerin zunehmend schläfrig und mit sehr tiefer Atmung gefunden.',
+        'Der Rettungsdienst berichtet: Blutzucker über Messbereich, Atemfrequenz initial 38/min – „in den letzten zehn Minuten ist die Atmung ruhiger geworden“. Ein peripherer Zugang liegt. Aktuelle Vitalparameter: siehe Monitor.',
+      ],
+    },
+    initial: { o2Device: 'room' },
+    vascularAccess: { initial: ['pvk'] },
+    lytes: { na: 130, k: 5.0, cl: 93 }, // nur Rückfallwerte; im Stoffwechselmodul kommen Na/K/Cl aus den Zustandsgrößen
+    sono: {
+      lvNote: 'Kammer klein und kräftig kontrahiert, Vena cava schmal und atemvariabel (Hinweis auf Volumenmangel, Falldesign)',
+    },
+    guideline: {
+      minLevel: 2,
+      title: 'Hyperglykämische Krise: Flüssigkeit, Insulin, Kalium',
+      source: 'Umpierrez GE et al., Hyperglycaemic crises in adults with diabetes: a consensus report. Diabetologia 2024;67(8):1455–1479 (doi:10.1007/s00125-024-06183-8)',
+      items: [
+        { id: 'fluid', label: 'Volumentherapie begonnen (Flüssigkeit vor bzw. mit Insulin)', check: 'fluid', withinSec: 900 },
+        { id: 'insulin', label: 'Insulininfusion 0,1 U/kg/h (nicht als Bolus)', check: 'insulin', withinSec: 1800 },
+        { id: 'abg', label: 'Blutgasanalyse mit Elektrolyten und Keton', check: 'abg', withinSec: 900 },
+      ],
+    },
+    params: {
+      // Stoffwechselmodul: Startwerte und Geschwindigkeiten. Die Werte je Schweregrad stehen zusätzlich
+      // exakt in levelParams (Tabelle in /mnt/project-files/faelle/Fall-05-DKA-Intubationsfalle.md, Abschnitt 5).
+      metabolicModel: true,
+      ketones0: [4.5, 7.5],
+      glucose0: [24, 34],
+      na0: [132, 126],
+      cl0: [96, 88],
+      k0: [4.33, 4.96],
+      ketoAGPerKetone: [3.82, 2.77],
+      // Lehrkalibrierungen (docs/MODELL.md): ohne Insulin steigt das Keton um ca. 0,6 mmol/l/h,
+      // unter 0,1 U/kg/h fällt es um ca. 1,0 mmol/l/h (Leitlinien-Mindestabfall zur Kontrolle: 0,5 mmol/l/h).
+      ketoProduction: 0.006,
+      ketoClearance: 0.0167,
+      glucoseProduction: 0.02,
+      glucoseClearance: 0.05,
+      insulinKShift: 0.0083,
+      // Atmung: Kussmaul-Atmung mit erschöpfter Kompensation
+      paco2Initial: [20, 24],
+      // Versatz des CO2-Sollwerts gegenüber dem nach Winter erwarteten PaCO2. Daraus entsteht die
+      // Kompensationslücke, die der Fall lehrt: gemessener minus erwarteter PaCO2 = 0 / 3 / 6 / 9 mmHg
+      // (Schweregrad 1 vollständig kompensiert bis Schweregrad 4 deutlich erschöpft). Der Versatz ist
+      // kleiner als die Lücke, weil sich der PaCO2 im Regelkreis oberhalb des Sollwerts einpendelt.
+      co2SetpointOffset: [-4.5, 13],
+      rrBase: [34, 26],
+      veMax: [38, 26],
+      pimax: [85, 50],
+      vco2: 200,
+      vo2: 230,
+      // Kreislauf: osmotische Diurese und Erbrechen
+      // Volumenmangel durch osmotische Diurese und Erbrechen; Vasodilatation durch den fieberhaften Infekt
+      // (Auslöser des Falls). Werte so kalibriert, dass der MAP der Falltabelle entsteht – Lehrkalibrierung.
+      stressedVolume: [0.62, 0.44],
+      svrFactor: [0.575, 0.6],
+      hrExtra: [8, 10],
+      lactateProduction: [0.024, 0.076],
+      temperature: [37.8, 38.8],
+      encephalopathy: [0, 0.5],
+      lactate0: [1.8, 4.2],
+      hb: [14.5, 15.5],
+    },
+    levelParams: {
+      // Startwerte exakt nach der Tabelle in Abschnitt 5 des Falldokuments; Kreislauf- und Atmungsparameter
+      // sind daran einkalibriert (MAP 78/72/66/58 mmHg, PaCO2 20/20/22/24 mmHg, Laktat 1,8/2,6/3,4/4,2 mmol/l).
+      1: { encephalopathy: 0, ketones0: 4.5, glucose0: 24, na0: 132, cl0: 96, k0: 4.33, ketoAGPerKetone: 3.822, lactate0: 1.8, lactateProduction: 0.024, paco2Initial: 20, co2SetpointOffset: -4.5, rrBase: 34, pimax: 85, temperature: 37.8, stressedVolume: 0.62, svrFactor: 0.575, hrExtra: 8 },
+      2: { encephalopathy: 0.08, ketones0: 5.5, glucose0: 28, na0: 130, cl0: 93, k0: 4.55, ketoAGPerKetone: 3.527, lactate0: 2.6, lactateProduction: 0.044, paco2Initial: 20, co2SetpointOffset: -0.5, rrBase: 36, pimax: 72, temperature: 38.2, stressedVolume: 0.56, svrFactor: 0.55, hrExtra: 8 },
+      3: { encephalopathy: 0.25, ketones0: 6.8, glucose0: 32, na0: 128, cl0: 90, k0: 4.77, ketoAGPerKetone: 3.029, lactate0: 3.4, lactateProduction: 0.068, paco2Initial: 22, co2SetpointOffset: 4.5, rrBase: 32, pimax: 60, temperature: 38.5, stressedVolume: 0.50, svrFactor: 0.575, hrExtra: 10 },
+      4: { encephalopathy: 0.45, ketones0: 7.5, glucose0: 34, na0: 126, cl0: 88, k0: 4.96, ketoAGPerKetone: 2.773, lactate0: 4.2, lactateProduction: 0.076, paco2Initial: 24, co2SetpointOffset: 13, rrBase: 26, pimax: 50, temperature: 38.8, stressedVolume: 0.44, svrFactor: 0.60, hrExtra: 10 },
+    },
+    progression: {
+      // Erschöpfungsuhr: die Atempumpe ermüdet weiter, solange Volumen und Insulin fehlen
+      pimax: { perMin: -0.08, limit: 35, haltedBy: 'dka', residual: { 1: 0.2, 2: 0.3, 3: 0.4, 4: 0.5 } },
+      // Osmotische Diurese: das Stressvolumen fällt weiter, bis Volumen läuft
+      stressedVolume: { perMin: -0.0006, limit: 0.34, haltedBy: 'dka', residual: { 1: 0.1, 2: 0.2, 3: 0.3, 4: 0.4 } },
+    },
+    events: [
+      {
+        id: 'vomit',
+        minLevel: 2,
+        trigger: { type: 'time', seconds: { 1: 600, 2: 480, 3: 360, 4: 300 } },
+        title: 'Erbrechen',
+        message: 'Die Patientin erbricht schwallartig. Aspirationsgefahr bei sinkender Vigilanz – Seitenlage, Absaugung, Atemweg im Blick behalten.',
+        effect: {},
+      },
+    ],
+    targets: { spo2Min: 94, mapMin: 65 },
+    targetQuiz: {
+      minLevel: 3,
+      items: [
+        { id: 'ph', label: 'pH-Untergrenze, die in diesem Fall gehalten werden soll', unit: '', metric: 'ph', ref: { min: 7.1 }, tol: 0.02, dec: 2, refText: '≥ 7,10 und nicht weiter fallend', source: 'Simulationsziel dieses Falls (didaktisch), nicht Leitlinienkriterium' },
+        { id: 'k', label: 'Zielbereich Kalium unter Insulintherapie', unit: 'mmol/l', metric: 'potassium', ref: { min: 3.5, max: 5.5 }, tol: 0, dec: 1, refText: '4–5 mmol/l angestrebt, Substitution ab unter 5,0', source: 'Umpierrez et al. 2024 (doi:10.1007/s00125-024-06183-8)' },
+        { id: 'glu', label: 'Glukose, ab der Glukoseinfusion zugesetzt wird', unit: 'mmol/l', metric: 'glucose', ref: { max: 13.9 }, tol: 0, dec: 1, refText: 'unter 13,9 mmol/l (250 mg/dl): Insulin auf 0,05 U/kg/h, Glukose 5–10 % dazu', source: 'Umpierrez et al. 2024' },
+      ],
+    },
+    completion: {
+      stableSeconds: 300,
+      timeLimitSec: 5400,
+      // Simulationsziele nach Abschnitt 7.2 des Falldokuments – bewusst enger und früher als das
+      // Leitlinienkriterium „Ketoazidose aufgelöst“, weil der Fall in der Notaufnahmephase endet.
+      criteria: [
+        { id: 'ph', label: 'pH ≥ 7,10', metric: 'ph', min: 7.1 },
+        { id: 'phStable', label: 'pH über 10 min nicht weiter fallend', metric: 'phNotFalling', equals: true },
+        { id: 'map', label: 'MAP ≥ 65 mmHg', metric: 'map', min: 65 },
+        { id: 'k', label: 'Kalium 3,5–5,5 mmol/l', metric: 'potassium', min: 3.5, max: 5.5 },
+        { id: 'resp', label: 'Vigilanz erhalten (GCS ≥ 13) oder Atemweg mit bedarfsgerechtem Minutenvolumen', metric: 'vigilanceOrAirway', equals: true },
+        { id: 'insulin', label: 'Insulininfusion läuft', metric: 'insulinRunning', equals: true },
+      ],
+      checklist: [
+        { id: 'abg', label: 'Blutgasanalyse mit Elektrolyten, Glukose und Keton', action: 'abg' },
+        { id: 'fluid', label: 'Volumentherapie (Flüssigkeit vor bzw. mit Insulin)', action: 'fluid' },
+        { id: 'insulin', label: 'Insulininfusion 0,1 U/kg/h (nicht als Bolus)', action: 'med', ids: ['insulin_iv'] },
+        { id: 'kalium', label: 'Kalium nach Wert: Substitution ab unter 5,0 mmol/l, Insulin aussetzen unter 3,5 mmol/l', action: 'med', ids: ['kcl_iv'] },
+        { id: 'ecg12', label: '12-Kanal-EKG (Kaliumwirkung am EKG)', action: 'ecg12' },
+      ],
+      criticalErrors: ['hypoventilationAcidosis', 'insulinWithLowPotassium', 'routineBicarbonate', 'glucoseWithoutDextrose', 'severeHypoxemia', 'sustainedHypotension', 'paralysisWithoutHypnosis', 'apneaUnventilated', 'injuriousVentilation'],
+    },
+    goals: [
+      'Die erschöpfte respiratorische Kompensation erkennen, bevor sie kippt (erwarteter pCO2 nach Winter gegen gemessenen pCO2)',
+      'Ohne Intubation stabilisieren: Volumen, Insulin, Kalium nach Wert, Auslöser suchen',
+      'Wenn intubiert werden muss: Atemminutenvolumen am gemessenen Bedarf ausrichten, nicht an der Standardeinstellung',
     ],
   },
 };

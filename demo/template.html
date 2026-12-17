@@ -350,7 +350,7 @@ button.attn{animation:pulse 1.2s ease-in-out infinite}
       <div class="row"><button id="bleed">Blutungskontrolle</button></div>
       <div class="hint" id="coagHint" hidden>Gerinnungsmedikamente (Tranexamsäure, Fibrinogen, PPSB, Calcium) im Reiter „Medikamente“ → Gerinnung.</div>
       <div class="perf"><b>Infusion / Transfusion</b>
-        <div class="row"><label>Lösung<select id="flType"><option value="crystalloid">Kristalloid (balanciert)</option><option value="prbc">Erythrozytenkonzentrat (ca. 300 ml/EK)</option><option value="ffp">Gefrorenes Frischplasma (ca. 250 ml/Einheit)</option><option value="plt">Thrombozytenkonzentrat (Apherese, ca. 250 ml)</option></select></label>
+        <div class="row"><label>Lösung<select id="flType"><option value="crystalloid">Kristalloid (balanciert, Na 140 / Cl 110)</option><option value="nacl09">Natriumchlorid 0,9 % (Na 154 / Cl 154)</option><option value="glucose5">Glukose 5 %</option><option value="glucose10">Glukose 10 %</option><option value="prbc">Erythrozytenkonzentrat (ca. 300 ml/EK)</option><option value="ffp">Gefrorenes Frischplasma (ca. 250 ml/Einheit)</option><option value="plt">Thrombozytenkonzentrat (Apherese, ca. 250 ml)</option></select></label>
           <label>Volumen ml<input type="number" id="flVol" value="500" step="50" min="50" max="5000"></label>
           <label>Laufrate ml/h<input type="number" id="flRate" value="2000" step="50" min="10" max="6000" list="flRates"></label>
           <datalist id="flRates"><option value="125"></option><option value="250"></option><option value="500"></option><option value="1000"></option><option value="2000"></option><option value="6000"></option></datalist>
@@ -909,7 +909,7 @@ $('refClear').addEventListener('click', () => { refLoop = null; });
 // Infusionen: Volumen + Laufrate (ml/h); laufende Infusionen mit Rate ändern / stoppen
 const flHint = () => { const v = +$('flVol').value, r = +$('flRate').value; $('flHint').textContent = v > 0 && r > 0 ? `Dauer ca. ${Math.round((v / r) * 60)} min${r >= 3000 ? ' – Druckinfusion' : ''}` : ''; };
 ['flVol', 'flRate'].forEach((id) => $(id).addEventListener('input', flHint)); flHint();
-$('flType').addEventListener('change', () => { const t = $('flType').value; if (t === 'prbc') { $('flVol').value = 300; $('flRate').value = 1200; } if (t === 'ffp') { $('flVol').value = 500; $('flRate').value = 2000; } if (t === 'plt') { $('flVol').value = 250; $('flRate').value = 1000; } flHint(); });
+$('flType').addEventListener('change', () => { const t = $('flType').value; if (t === 'prbc') { $('flVol').value = 300; $('flRate').value = 1200; } if (t === 'ffp') { $('flVol').value = 500; $('flRate').value = 2000; } if (t === 'plt') { $('flVol').value = 250; $('flRate').value = 1000; } if (t === 'nacl09' || t === 'crystalloid') { $('flVol').value = 1000; $('flRate').value = 1000; } if (t === 'glucose5' || t === 'glucose10') { $('flVol').value = 500; $('flRate').value = 100; } flHint(); });
 const FL_SHORT = { crystalloid: 'Kristalloid', prbc: 'EK', ffp: 'FFP', plt: 'TK' };
 $('warmBtn').addEventListener('click', () => act({ type: 'warming' }));
 $('warmActBtn').addEventListener('click', () => act({ type: 'warming', mode: 'active' }));
@@ -1116,10 +1116,11 @@ function showDebrief() {
   $('ov').classList.add('show');
 }
 
-const labNames = { na: 'Na⁺', k: 'K⁺', cl: 'Cl⁻', ag: 'Anionenlücke', ica: 'iCa²⁺', quick: 'Quick', inr: 'INR', aptt: 'aPTT', fib: 'Fibrinogen (Clauss)', plt: 'Thrombozyten', ph: 'pH', paco2: 'PaCO2', pao2: 'PaO2', hco3: 'HCO3⁻', be: 'BE', lactate: 'Laktat', hb: 'Hb', sao2: 'SaO2', fio2: 'FiO2', pfRatio: 'P/F' };
+const labNames = { na: 'Na⁺', k: 'K⁺', cl: 'Cl⁻', ag: 'Anionenlücke', glucose: 'Glukose', ketones: 'β-Hydroxybutyrat', ica: 'iCa²⁺', quick: 'Quick', inr: 'INR', aptt: 'aPTT', fib: 'Fibrinogen (Clauss)', plt: 'Thrombozyten', ph: 'pH', paco2: 'PaCO2', pao2: 'PaO2', hco3: 'HCO3⁻', be: 'BE', lactate: 'Laktat', hb: 'Hb', sao2: 'SaO2', fio2: 'FiO2', pfRatio: 'P/F' };
 // Einheiten und orientierende Referenzbereiche (arteriell, Erwachsene; PaO2-Bereich bei Raumluft) – zur Markierung auffälliger Werte
 const LAB_META = {
   ph: { u: '', lo: 7.35, hi: 7.45 }, paco2: { u: 'mmHg', lo: 35, hi: 45 }, pao2: { u: 'mmHg', lo: 75, hi: 100, hiOk: true }, hco3: { u: 'mmol/l', lo: 22, hi: 26 },
+  glucose: { u: 'mmol/l', lo: 3.9, hi: 7.8 }, ketones: { u: 'mmol/l', lo: 0, hi: 0.6, loOk: true },
   be: { u: 'mmol/l', lo: -2, hi: 2 }, lactate: { u: 'mmol/l', lo: 0.5, hi: 2, loOk: true }, hb: { u: 'g/dl', lo: 13, hi: 17 }, sao2: { u: '%', lo: 94, hi: 100 },
   fio2: { u: '', lo: 0, hi: 1, info: true }, pfRatio: { u: 'mmHg', lo: 300, hi: 1000, hiOk: true },
   ica: { u: 'mmol/l', lo: 1.1, hi: 1.3 }, na: { u: 'mmol/l', lo: 135, hi: 145 }, k: { u: 'mmol/l', lo: 3.5, hi: 5.0 }, cl: { u: 'mmol/l', lo: 98, hi: 107 }, ag: { u: 'mmol/l', lo: 8, hi: 16 },

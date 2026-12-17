@@ -2,7 +2,7 @@
 // Lehr- und Lernsoftware. Keine Patientendaten, keine Entscheidungshilfe für reale Patienten.
 // Alles lokal: Profil, Logbuch und Freischaltungen liegen im Browser der Person.
 
-export const APP_VERSION = '0.4.1';
+export const APP_VERSION = '0.4.2';
 // Testphase: alle eingebauten Module ohne Lizenz nutzbar (für Kollegen-Feedback). Vor Verkauf auf false.
 export const PROTOTYPE_OPEN = true;
 export const STORAGE_KEY = 'em-hub-v1';
@@ -49,7 +49,7 @@ export function summitProgress(achievements, today, validityMonths = DEFAULT_VAL
 // status: live | prototyp | konzept | in-arbeit | geplant
 // license: free | master | sim
 export const MODULES = [
-  { id: 'emergencysim', title: 'EmergencySim', sub: 'Physiologie-Simulator Beatmung & Kreislauf, 4 Fälle in 4 Schweregraden', kind: 'simulator', patches: ['air', 'rea', 'bleed', 'flow'], status: 'live', version: '0.19.1', license: 'sim', path: 'modules/emergencysim/index.html' },
+  { id: 'emergencysim', title: 'EmergencySim', sub: 'Physiologie-Simulator Beatmung, Kreislauf & Stoffwechsel, 5 Fälle in 4 Schweregraden', kind: 'simulator', patches: ['air', 'rea', 'bleed', 'flow', 'bga'], status: 'live', version: '0.20.0', license: 'sim', path: 'modules/emergencysim/index.html' },
   { id: 'master-air', title: 'Master of Air', sub: 'Beatmung verstehen. Lektion 1 fertig: Bewegungsgleichung, Hold-Manöver, Zeitkonstante, Auto-PEEP', kind: 'master', patches: ['air'], status: 'prototyp', license: 'master', path: 'modules/master-air/index.html', level1: 'Abschlusstest mit mindestens 8 von 10 bestanden (Teiltest; Starter „Beatmung & Atemweg“ braucht zusätzlich Master of Airway)' },
   { id: 'master-airway', title: 'Master of Airway', sub: 'Vom Wendl-Tubus bis zur RSI, schwieriger Atemweg. Lektionen 3–5 liegen als Material vor, im Hub noch nicht eingebaut', kind: 'master', patches: ['air'], status: 'in-arbeit', license: 'master' },
   { id: 'bga-trainer', title: 'Master of Blood Gas', sub: 'Blutgasanalyse (bisher BGA-Trainer): Säure-Basen-Rechenübungen mit Fehlererkennung in 5 Lektionen, Querverweise auf Labor, Air und Bleeding', kind: 'master', patches: ['bga'], status: 'prototyp', version: '0.6', license: 'master', path: 'modules/bga-trainer/index.html', level1: 'Abschlusstest: 10 Aufgaben aus Lektion 1–4, mindestens 80 % vollständig richtig' },
@@ -98,7 +98,8 @@ export const CASES = [
   { id: 'copd_hypercapnia', title: 'COPD-Exazerbation mit Hyperkapnie', patches: ['air', 'bga'], where: 'emergencysim', sim: true },
   { id: 'polytrauma_shock', title: 'Polytrauma mit hämorrhagischem Schock', patches: ['bleed', 'access', 'flow'], where: 'emergencysim', sim: true },
   { id: 'vf_acs', title: 'Kammerflimmern bei ACS', patches: ['rea', 'cor'], where: 'emergencysim', sim: true },
-  { id: 'fall5-dka', title: 'Diabetische Ketoazidose mit Intubationsfalle', patches: ['air', 'bga', 'cor'], where: 'modul', module: 'fall-05' },
+  { id: 'dka_intubationsfalle', title: 'Fall 5: Ketoazidose – Simulation (Intubationsfalle)', patches: ['air', 'bga', 'flow'], where: 'emergencysim', sim: true },
+  { id: 'fall5-dka', title: 'Fall 5: Ketoazidose – Lernmodul (Rechenwege und Quellen)', patches: ['air', 'bga', 'cor'], where: 'modul', module: 'fall-05' },
   { id: 'fall6', title: 'Weiteres neues Fallbeispiel', patches: [], where: 'in-arbeit' },
 ];
 

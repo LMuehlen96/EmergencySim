@@ -329,6 +329,7 @@ Grundsatz: Lernende sehen nur, was gemessen oder untersucht wurde. Bewertung und
 2. **COPD-Exazerbation:** hoher exspiratorischer Widerstand, Low-V/Q, erhöhter CO2-Sollwert, begrenzte Ventilationsreserve, O2-induzierte Totraumzunahme. Lernziele: Ziel-SpO2 88–92 % [6], NIV, Beatmung ohne Auto-PEEP.
 3. **Polytrauma mit hämorrhagischem Schock:** laufende Blutung, Lungenkontusion, zeitgesteuerter Spannungspneumothorax (links, passend zur Vignette). Lernziele: Blutungskontrolle, Transfusion, Entlastung.
 4. **Kammerflimmern bei akutem Koronarsyndrom (neu in 0.6):** Stillstand nach 30–60 s (je nach Stufe). Ziele: ROSC, danach 5 min SpO2 94–98 %, MAP ≥ 65, PaCO2 35–45 mmHg. Checkliste: CPR, Defibrillation, Adrenalin, Atemweg/Beatmung, BGA.
+5. **Diabetische Ketoazidose mit Intubationsfalle (neu in 0.20.0):** erschöpfte respiratorische Kompensation bei schwerer metabolischer Azidose. Lernziele: Stabilisierung ohne Intubation; wenn intubiert wird, Atemminutenvolumen am gemessenen Bedarf statt an der Standardeinstellung; Kalium unter Insulin; keine routinemäßige Bikarbonatgabe; Hyperchlorämie der Erholungsphase. Falldokument mit allen Quellen: `/mnt/project-files/faelle/Fall-05-DKA-Intubationsfalle.md`.
 
 ### Fallvignetten
 Jedes Szenario beginnt mit einer kurzen, fiktiven Fallvignette (Übergabe, Anamnese, Befund). Die Vitalparameter stehen bewusst nicht in der Vignette, sondern kommen vom Monitor, weil sie je nach Schwierigkeitsstufe verschieden sind.
@@ -652,3 +653,40 @@ Aus dem Modell: Rhythmus/Frequenz, QT (QTc 420 ms, 460 ms bei K⁺ < 3,6, +40 ms
 - SOAP ME wird beim ersten Intubationsversuch festgehalten; O (Präoxygenierung) wird gemessen (≥ 2 min FiO2 ≥ 0,9 oder PAO2 ≥ 300). Einzige physiologische Wirkung: Lagerung P → FRC ×1,1 bis zur Intubation (**Kalibrierung**, nicht gegen Studiendaten geprüft).
 - DOPES-Ursachen und Modellwirkung (**Kalibrierung**): E – Respirator liefert FiO2 0,21, behoben durch „Gerät prüfen“; Handbeatmung überbrückt. S-Stomach – Compliance ×0,65, behoben durch Magensonde. S-Sedation – Zusatzwiderstand 12 cmH2O/(l/s) bei Hypnose < 0,6 ohne Relaxierung (Sedierungsperfusor leer), behoben durch Hypnotikum. D/O/P wie bisher (Extubation, Sekret, Spannungspneumothorax).
 - Heparin: ESC 2023 Guidelines for the management of acute coronary syndromes, doi:10.1093/eurheartj/ehad191, Dosistabelle UFH 70–100 IE/kg i. v. Bolus.
+
+
+## Stoffwechselmodul Ketoazidose (0.20.0, nur Szenarien mit `metabolicModel: true`)
+
+Ohne dieses Flag bleibt alles wie bisher: HCO3 = `hco3Base` − (Laktat − Laktat₀) + 0,1 · (PaCO2 − PaCO2₀), Chlorid aus der Elektroneutralität. Mit dem Flag dreht sich die Rechenrichtung um.
+
+**Zustandsgrößen** (in `met`): β-Hydroxybutyrat (`ketones`), Glukose (`glucose`), Natrium (`na`), Chlorid (`cl`) und Kalium (`kState`, ohne pH-Verschiebung). Daraus folgt
+
+- Anionenlücke `ag` = `agBase` + `ketoAGPerKetone` · β-OHB + max(0, Laktat − 1)
+- **HCO3 = Na − Cl − Anionenlücke**, pH nach Henderson-Hasselbalch
+- gemessenes Kalium = `kState` + 0,15 je 0,1 pH-Einheit unter 7,40 + laufende Kaliumgabe
+
+Damit wirken Insulin, Infusionszusammensetzung und Wasserverschiebung auf genau dem Weg, den der Master of Blood Gas lehrt. Der sonst zusätzliche Basendefizit-Term beim Kalium entfällt hier, er würde die pH-Verschiebung doppelt zählen.
+
+`ketoAGPerKetone` ist je Schweregrad verschieden (3,82 / 3,53 / 3,03 / 2,77). Grund: gemessen wird nur β-Hydroxybutyrat, Acetoacetat und weitere Ketosäuren zählen zur Lücke mit, und ihr Anteil verschiebt sich mit der Schwere. Die Werte sind so gewählt, dass die Startwerte des Falldokuments exakt entstehen – **Kalibrierung**, keine gemessene Größe.
+
+**Insulin** (`insulin_iv`, Laufrate in U/h, Bezugsdosis 0,1 U/kg/h nach Konsensus 2024): stoppt die Ketonbildung und fördert den Abbau (ca. −1,0 mmol/l/h bei 0,1 U/kg/h; die Leitlinie nennt 0,5 mmol/l/h als Mindestabfall zur Therapiekontrolle), senkt die Glukose um ca. 3 mmol/l/h und verschiebt Kalium um ca. 0,5 mmol/l/h nach intrazellulär. Richtungen **[G]**, Geschwindigkeiten **Kalibrierung**.
+
+**Atemantrieb:** Der CO2-Sollwert folgt dem nach Winter erwarteten PaCO2 (1,5 · HCO3 + 8) plus einem Versatz je Schweregrad. Die daraus entstehende Lücke zwischen gemessenem und erwartetem PaCO2 (0 / 3 / 6 / 9 mmHg) ist der Lehrsatz des Falls: Liegt der gemessene darüber, ist die Kompensation erschöpft. Weil der Sollwert dem HCO3 folgt, normalisiert sich der PaCO2 unter Therapie von selbst, statt in eine Alkalose zu laufen.
+
+**CO2-Narkose nur bei Hyperkapnie:** Die beiden pH-Kurven für Vigilanz und Atemantrieb bilden die respiratorische Azidose ab. Sie werden jetzt mit einem PaCO2-Tor skaliert (0 bei ≤ 40, 1 ab 55 mmHg), weil ein Patient mit Ketoazidose bei pH 6,98 und PaCO2 22 mmHg maximalen Atemantrieb hat und wach genug für GCS 12 ist. Für die hyperkapnischen Szenarien ändert sich dadurch nichts (dort liegt der PaCO2 über 55 mmHg). Die Bewusstseinstrübung der Ketoazidose steht stattdessen als `encephalopathy` im Szenario und folgt der Glukose, bildet sich unter Therapie also zurück (Konsensus 2024, Schweregradtabelle: wach / wach-schläfrig / Stupor-Koma). **Modellannahme.**
+
+**Infusionen:** Neue Typen `nacl09`, `glucose5`, `glucose10`; `crystalloid` heißt jetzt „Kristalloid (balanciert)". Zusammensetzung in mmol/l (Richtwerte handelsüblicher Lösungen, keine Produktangabe): balanciert Na 140 / Cl 110, NaCl 0,9 % Na 154 / Cl 154, Glukose 5 % = 278 mmol/l ohne Elektrolyte. Gemischt wird in ein Verteilungsvolumen von 0,2 l/kg. So entsteht die hyperchlorämische Azidose der Erholungsphase von selbst: Chlorid steigt stärker als Natrium, HCO3 fällt, die Anionenlücke bleibt normal. Im Lauf über 4 h mit 1 l/h NaCl 0,9 % gegen balanciert: Cl 108 gegen 96, HCO3 11 gegen 19 bei gleicher Ketonclearance.
+
+**Osmotische Wasserverschiebung:** Fällt die Glukose, strömt Wasser in die Zellen zurück und alle Anionen des Extrazellulärraums steigen gemeinsam (Faktor aus der Natriumkorrektur 2,4 mmol/l je 5,6 mmol/l Glukose). Das gemessene Natrium steigt dadurch unter Therapie, ohne dass Natrium zugeführt wurde – genau die Lehraussage zur Natriumkorrektur.
+
+**Natriumhydrogencarbonat** (`nahco3_iv`, 8,4 % = 1 mmol/ml): eine Natriumzufuhr ohne Chlorid, hebt das Bikarbonat über HCO3 = Na − Cl − AG um denselben Betrag (ca. +1 mmol/l je 14 mmol bei 70 kg). Das gepufferte H⁺ wird zu CO2 (1 mmol HCO3 ≙ 22,4 ml CO2, im Modell die Hälfte sofort) und erhöht die CO2-Produktion über wenige Minuten – bei erschöpfter Atempumpe die Falle. Der Konsensus 2024 empfiehlt keine routinemäßige Gabe.
+
+**Neue schwere Fehler:** `hypoventilationAcidosis` (Leitfehler: PaCO2 nach Intubation mehr als 6 mmHg über dem spontan gehaltenen Wert bei HCO3 < 14, über 3 min und nur solange der PaCO2 nicht fällt), `insulinWithLowPotassium`, `routineBicarbonate`, `glucoseWithoutDextrose`. Vergleichswert für die Hypoventilation ist der PaCO2 **vor** dem Intubationsversuch, nicht der nach der Apnoe des Versuchs. Der Auswaschvorgang nach der Einleitung zählt nicht: liegt der PaCO2 zwar noch über dem Spontanwert, fällt aber unter der eingestellten Beatmung (mehr als 2 mmHg in 2 min), ist das kein Fehler. Damit trennt das Kriterium sauber zwischen 420 ml × 14/min (PaCO2 steigt auf 46, pH 6,86, Fehler nach 4–5 min) und 400 ml × 32/min (PaCO2 fällt auf 28, pH 7,09, kein Fehler) – geprüft über fünf Startwerte des Zufallsgenerators.
+
+**Geprüfte Startwerte** (Abgleich gegen Abschnitt 5 des Falldokuments, Schweregrad 1–4): pH 7,22 / 7,11 / 6,98 / 6,87 (soll 7,22 / 7,10 / 6,98 / 6,84), HCO3 8 / 6 / 5 / 4, PaCO2 20 / 20 / 22 / 23, β-OHB, Glukose, Natrium, Chlorid und Kalium exakt, MAP 79 / 75 / 67 / 55 (soll 78 / 72 / 66 / 58), GCS 15 / 14 / 12 / 9 exakt. Laktat liegt 0,1–0,3 mmol/l unter der Tabelle.
+
+**Geprüfter Verlauf:** Vorgesehener Weg (Volumen, Insulin 0,1 U/kg/h, Kalium ab unter 5,0 mmol/l, kein Tubus) löst Schweregrad 1–3 in 90 min mit 83–92 Punkten ohne schweren Fehler; Schweregrad 4 braucht mehr. Intubation mit Standardeinstellung (VT 420 ml, AF 14) nach Kreislaufstützung: pH fällt auf 6,91 und weiter, `hypoventilationAcidosis` wird ausgelöst. Dieselbe Intubation mit VT 400 ml und AF 32: pH hält 7,05–7,14, kein Fehler. Ohne vorherige Kreislaufstützung endet die Intubation auf Schweregrad 3 im Kreislaufstillstand – der pH fällt während der 50 s Apnoe des Versuchs von 6,99 auf 6,67, der im Falldokument gerechnete Wert.
+
+**Offener Punkt für Lars (keine Modellfrage, eine didaktische):** Nach `solved` wertet die Engine keine schweren Fehler mehr aus (`_updateCompletion` bricht ab). Wer den Fall stabilisiert und ihn danach durch eine Hypoventilation nach Intubation oder eine Hypokaliämie wieder verschlechtert, bekommt dafür kein Feedback. Das betrifft alle Szenarien, nicht nur dieses. Eine Änderung wäre klein (Fehlerprüfung vor den Abbruch ziehen), ändert aber die Bewertung aller Fälle – deshalb nicht einseitig umgesetzt.
+
+**Grenzen:** Die Geschwindigkeit, mit der Kalium unter Insulin fällt, ist eine Lehrkalibrierung; das Falldokument verdichtet den Verlauf stärker (K 5,4 → 3,1 in 30–60 min), das Modell bleibt bei etwa 0,5 mmol/l/h und erreicht das erst über Stunden. Phosphat, Harnstoff und Kreatinin sind nicht modelliert, die berechnete Osmolalität also nicht vollständig. Ketoanionenverlust über die Niere ist nicht abgebildet, die Hyperchlorämie entsteht im Modell allein aus der Infusionszusammensetzung.

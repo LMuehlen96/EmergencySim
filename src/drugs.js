@@ -12,6 +12,7 @@ export const DRUG_GROUPS = [
   { id: 'misc', label: 'Nichtopioid-Analgetika / Antipyrese' },
   { id: 'coag', label: 'Gerinnung' },
   { id: 'lytes', label: 'Elektrolyte' },
+  { id: 'metab', label: 'Stoffwechsel (Insulin, Puffer)' },
   { id: 'acs', label: 'Antithrombotika (ACS)' },
 ];
 
@@ -126,6 +127,15 @@ export const DRUG_CATALOG = [
     prep: 'als Kurzinfusion verdünnt, über 60 min (nie als Bolus)', onset: 'während der Infusion',
     info: 'Bei Hypokaliämie. Nie als Bolus – Gefahr von Herzrhythmusstörungen bis Kammerflimmern. Laufrate und periphere Höchstkonzentration nach Hausstandard.',
     model: 'Anstieg ca. 0,1 mmol/l je 10 mmol, langsam abklingend (Kalibrierung).' },
+  // --- Stoffwechsel (nur in Szenarien mit Stoffwechselmodul wirksam)
+  { id: 'insulin_iv', group: 'metab', name: 'Normalinsulin (Perfusor)', route: 'i. v. Dauerinfusion', unit: 'U/h', std: 7, min: 0, max: 20, step: 1,
+    prep: 'z. B. 50 U auf 50 ml NaCl 0,9 % = 1 U/ml', onset: 'Ketonabfall über Stunden',
+    info: 'Dosis als Laufrate, nicht als Bolus. Standarddosis 0,1 U/kg/h (bei 70 kg also 7 U/h). 0 U/h stoppt die Infusion. Bei Kalium unter 3,5 mmol/l erst Kalium substituieren und Insulin aussetzen (ADA/EASD/JBDS/AACE/DTS-Konsensus 2024).',
+    model: 'β-Hydroxybutyrat fällt bei 0,1 U/kg/h um ca. 1,0 mmol/l/h (Konsensus 2024 nennt 0,5 mmol/l/h als Mindestabfall zur Therapiekontrolle), Glukose um ca. 3 mmol/l/h, Kalium um ca. 0,5 mmol/l/h – Geschwindigkeiten als Lehrkalibrierung.' },
+  { id: 'nahco3_iv', group: 'metab', name: 'Natriumhydrogencarbonat 8,4 %', route: 'i. v. über ca. 30 min', unit: 'mmol', std: 50, min: 20, max: 100, step: 10,
+    prep: '8,4 % = 1 mmol/ml; verdünnt über 30 min, nie als Bolus', onset: 'während der Infusion',
+    info: 'Bei Ketoazidose nicht routinemäßig empfohlen (Konsensus 2024). Natriumzufuhr ohne Chlorid hebt das Bikarbonat; das gepufferte H+ wird zu CO2 und muss abgeatmet werden.',
+    model: 'Anstieg HCO3 und Natrium um je ca. 1 mmol/l je 14 mmol bei 70 kg (Verteilungsvolumen 0,2 l/kg); zusätzlich CO2-Anfall von ca. 11 ml je mmol über wenige Minuten (Kalibrierung).' },
 ];
 
 export const drugById = (id) => DRUG_CATALOG.find((d) => d.id === id);

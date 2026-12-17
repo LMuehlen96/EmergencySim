@@ -100,6 +100,10 @@ function interp(x, pts) {
 const CO2_NARCOSIS_VIGILANCE = [[7.3, 0], [7.25, 0.1], [7.2, 0.25], [7.13, 0.58], [7.05, 0.85], [6.98, 1]];
 // pH → Dämpfung des Atemantriebs 0..1 (Apnoe ab ca. pH 6,9; Modellannahme)
 const CO2_NARCOSIS_DRIVE = [[7.15, 0], [7.05, 0.35], [6.95, 0.8], [6.9, 1]];
+// Beide pH-Kurven bilden die CO2-Narkose ab, also die RESPIRATORISCHE Azidose. Sie dürfen nicht bei einer
+// rein metabolischen Azidose greifen: ein Patient mit Ketoazidose (pH 6,98 bei PaCO2 22 mmHg) hat maximalen
+// Atemantrieb, keine Apnoe. Deshalb wird die Wirkung mit einem PaCO2-Tor skaliert (Modellannahme).
+const HYPERCAPNIA_GATE = [[40, 0], [45, 0.33], [50, 0.67], [55, 1]];
 
 // Schwere Fehler, die die Bewertung beeinflussen (Zeitfenster werden mit errorTolerance der Stufe skaliert)
 export const RHYTHMS = { PEA: 'pulslose elektrische Aktivität', VF: 'Kammerflimmern', pVT: 'pulslose ventrikuläre Tachykardie', ASY: 'Asystolie' };
@@ -129,6 +133,10 @@ export const CRITICAL_ERRORS = {
   missedTensionPtx: { label: 'Spannungspneumothorax nicht rechtzeitig entlastet', why: 'Ein unbehandelter Spannungspneumothorax führt zum obstruktiven Schock.' },
   lateBleedingControl: { label: 'Blutungskontrolle zu spät', why: 'Ohne Blutungskontrolle ist jede Volumengabe nur Überbrückung.' },
   crystalloidExcess: { label: 'Mehr als 2 l Kristalloid', why: 'Große Kristalloidmengen verdünnen Gerinnungsfaktoren und Hb und verstärken die Koagulopathie.' },
+  hypoventilationAcidosis: { label: 'Hypoventilation bei metabolischer Azidose', why: 'Bei niedrigem Bikarbonat trägt die Hyperventilation den pH. Fällt das Atemminutenvolumen nach Intubation unter den Eigenbedarf, steigt der PaCO2 und der pH stürzt ab (Henderson-Hasselbalch). Minutenvolumen am gemessenen PaCO2 vor Intubation ausrichten.' },
+  insulinWithLowPotassium: { label: 'Insulin bei Kalium unter 3,5 mmol/l', why: 'Insulin verschiebt Kalium nach intrazellulär. Unter 3,5 mmol/l erst Kalium substituieren, Insulin aussetzen (ADA/EASD/JBDS/AACE/DTS-Konsensus 2024). Schwere Hypokaliämie ist mit erhöhter Sterblichkeit verbunden.' },
+  routineBicarbonate: { label: 'Routinemäßige Bikarbonatgabe', why: 'Der Konsensus 2024 empfiehlt bei Ketoazidose keine routinemäßige Bikarbonatgabe. Das gepufferte H+ wird zu CO2 und verschlechtert den pH, wenn die Ventilation nicht mitsteigt; Insulin und Volumen beheben die Ursache.' },
+  glucoseWithoutDextrose: { label: 'Glukose unter 13,9 mmol/l ohne Glukosezufuhr', why: 'Der Konsensus 2024 verlangt ab Glukose unter 13,9 mmol/l eine Glukoseinfusion (5–10 %) und Insulin 0,05 U/kg/h, damit die Ketose weiter behandelt werden kann, ohne eine Hypoglykämie auszulösen.' },
 };
 
 // Physiologische Konstanten des Modells (Herleitung in docs/MODELL.md)
@@ -197,8 +205,22 @@ export const ACCESS_KINDS = {
   zvk: { name: 'Zentraler Venenkatheter', short: 'ZVK', durSec: [840, 960], p: 0.95, pShock: 0.95 },
 };
 
-const FLUID_NAMES = { crystalloid: 'Kristalloid', prbc: 'Erythrozytenkonzentrat', ffp: 'Gefrorenes Frischplasma (FFP)', plt: 'Thrombozytenkonzentrat' };
-const FLUID_SHORT = { crystalloid: 'Kristalloid', prbc: 'EK', ffp: 'FFP', plt: 'TK' };
+const FLUID_NAMES = { crystalloid: 'Kristalloid (balanciert)', nacl09: 'Natriumchlorid 0,9 %', glucose5: 'Glukose 5 %', glucose10: 'Glukose 10 %', prbc: 'Erythrozytenkonzentrat', ffp: 'Gefrorenes Frischplasma (FFP)', plt: 'Thrombozytenkonzentrat' };
+const FLUID_SHORT = { crystalloid: 'Kristalloid', nacl09: 'NaCl 0,9 %', glucose5: 'G 5 %', glucose10: 'G 10 %', prbc: 'EK', ffp: 'FFP', plt: 'TK' };
+// Kristalloide Lösungen im Sinne von Verteilung, Wärmebilanz und Gerinnungsverdünnung
+const CRYSTALLOIDS = new Set(['crystalloid', 'nacl09', 'glucose5', 'glucose10']);
+// Zusammensetzung in mmol/l (Richtwerte handelsüblicher Lösungen, keine Produktangabe):
+// balanciertes Kristalloid stellvertretend Na 140 / Cl 110 (z. B. Ringer-Acetat, Sterofundin),
+// NaCl 0,9 % Na 154 / Cl 154, Glukose 5 % = 50 g/l / 180 g/mol = 278 mmol/l ohne Elektrolyte.
+const FLUID_COMPOSITION = {
+  crystalloid: { na: 140, cl: 110, glucose: 0 },
+  nacl09: { na: 154, cl: 154, glucose: 0 },
+  glucose5: { na: 0, cl: 0, glucose: 278 },
+  glucose10: { na: 0, cl: 0, glucose: 555 },
+  prbc: { na: 140, cl: 110, glucose: 0 },
+  ffp: { na: 140, cl: 110, glucose: 0 },
+  plt: { na: 140, cl: 110, glucose: 0 },
+};
 
 /** Version der Engine (für Feedback und Debriefing). */
 export const ENGINE_VERSION = '0.19.0';
@@ -261,6 +283,22 @@ export class Simulation {
       ppv: 0,
     };
     this.met = { lactate: this.p.lactate0, hco3: this.p.hco3Base, ph: 7.4, fatigue: 1, temp: this.p.temperature, vo2Demand: this.p.vo2, vco2: this.p.vco2, breakdown: {} };
+    if (this.p.metabolicModel) {
+      // Zustandsgrößen des Stoffwechselmoduls. kState ist das Kalium OHNE pH-Verschiebung;
+      // das gemessene Kalium entsteht erst in _electrolytes (Azidose hebt es an).
+      Object.assign(this.met, {
+        ketones: this.p.ketones0,
+        glucose: this.p.glucose0,
+        na: this.p.na0,
+        cl: this.p.cl0,
+        kState: this.p.k0,
+        ag: this.p.agBase,
+      });
+      // Die Bewusstseinstrübung der Ketoazidose kommt vor allem aus der Hyperosmolalität, nicht aus dem pH.
+      // Sie bildet sich deshalb zurück, wenn die Glukose fällt (Konsensus 2024, Schweregradtabelle).
+      this.encephalopathy0 = this.p.encephalopathy ?? 0;
+      this._ketoDerive();
+    }
     this.drugs = {
       propofol: { cp: 0, ce: 0 },
       ketamine: { cp: 0, ce: 0 },
@@ -268,6 +306,8 @@ export class Simulation {
       fentanyl: { cp: 0, ce: 0 },
       analgNo: { cp: 0, ce: 0 }, // Nichtopioid-Analgesie (Paracetamol, Metamizol)
       kcl: { pending: 0, rate: 0, effect: 0 },
+      insulin: { rate: 0, total: 0, startedAt: null }, // Normalinsulin-Perfusor in U/h
+      nahco3: { pending: 0, rate: 0, total: 0, co2Debt: 0, extraVco2: 0 },
       naloxone: { cp: 0 },
       broncho: { cp: 0, ce: 0, beta: 0 },
       terbutaline: { depot: 0 },
@@ -930,7 +970,7 @@ export class Simulation {
     const sedation = clamp(this.drugs.propofol.ce, 0, 1) + 0.3 * clamp(this.drugs.ketamine.ce, 0, 1) + 0.35 * Math.min(this.opioid, 1.5);
     // Jenseits des maximalen Atemantriebs (PaCO2 ca. 60–65 mmHg) dämpft die respiratorische Azidose den Atemantrieb
     // zunehmend bis zur Apnoe (pathophysiologisch plausibel, Schwellen nicht evidenzbasiert – Modellannahme).
-    const co2Narcosis = interp(this.met.ph, CO2_NARCOSIS_DRIVE);
+    const co2Narcosis = interp(this.met.ph, CO2_NARCOSIS_DRIVE) * interp(this.gas.paco2, HYPERCAPNIA_GATE);
     return clamp(1 - sedation - co2Narcosis, 0, 1);
   }
 
@@ -969,6 +1009,11 @@ export class Simulation {
     this._updateCirculation(dt);
     this._updateMetabolism(dtMin);
     this._updateVigilance(dt);
+    // Letzten spontan gehaltenen Gasaustausch merken: Das ist der Vergleichswert dafür, welches
+    // Atemminutenvolumen eine Beatmung ersetzen muss (Narkoseeinleitung hebt den PaCO2 schon vor der Intubation).
+    if (!this.warmingUp && !this.paralyzed && this.airway !== 'tube' && !this.arrest.active && this._spontaneousDrive() > 0.9) {
+      this.lastSpontaneous = { paco2: this.gas.paco2, ph: this.met.ph, hco3: this.met.hco3, ve: this.resp.spont?.ve ?? null, t: this.t };
+    }
     this._checkIntubation();
     if (!this.warmingUp) {
       this._progression(dtMin);
@@ -1004,6 +1049,24 @@ export class Simulation {
     pk(d.analgNo, 240, 20); // Paracetamol/Metamizol: Wirkbeginn ca. 15–30 min
     if (d.kcl.pending > 0) { const inf = Math.min(d.kcl.pending, d.kcl.rate * dtMin); d.kcl.pending -= inf; d.kcl.effect += inf * 0.01; } // ca. +0,1 mmol/l je 10 mmol (Kalibrierung)
     d.kcl.effect *= Math.exp(-dtMin / 720);
+    if (d.insulin && d.insulin.rate > 0) d.insulin.total += (d.insulin.rate / 60) * dtMin;
+    if (d.nahco3 && d.nahco3.pending > 0 && this.p.metabolicModel) {
+      const inf = Math.min(d.nahco3.pending, d.nahco3.rate * dtMin);
+      d.nahco3.pending -= inf;
+      // Natriumhydrogencarbonat ist eine Natriumzufuhr ohne Chlorid: über HCO3 = Na − Cl − AG hebt sie
+      // das Bikarbonat um genau denselben Betrag. Verteilungsvolumen ca. 0,2 l/kg.
+      const vd = 0.2 * this.patient.weightKg;
+      this.met.na += inf / vd;
+      this._ketoDerive();
+      // Gepuffertes H+ wird zu CO2: 1 mmol HCO3 ≙ 22,4 ml CO2. Nur ein Teil fällt sofort an (Kalibrierung);
+      // bei erschöpfter Atempumpe oder zu niedrigem Atemminutenvolumen steigt dadurch der PaCO2 – die Falle des Falls.
+      d.nahco3.co2Debt = (d.nahco3.co2Debt ?? 0) + inf * 22.4 * 0.5;
+    }
+    if (d.nahco3 && (d.nahco3.co2Debt ?? 0) > 0) {
+      const out = Math.min(d.nahco3.co2Debt, 60 * dtMin);
+      d.nahco3.co2Debt -= out;
+      d.nahco3.extraVco2 = out / dtMin;
+    } else if (d.nahco3) d.nahco3.extraVco2 = 0;
     d.naloxone.cp *= Math.exp(-dtMin / 45);
     // Terbutalin s. c.: Resorption aus dem Depot (τ ca. 8 min) → Bronchodilatation und systemische β2-Wirkung
     if (d.terbutaline.depot > 1e-4) {
@@ -1051,6 +1114,7 @@ export class Simulation {
       const v = Math.min(f.remaining, f.rate * ff * dtMin);
       f.remaining -= v;
       if (this.coag) this._coagInflow(f.type, v);
+      if (this.p.metabolicModel) this._infusionMixing(f.type, v);
       if (f.type === 'prbc') {
         this.p.hb = (this.p.hb * c.bloodVolume + 20 * v * 0.9) / (c.bloodVolume + v * 0.9);
         c.bloodVolume += v * 0.9;
@@ -1173,18 +1237,36 @@ export class Simulation {
       given: { fibG: 0, ffpMl: 0, pltMl: 0, prbcMl: 0, pccIE: 0, caMmol: 0 }, minFib: b.fib ?? 2, minIca: b.ica ?? 1.1 };
   }
 
+  /**
+   * Mischt die zugeführte Lösung in den Extrazellulärraum (Verteilungsvolumen ca. 0,2 l/kg).
+   * So entsteht die Hyperchlorämie nach großen Mengen NaCl 0,9 % von selbst: Chlorid steigt stärker
+   * als Natrium, und über HCO3 = Na − Cl − Anionenlücke fällt das Bikarbonat, ohne dass sich die
+   * Anionenlücke ändert (Unterscheidung Ketoazidose gegen Verdünnungsazidose im Debriefing).
+   */
+  _infusionMixing(type, v) {
+    const m = this.met;
+    const comp = FLUID_COMPOSITION[type] ?? FLUID_COMPOSITION.crystalloid;
+    const vd = 0.2 * this.patient.weightKg;
+    const frac = Math.min(v / vd, 0.5);
+    m.na += (comp.na - m.na) * frac;
+    m.cl += (comp.cl - m.cl) * frac;
+    m.glucose = clamp(m.glucose + (comp.glucose - m.glucose) * frac, 2, 60);
+    m.ketones += (0 - m.ketones) * frac; // Ketone werden mitverdünnt
+    this._ketoDerive();
+  }
+
   /** Zufuhr: Konzentrationen im zirkulierenden Volumen mischen; kalte Infusionen kühlen (ohne Infusionswärmer). */
   _coagInflow(type, v) {
     const k = this.coag, bv = this.circ.bloodVolume;
     const src = { crystalloid: { fib: 0, plt: 0, quick: 0 }, prbc: { fib: 0.2, plt: 0, quick: 10 }, ffp: { fib: 2.3, plt: 0, quick: 90 }, plt: { fib: 1.5, plt: 900, quick: 60 } }[type] ?? { fib: 0, plt: 0, quick: 0 };
-    const eff = type === 'crystalloid' ? v * (this.p.capillaryLeak > 0 ? 0.3 : 0.5) : v * 0.9;
+    const eff = CRYSTALLOIDS.has(type) ? v * (this.p.capillaryLeak > 0 ? 0.3 : 0.5) : v * 0.9;
     for (const x of ['fib', 'plt', 'quick']) k[x] = (k[x] * bv + src[x] * eff) / (bv + eff);
     // Citrat aus Blutprodukten senkt das ionisierte Calcium (Kalibrierung: ca. −0,08 mmol/l pro 300 ml)
     // Citrat: EK (SAGM, plasmaarm) wenig, FFP und TK deutlich mehr (Kalibrierung; Richtung nach Literatur)
     const citrate = { prbc: 0.02 / 0.3, ffp: 0.06 / 0.25, plt: 0.06 / 0.25 }[type] ?? 0;
     k.ica -= citrate * v * (4.5 / Math.max(bv, 2.5));
     // Wärmebilanz: Kristalloid ca. 20 °C, Blutprodukte aus dem Kühlschrank ca. 4 °C (TK raumtemperiert); spezifische Wärme ≈ 3,5 kJ/(kg·K)
-    if (!k.warmFluids) { const tIn = type === 'crystalloid' || type === 'plt' ? 21 : 4; this.met.temp -= (v * (37 - tIn) * 4.18) / (this.patient.weightKg * 3.5); }
+    if (!k.warmFluids) { const tIn = CRYSTALLOIDS.has(type) || type === 'plt' ? 21 : 4; this.met.temp -= (v * (37 - tIn) * 4.18) / (this.patient.weightKg * 3.5); }
     if (type === 'ffp') k.given.ffpMl += v * 1000; if (type === 'plt') k.given.pltMl += v * 1000; if (type === 'prbc') k.given.prbcMl += v * 1000;
   }
 
@@ -1335,7 +1417,7 @@ export class Simulation {
     const basal = this.p.vo2;
     const factor = 1 + feverFactor + stressFactor + betaFactor;
     m.vo2Demand = basal * factor + wob;
-    m.vco2 = this.p.vco2 * factor + 0.8 * wob;
+    m.vco2 = this.p.vco2 * factor + 0.8 * wob + (this.drugs.nahco3?.extraVco2 ?? 0);
     m.breakdown = {
       basal,
       fever: basal * feverFactor,
@@ -1532,6 +1614,74 @@ export class Simulation {
     c.ppvMin = Math.min(c.ppvMin, pp);
   }
 
+  /** HCO3, Anionenlücke und der CO2-Sollwert der Kompensation aus den Zustandsgrößen (Elektroneutralität). */
+  _ketoDerive() {
+    const m = this.met;
+    // Gemessen wird β-Hydroxybutyrat; Acetoacetat und weitere Ketosäuren zählen zur Anionenlücke mit,
+    // deshalb ein Faktor je mmol/l β-OHB statt 1:1 (Kalibrierung je Schweregrad, siehe scenarios.js).
+    m.ag = this.p.agBase + this.p.ketoAGPerKetone * m.ketones + Math.max(0, m.lactate - 1);
+    m.hco3 = clamp(m.na - m.cl - m.ag, 1, 45);
+    // Sollwert der Atmung = erwarteter PaCO2 nach Winter (1,5 · HCO3 + 8) plus die Kompensationslücke des
+    // Schweregrads. Die Lücke ist genau der Lehrsatz des Falls: liegt der gemessene PaCO2 über dem erwarteten,
+    // ist die respiratorische Kompensation erschöpft. Weil der Sollwert dem HCO3 folgt, normalisiert sich der
+    // PaCO2 unter Therapie von selbst, statt in eine Alkalose zu laufen.
+    // Winter-Formel: Albert, Dell, Winters, Ann Intern Med 1967;66:312–322 (doi:10.7326/0003-4819-66-2-312),
+    // zitiert nach Yee et al., Kidney360 2022;3:1458–1466 (doi:10.34067/KID.0008102021); Rundung = Lehrannahme.
+    m.paco2Expected = 1.5 * m.hco3 + 8;
+    this.p.co2Setpoint = clamp(m.paco2Expected + (this.p.co2SetpointOffset ?? 0), 10, 60);
+  }
+
+  /**
+   * Stoffwechselmodul der Ketoazidose (nur bei metabolicModel).
+   * Zustandsgrößen: β-Hydroxybutyrat, Glukose, Natrium, Chlorid und Kalium; HCO3 folgt daraus
+   * über HCO3 = Na − Cl − Anionenlücke. Damit wirken Insulin, Infusionszusammensetzung und
+   * Wasserverschiebung auf denselben Weg, auf dem auch die Anionenlücke gelehrt wird.
+   * Bezugsdosis und Richtungen nach ADA/EASD/JBDS/AACE/DTS-Konsensus 2024 (doi:10.1007/s00125-024-06183-8);
+   * die Geschwindigkeiten sind Lehrkalibrierungen (siehe docs/MODELL.md).
+   */
+  _updateKetoMetabolism(dtMin) {
+    const m = this.met;
+    if (this.warmingUp) { this._ketoDerive(); return; }
+    const prog = (0.5 + this.difficulty.progression / 2) / this.difficulty.reserve;
+    // Insulindosis bezogen auf 0,1 U/kg/h (Konsensus 2024: Standarddosis der Insulininfusion)
+    const rel = (this.drugs.insulin?.rate ?? 0) / Math.max(0.1 * this.patient.weightKg, 0.1);
+    // Ketone: Bildung ohne Insulin, Abbau unter Insulin. Der Konsensus nennt 0,5 mmol/l/h als
+    // Mindestabfall zur Therapiekontrolle; der Modellwert liegt darüber (Lehrkalibrierung).
+    // Insulin wirkt doppelt: es stoppt die Ketonbildung in der Leber UND fördert den Abbau der Ketonkörper.
+    const ketoUp = this.p.ketoProduction * prog * Math.max(0, 1 - rel);
+    const ketoDown = m.ketones > 0.05 ? this.p.ketoClearance * rel : 0;
+    m.ketones = clamp(m.ketones + (ketoUp - ketoDown) * dtMin, 0, 15);
+    // Glukose: ohne Insulin steigend, unter Insulin fallend (Konsensus-Zielkorridor 2,8–4,2 mmol/l/h
+    // unter Insulin plus Volumen); dextrose = laufende Glukosezufuhr aus Infusionen.
+    const gluBefore = m.glucose;
+    m.glucose = clamp(m.glucose + (this.p.glucoseProduction * prog - this.p.glucoseClearance * rel) * dtMin, 2, 60);
+    // Kalium: Insulin verschiebt Kalium nach intrazellulär (Richtung nach Konsensus 2024: Kontrolle 2 h
+    // nach Insulinbeginn, dann alle 4 h; Tempo Lehrkalibrierung).
+    m.kState = clamp(m.kState - this.p.insulinKShift * rel * dtMin, 1.5, 8);
+    // Osmotische Wasserverschiebung: fällt die Glukose, strömt Wasser in die Zellen zurück und alle
+    // Anionen des Extrazellulärraums steigen gemeinsam. Faktor aus der Natriumkorrektur
+    // 2,4 mmol/l je 5,6 mmol/l Glukose (= 0,43 je mmol/l), deshalb erscheint das gemessene Natrium
+    // unter Therapie steigend, obwohl kein Natrium zugeführt wurde.
+    const f = 1 - (0.43 * (m.glucose - gluBefore)) / Math.max(m.na, 100);
+    m.na *= f; m.cl *= f; m.ketones *= f;
+    // Bewusstseinslage folgt der Glukose/Osmolalität: ab ca. 20 mmol/l aufgehoben (Kalibrierung)
+    this.p.encephalopathy = (this.encephalopathy0 ?? 0) * clamp((m.glucose - 20) / Math.max(this.p.glucose0 - 20, 1), 0, 1);
+    // Warnungen, die auch nach erreichtem Fallziel noch gelten: Hypoglykämie und schwere Hypokaliämie
+    // sind die beiden häufigsten Komplikationen der Behandlung (Konsensus 2024).
+    if (m.glucose < 3.9 && !this.ketoWarn?.hypo) {
+      this.ketoWarn = { ...(this.ketoWarn ?? {}), hypo: true };
+      this._log('warning', `Hypoglykämie: Glukose ${m.glucose.toFixed(1)} mmol/l. Ab unter 13,9 mmol/l gehören Glukose 5–10 % und eine Insulinrate von 0,05 U/kg/h dazu.`);
+    }
+    {
+      const kNow = m.kState + 0.15 * ((7.4 - m.ph) / 0.1) + (this.drugs.kcl?.effect ?? 0);
+      if (kNow < 2.5 && !this.ketoWarn?.hypoK) {
+        this.ketoWarn = { ...(this.ketoWarn ?? {}), hypoK: true };
+        this._log('warning', `Schwere Hypokaliämie: Kalium ${kNow.toFixed(1)} mmol/l. Insulin aussetzen, Kalium substituieren (schwere Hypokaliämie ≤ 2,5 mmol/l ist mit erhöhter Krankenhaussterblichkeit verbunden, adjustierte OR 4,9).`);
+      }
+    }
+    this._ketoDerive();
+  }
+
   _updateMetabolism(dtMin) {
     const m = this.met;
     const g = this.gas;
@@ -1540,7 +1690,8 @@ export class Simulation {
     const production = this.p.lactateProduction + 0.5 * hypoperfusion + epiLactate;
     const clearance = K.lactateClearancePerMin * clamp(this.circ.co / 5, 0.2, 1.2) * (m.lactate - 1);
     m.lactate = clamp(m.lactate + (production - clearance) * dtMin, 0.5, 25);
-    m.hco3 = this.p.hco3Base - (m.lactate - this.p.lactate0) + 0.1 * (g.paco2 - (this.p.paco2Initial ?? 40));
+    if (this.p.metabolicModel) this._updateKetoMetabolism(dtMin);
+    else m.hco3 = this.p.hco3Base - (m.lactate - this.p.lactate0) + 0.1 * (g.paco2 - (this.p.paco2Initial ?? 40));
     m.ph = phFrom(m.hco3, g.paco2);
     m.be = baseExcess(m.hco3, m.ph);
 
@@ -1575,7 +1726,10 @@ export class Simulation {
     const comp = {
       // CO2-Narkose über den pH (korreliert besser mit der Vigilanz als der PaCO2; chronisch kompensierte Patienten bleiben wach).
       // Stützstellen angelehnt an Scala 2005 (Kelly > 3 bei pH ≈ 7,22) und Díaz 2005 (GCS ≤ 8 bei pH 7,13 ± 0,06) – Modellannahme.
-      co2: interp(this.met.ph, CO2_NARCOSIS_VIGILANCE),
+      // Nur die respiratorische Azidose trübt hier das Bewusstsein (PaCO2-Tor, siehe HYPERCAPNIA_GATE).
+      // Die Vigilanzminderung bei Ketoazidose kommt dagegen vor allem aus der Hyperosmolalität und steht
+      // im Szenario als `encephalopathy` (Konsensus 2024, Schweregradtabelle: wach / wach-schläfrig / Stupor-Koma).
+      co2: interp(this.met.ph, CO2_NARCOSIS_VIGILANCE) * interp(g.paco2, HYPERCAPNIA_GATE),
       hypoxia: clamp((0.85 - g.sao2) / 0.35, 0, 1),
       perfusion: clamp((60 - this.circ.map) / 30, 0, 1),
       sedation: clamp(1.5 * clamp(d.propofol.ce, 0, 1.2) + 1.2 * clamp(d.ketamine.ce, 0, 1) + 0.35 * Math.min(this.opioid, 1.2), 0, 1),
@@ -1827,6 +1981,30 @@ export class Simulation {
       case 'drivingPressure': return ctrl && last ? last.palvMax - last.peeTotal : null;
       case 'autoPeep': return (ctrl || this.supported) && last ? last.autoPeep : 0;
       case 'ph': return this.met.ph;
+      case 'glucose': return this.p.metabolicModel ? this.met.glucose : null;
+      case 'ketones': return this.p.metabolicModel ? this.met.ketones : null;
+      case 'potassium': return this.p.metabolicModel ? this._electrolytes(() => 0).k : null;
+      case 'insulinRunning': return (this.drugs.insulin?.rate ?? 0) > 0;
+      case 'vigilanceOrAirway': {
+        // Ziel 7.2 des Falls: GCS ≥ 13 ODER gesicherter Atemweg mit bedarfsgerechtem Minutenvolumen,
+        // also einem PaCO2 nicht über dem Wert, den die Patientin spontan gehalten hat.
+        if (this.airway === 'tube') {
+          const ai = this.atIntubation;
+          return !ai || this.gas.paco2 <= ai.paco2 + 3;
+        }
+        return this._vigilance().gcs >= 13;
+      }
+      case 'phNotFalling': {
+        // pH über 10 min nicht weiter fallend (Ziel des Falls: die Azidose kippt nicht weiter ab)
+        const old = [...this.history].reverse().find((h) => h.t <= this.t - 600);
+        return old ? this.met.ph >= old.ph - 0.01 : null;
+      }
+      case 'ketonesFalling': {
+        // Therapiekontrolle nach Konsensus 2024: β-OHB soll um mindestens 0,5 mmol/l/h fallen
+        const old = [...this.history].reverse().find((h) => h.t <= this.t - 1800);
+        if (!old || old.ketones === undefined) return null;
+        return this.met.ketones <= old.ketones - 0.25 || this.met.ketones < 0.6;
+      }
       case 'hb': return this.p.hb;
       case 'lactateImproving': {
         // Laktat-Clearance: ≥ 10 % unter dem bisherigen Maximum oder < 2 mmol/l
@@ -1926,7 +2104,7 @@ export class Simulation {
     if (!this.history.length || this.t - this.history[this.history.length - 1].t >= 10) {
       const lb = this.resp.last ?? {};
       { const old = this.history.find((h) => h.t >= this.t - 125); this._phTrend = old ? (this.met.ph - old.ph) / Math.max((this.t - old.t) / 60, 0.5) : 0; }
-      this.history.push({ t: this.t, lactate: this.met.lactate, paco2: this.gas.paco2, fatigue: this.met.fatigue, spo2: this.gas.sao2 * 100, map: this.circ.map, hr: this.circ.hr, fio2: this.fio2,
+      this.history.push({ t: this.t, ketones: this.met.ketones, glucose: this.met.glucose, lactate: this.met.lactate, paco2: this.gas.paco2, fatigue: this.met.fatigue, spo2: this.gas.sao2 * 100, map: this.circ.map, hr: this.circ.hr, fio2: this.fio2,
         ph: this.met.ph, va: this.gas.va, ve: this.resp.spont?.ve ?? null, autoPeep: lb.autoPeep ?? 0, palv: lb.palvMax ?? 0, tube: this.airway === 'tube', niv: !!this.niv, arrest: this.arrest.active });
       if (this.history.length > 400) this.history.shift();
     }
@@ -1993,6 +2171,29 @@ export class Simulation {
     }
     if (this.p.bleeding > 0 && this.bleedingControlAt < 0 && this.t > 600 * tol) this._recordError('lateBleedingControl', `keine Blutungskontrolle nach ${Math.round((600 * tol) / 60)} min`);
     if (this.drugs.crystalloidTotal > 2.0) this._recordError('crystalloidExcess', `${(this.drugs.crystalloidTotal * 1000).toFixed(0)} ml Kristalloid`);
+    if (this.p.metabolicModel) {
+      const kNow = this._electrolytes(() => 0).k;
+      const insulinOn = (this.drugs.insulin?.rate ?? 0) > 0;
+      // Insulin bei Hypokaliämie: Konsensus 2024 – unter 3,5 mmol/l Insulin aussetzen und Kalium substituieren
+      this._errorTimer('insulinWithLowPotassium', insulinOn && kNow < 3.5, 300, () => `Kalium ${kNow.toFixed(1)} mmol/l unter laufendem Insulin`);
+      // Hypoventilation nach Intubation: PaCO2 deutlich über dem Wert, den der Patient spontan gehalten hat
+      const ai = this.atIntubation;
+      // Der Auswaschvorgang nach der Apnoe der Einleitung zählt nicht: ein unter bedarfsgerechter
+      // Beatmung FALLENDER PaCO2 ist kein Fehler, auch wenn er kurz noch über dem Spontanwert liegt.
+      const co2Vor = [...this.history].reverse().find((h) => h.t <= this.t - 120);
+      const co2NichtFallend = !co2Vor || this.gas.paco2 >= co2Vor.paco2 - 2;
+      this._errorTimer(
+        'hypoventilationAcidosis',
+        this.airway === 'tube' && ctrl && ai && this.met.hco3 < 14 && this.gas.paco2 > ai.paco2 + 6 && co2NichtFallend,
+        180,
+        () => `PaCO2 ${Math.round(this.gas.paco2)} mmHg nach Intubation gegenüber ${Math.round(ai.paco2)} mmHg spontan, HCO3 ${this.met.hco3.toFixed(0)} mmol/l → pH ${this.met.ph.toFixed(2)}`,
+      );
+      // Bikarbonat: keine routinemäßige Gabe; unterhalb pH 6,9 bleibt es eine Einzelfallentscheidung
+      if ((this.drugs.nahco3?.total ?? 0) > 0 && (this.atBicarbPh ?? 7) >= 6.9) this._recordError('routineBicarbonate', `${this.drugs.nahco3.total} mmol bei pH ${(this.atBicarbPh ?? 0).toFixed(2)}`);
+      // Glukose unter 13,9 mmol/l ohne Glukoseinfusion, während Insulin unverändert weiterläuft
+      const dextroseRunning = this.drugs.fluids.some((f) => f.remaining > 0 && (f.type === 'glucose5' || f.type === 'glucose10'));
+      this._errorTimer('glucoseWithoutDextrose', insulinOn && this.met.glucose < 13.9 && !dextroseRunning, 600, () => `Glukose ${this.met.glucose.toFixed(1)} mmol/l, Insulin ${this.drugs.insulin.rate} U/h, keine Glukoseinfusion`);
+    }
 
     // Zielkriterien und Stabilität
     // Gnadenfrist: ein Kriterium gilt erst als verletzt, wenn es länger als GRACE_SEC am Stück verfehlt wird
@@ -2107,6 +2308,13 @@ export class Simulation {
       // Bronchodilatation allein bremst deutlich, Atemunterstützung (NIV/Beatmung) entlastet zusätzlich (Kalibrierung)
       const steroid = clamp(this.drugs.steroid.ce, 0, 1);
       return 1 - (1 - 0.75 * broncho) * (1 - 0.3 * steroid) * (1 - unload);
+    }
+    if (kind === 'dka') {
+      // Kausaltherapie der Ketoazidose: Volumen und Insulin. Beides zusammen bremst das Fortschreiten
+      // (Konsensus 2024: Behandlungspfad Flüssigkeit + Insulin + Kalium); Gewichtung ist Kalibrierung.
+      const insulin = clamp((this.drugs.insulin?.rate ?? 0) / Math.max(0.1 * this.patient.weightKg, 0.1), 0, 1);
+      const volume = clamp(this.drugs.crystalloidTotal / 1.0, 0, 1);
+      return 1 - (1 - 0.6 * insulin) * (1 - 0.5 * volume);
     }
     return 0;
   }
@@ -2665,7 +2873,8 @@ export class Simulation {
         const m = drugById(a.id);
         if (!m) return fail('Unbekanntes Medikament');
         const dose = Number(a.dose ?? m.std);
-        if (!(dose > 0)) return fail('Ungültige Dosis');
+        // Insulin wird als Laufrate gegeben; 0 U/h bedeutet „Perfusor stoppen" und ist eine gültige Eingabe
+        if (m.id === 'insulin_iv' ? !(dose >= 0) : !(dose > 0)) return fail('Ungültige Dosis');
         if (dose > m.max + 1e-9) return fail(`${m.name}: ${dose} ${m.unit} überschreitet die Einzelhöchstdosis (${m.max} ${m.unit}) – nicht gegeben`);
         const lbl = `${m.name} ${String(dose).replace('.', ',')} ${m.unit} ${m.route}`;
         const d = this.drugs;
@@ -2695,6 +2904,23 @@ export class Simulation {
           case 'metamizole_iv': d.antipyretic.cp = Math.min(d.antipyretic.cp + dose, 1.3); d.metamizole.cp += dose; d.analgNo.cp = Math.min(d.analgNo.cp + 0.8 * dose, 1.3); return ok(lbl);
           case 'fentanyl_iv': d.fentanyl.cp += dose / kg; return ok(`${lbl} (${(dose / kg).toFixed(1).replace('.', ',')} µg/kg)`); // 1 µg/kg ≈ Morphin 0,1 mg/kg
           case 'ketamine_analg_iv': d.ketamine.cp += dose / kg; return ok(`${lbl} (${(dose / kg).toFixed(2).replace('.', ',')} mg/kg, analgetisch)`);
+          case 'insulin_iv': {
+            if (!this.p.metabolicModel) return fail('In diesem Fall ist keine Insulininfusion vorgesehen');
+            const r = clamp(dose, 0, 20);
+            const ins = d.insulin;
+            if (r > 0 && ins.startedAt === null) ins.startedAt = this.t;
+            ins.rate = r;
+            if (r === 0) return ok('Insulininfusion gestoppt');
+            return ok(`Normalinsulin ${r} U/h = ${(r / kg).toFixed(3)} U/kg/h i. v. (Konsensus 2024: 0,1 U/kg/h; bei Kalium < 3,5 mmol/l zuerst Kalium substituieren)`);
+          }
+          case 'nahco3_iv': {
+            if (!this.p.metabolicModel) return fail('Natriumhydrogencarbonat ist in diesem Fall nicht vorgesehen');
+            if (this.atBicarbPh === undefined) this.atBicarbPh = this.met.ph;
+            d.nahco3.pending += dose;
+            d.nahco3.rate = dose / 30; // über ca. 30 min
+            d.nahco3.total += dose;
+            return ok(`Natriumhydrogencarbonat 8,4 % ${dose} mmol über ca. 30 min (Konsensus 2024: keine routinemäßige Bikarbonatgabe bei Ketoazidose)`);
+          }
           case 'kcl_iv': {
             if (d.kcl.pending > 0) return fail('Kalium-Infusion läuft noch');
             d.kcl.pending = dose; d.kcl.rate = dose / 60;
@@ -2780,7 +3006,7 @@ export class Simulation {
         if (vol <= 0 || vol > 5) return fail('Ungültiges Volumen (1–5000 ml)');
         // Laufrate in ml/h (bevorzugt) oder Dauer in min; Druckinfusion max. ca. 6000 ml/h (Modellgrenze)
         const rateMlH = Number(a.rateMlH) > 0 ? clamp(Number(a.rateMlH), 10, 6000) : (vol * 1000 * 60) / Math.max(Number(a.durationMin) || 10, 1);
-        const type = ['prbc', 'ffp', 'plt'].includes(a.fluid) ? a.fluid : 'crystalloid';
+        const type = ['prbc', 'ffp', 'plt', 'nacl09', 'glucose5', 'glucose10'].includes(a.fluid) ? a.fluid : 'crystalloid';
         const id = (this.drugs.fluidSeq = (this.drugs.fluidSeq ?? 0) + 1);
         this.drugs.fluids.push({ id, type, volume: vol, remaining: vol, rate: rateMlH / 1000 / 60, startedAt: this.t });
         const name = FLUID_NAMES[type];
@@ -2819,6 +3045,9 @@ export class Simulation {
           this.soapme.atIntubation = { t: this.t, S: this.soapme.S, O: O ? this.t : null, A: this.soapme.A, P: this.soapme.P, M: this.soapme.M, E: this.soapme.E };
         }
         this.intubation.inProgress = true;
+        // Werte VOR dem Versuch festhalten: die Apnoe des Versuchs treibt den PaCO2 schon hoch, der Vergleichswert
+        // für das nötige Atemminutenvolumen ist aber der spontan gehaltene PaCO2.
+        this.preIntubation = { paco2: this.gas.paco2, ph: this.met.ph, hco3: this.met.hco3, ve: this.resp.spont?.ve ?? null, t: this.t };
         this.intubation.attempts++;
         this.intubation.endsAt = this.t + this.difficulty.intubation.durationSec;
         this.settings.mode = 'OFF';
@@ -3187,6 +3416,7 @@ export class Simulation {
     ib.inProgress = false;
     if (this._pendingIntubation) {
       this.airway = 'tube';
+      this.atIntubation = this.lastSpontaneous ?? this.preIntubation ?? { paco2: this.gas.paco2, ph: this.met.ph, hco3: this.met.hco3, ve: this.resp.spont?.ve ?? null, t: this.t };
       ib.intubatedAt = this.t;
       this.settings = { ...this.settings, mode: 'VC', vt: 0.5, rr: 14, peep: 5, fio2: 1.0, ti: 1.0, pause: 0 };
       this.resp.cycleT = 999;
@@ -3205,6 +3435,16 @@ export class Simulation {
   _electrolytes(n) {
     const L = { na: 140, k: 4.1, cl: 104, ica: 1.18, ...(this.scenario.lytes ?? {}) };
     const dpH = (7.4 - this.met.ph) / 0.1;
+    if (this.p.metabolicModel) {
+      const m = this.met;
+      // Kalium: Zustandsgröße plus Verschiebung durch die Azidose plus laufende Kaliumgabe.
+      // Der sonst zusätzliche Basendefizit-Term entfällt hier, er würde die pH-Verschiebung doppelt zählen.
+      const k = clamp(m.kState + (this.drugs.kcl?.effect ?? 0) + 0.15 * dpH + n(0.05), 1.5, 8);
+      const na = Math.round(m.na + n(0.6));
+      const cl = Math.round(m.cl + n(0.6));
+      const ica = clamp(L.ica + 0.04 * dpH, 0.8, 1.5);
+      return { na, k: +k.toFixed(1), cl, ica: +(ica + n(0.01)).toFixed(2), ag: Math.round(na - cl - m.hco3) };
+    }
     const k = clamp(L.k + (this.drugs.kcl?.effect ?? 0) + 0.15 * dpH + 0.05 * Math.max(0, -this.met.be) - 0.25 * Math.min(this.drugs.broncho?.beta ?? 0, 1.5) + n(0.05), 2, 8);
     const ica = this.coag ? this.coag.ica : clamp(L.ica + 0.04 * dpH, 0.8, 1.5);
     // Chlorid aus Elektroneutralität: Cl = Na − HCO3 − AG, AG = 10 + (Laktat − 1). So steigt die Anionenlücke nur durch Laktat,
@@ -3231,6 +3471,9 @@ export class Simulation {
       sao2: Math.round(g.sao2 * 100),
       fio2: +this.fio2.toFixed(2),
       pfRatio: Math.round(g.pao2 / this.fio2),
+      ...(this.p.metabolicModel
+        ? { glucose: +(m.glucose + n(0.4)).toFixed(1), ketones: +Math.max(0, m.ketones + n(0.15)).toFixed(1) }
+        : {}),
       ...this._electrolytes((sd) => gaussian(this.labRng) * sd),
     };
   }
