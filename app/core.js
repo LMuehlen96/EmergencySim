@@ -61,6 +61,7 @@ export const MODULES = [
   { id: 'master-sono', title: 'Master of Sono', sub: 'eFAST, fokussierte Echo, Lungensono', kind: 'master', patches: ['sono'], status: 'konzept', license: 'master' },
   { id: 'master-triage', title: 'Master of Triage', sub: 'Ersteinschätzung und MANV-Sichtung', kind: 'master', patches: ['triage'], status: 'konzept', license: 'master' },
   { id: 'blind-spot', title: 'BLIND SPOT', sub: 'Patientensicherheit und CRM', kind: 'master', patches: ['crm'], status: 'geplant', license: 'master' },
+  { id: 'fall-05', title: 'Fall 5: Diabetische Ketoazidose mit Intubationsfalle', sub: 'Fallmodul (Lern- und Rechenmodul, keine Simulation): Blood Gas, Airway, Air und Cor an einer Patientin', kind: 'fall', case: 'fall5-dka', patches: ['air', 'bga', 'cor'], status: 'prototyp', version: '0.1', license: 'master', path: 'modules/fall-05/index.html' },
   { id: 'akronymus', title: 'Akronymus Medicus', sub: 'Merkhilfen der Notaufnahme', kind: 'master', patches: ['basis'], status: 'prototyp', license: 'master' },
 ];
 
@@ -97,7 +98,7 @@ export const CASES = [
   { id: 'copd_hypercapnia', title: 'COPD-Exazerbation mit Hyperkapnie', patches: ['air', 'bga'], where: 'emergencysim', sim: true },
   { id: 'polytrauma_shock', title: 'Polytrauma mit hämorrhagischem Schock', patches: ['bleed', 'access', 'flow'], where: 'emergencysim', sim: true },
   { id: 'vf_acs', title: 'Kammerflimmern bei ACS', patches: ['rea', 'cor'], where: 'emergencysim', sim: true },
-  { id: 'fall5-dka', title: 'Diabetische Ketoazidose mit Intubationsfalle', patches: ['air', 'bga', 'cor'], where: 'entwurf' },
+  { id: 'fall5-dka', title: 'Diabetische Ketoazidose mit Intubationsfalle', patches: ['air', 'bga', 'cor'], where: 'modul', module: 'fall-05' },
   { id: 'fall6', title: 'Weiteres neues Fallbeispiel', patches: [], where: 'in-arbeit' },
 ];
 

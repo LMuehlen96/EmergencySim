@@ -145,10 +145,10 @@ const VIEWS = {
   faelle() {
     const res = S.simResults.slice().reverse().slice(0, 12);
     const title = (id) => C.CASES.find((c) => c.id === id)?.title || id;
-    return `<h1>Fälle & Simulator</h1><p>Fallbeispiele verbinden die Masters mit dem Physiologie-Simulator. Ein gelöster Fall wird hier festgehalten; für Stufe 3 braucht er zusätzlich die Bestätigung eines Teachers.</p>
-      <div class="grid">${C.CASES.map((c) => `<article class="card"><span class="badge ${c.sim ? 'live' : ''}">${c.sim ? 'EmergencySim' : { entwurf: 'Fallentwurf 0.1', 'in-arbeit': 'in Arbeit' }[c.where]}</span><h3>${esc(c.title)}</h3>
+    return `<h1>Fälle & Simulator</h1><p>Fallbeispiele verbinden die Masters mit dem Physiologie-Simulator oder laufen als eigenes Fallmodul. Ein gelöster Fall wird hier festgehalten; für Expert braucht er zusätzlich die Bestätigung eines Teachers.</p>
+      <div class="grid">${C.CASES.map((c) => `<article class="card"><span class="badge ${c.sim ? 'live' : ''}">${c.sim ? 'EmergencySim' : { entwurf: 'Fallentwurf 0.1', 'in-arbeit': 'in Arbeit', modul: 'Fallmodul' }[c.where]}</span><h3>${esc(c.title)}</h3>
       <div class="muted">${c.patches.map((id) => esc(patch(id).name)).join(' · ') || 'Patch-Zuordnung folgt'}</div>
-      ${c.sim ? `<div class="act">${[1, 2, 3, 4].map((l) => `<a class="btn ${l === 2 ? 'pri' : ''}" href="#sim-${c.id}-${l}" aria-label="Schweregrad ${l} starten">Schweregrad ${l}</a>`).join('')}</div>` : ''}</article>`).join('')}</div>
+      ${c.module ? `<div class="act"><a class="btn pri" href="#modul-${c.module}">Fall öffnen</a></div>` : ''}${c.sim ? `<div class="act">${[1, 2, 3, 4].map((l) => `<a class="btn ${l === 2 ? 'pri' : ''}" href="#sim-${c.id}-${l}" aria-label="Schweregrad ${l} starten">Schweregrad ${l}</a>`).join('')}</div>` : ''}</article>`).join('')}</div>
       <h2 style="margin-top:22px">Deine letzten Fälle</h2>
       ${res.length ? `<table class="stack"><thead><tr><th>Fall</th><th>Schweregrad</th><th>Ergebnis</th><th>Punkte</th><th>Datum</th></tr></thead><tbody>${res.map((r) => `<tr><td>${esc(title(r.scenario))}</td><td>${r.level ?? 'Fallmodul'}</td><td>${r.status === 'solved' ? '✓ gelöst' : 'nicht gelöst'}</td><td>${r.score ?? '–'}</td><td>${fmt(r.at.slice(0, 10))}</td></tr>`).join('')}</tbody></table>` : '<div class="note">Noch kein Fall abgeschlossen. Starte einen Fall, das Ergebnis erscheint nach dem Debriefing hier.</div>'}`;
   },
@@ -255,7 +255,7 @@ function moduleFrame(kind, arg) {
     src = m && m.path && m.path + (r.inner ? '#' + r.inner : '');
   }
   if (!m || !src || !C.canAccess(m, S.entitlements, today()).ok) return `<p>Modul nicht verfügbar. <a href="#masters">Zurück</a></p>`;
-  return `<div class="modbar"><a class="btn" href="${kind === 'sim' ? '#faelle' : '#masters'}" id="modBack">← Zurück</a><b>${esc(m.title)}</b><span class="muted">${esc(m.sub)}</span><a class="btn" href="${esc(src)}" target="_blank" rel="noopener">Eigenes Fenster</a></div>
+  return `<div class="modbar"><a class="btn" href="${kind === 'sim' || m.kind === 'fall' ? '#faelle' : '#masters'}" id="modBack">← Zurück</a><b>${esc(m.title)}</b><span class="muted">${esc(m.sub)}</span><a class="btn" href="${esc(src)}" target="_blank" rel="noopener">Eigenes Fenster</a></div>
     ${(() => { const sk = kind === 'sim' ? [] : C.skillsForModule(m); return sk.length ? `<div class="modskills"><span class="muted">Skilltraining zu diesem Modul:</span> ${sk.map((x) => `<a class="btn" href="#skills-skill-${x.id}" data-from="${esc(m.title)}">${esc(x.title)}</a>`).join(' ')}</div>` : ''; })()}
     <iframe class="modframe" id="modFrame" src="${esc(src)}" title="${esc(m.title)}" allow="fullscreen"></iframe>`;
 }
@@ -274,7 +274,7 @@ function onWhere(msg) {
 }
 // Querverweis aus einem Modul: Zielmodul an der genannten Station öffnen
 function onLink(msg) {
-  const ALIAS = { bga: 'bga-trainer', sim: 'emergencysim', bleeding: 'master-bleed', bleed: 'master-bleed' };
+  const ALIAS = { bga: 'bga-trainer', 'master-bga': 'bga-trainer', 'master-blood-gas': 'bga-trainer', lab: 'labor', 'master-lab': 'labor', sim: 'emergencysim', bleeding: 'master-bleed', bleed: 'master-bleed' };
   const id = ALIAS[msg.module] || String(msg.module || '');
   if (id === 'skill' || id === 'skills') { location.hash = '#skills'; return; }
   const m = C.MODULES.find((x) => x.id === id || x.id === 'master-' + id);
