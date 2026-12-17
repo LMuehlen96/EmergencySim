@@ -52,6 +52,7 @@ function moduleCard(m) {
   const ps = m.patches.map((id) => esc(patch(id).name)).join(' · ');
   let act = '';
   if (a.ok && m.path) act = `<a class="btn pri" href="#modul-${m.id}">Öffnen</a>`;
+  else if (a.ok && m.ext) act = `<a class="btn" href="${esc(m.ext)}" target="_blank" rel="noopener">Separat öffnen</a>`;
   else if (a.ok) act = `<span class="muted">Noch nicht eingebaut.</span>`;
   else if (a.locked) act = `<a class="btn" href="#lizenz">Freischalten</a>`;
   return `<article class="card"><div><span class="badge ${a.locked ? 'lock' : m.status}">${a.locked ? 'gesperrt' : C.STATUS_LABEL[m.status]}${m.version ? ' ' + esc(m.version) : ''}</span></div>
