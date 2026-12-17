@@ -2,7 +2,7 @@
 // Lehr- und Lernsoftware. Keine Patientendaten, keine Entscheidungshilfe für reale Patienten.
 // Alles lokal: Profil, Logbuch und Freischaltungen liegen im Browser der Person.
 
-export const APP_VERSION = '0.3.1';
+export const APP_VERSION = '0.3.2';
 // Testphase: alle eingebauten Module ohne Lizenz nutzbar (für Kollegen-Feedback). Vor Verkauf auf false.
 export const PROTOTYPE_OPEN = true;
 export const STORAGE_KEY = 'em-hub-v1';
@@ -291,6 +291,27 @@ export function migrate(raw) {
   s.dataVersion = DATA_VERSION;
   return s;
 }
+
+// ---------- Zuletzt besucht ----------
+// Merkt den letzten Lernort (Modul samt Station, Simulator-Fall, Skill), damit „Weiter“ dorthin zurückführt.
+// Nur Routen des Hubs und kurze Klartexte, keine Eingaben aus den Modulen.
+const PLACE = /^#(modul-[a-z0-9-]{1,40}(\/[A-Za-z0-9_.:-]{1,80})?|sim-[a-z_]{1,40}-[1-4]|skills-skill-[a-z0-9-]{1,40})$/;
+export function rememberPlace(state, hash, title, at = new Date().toISOString()) {
+  if (!PLACE.test(String(hash || ''))) return false;
+  const t = String(title || '').replace(/\s+/g, ' ').trim().slice(0, 90);
+  if (state.last && state.last.h === hash && state.last.t === t) return false;
+  state.last = { h: hash, t, at };
+  return true;
+}
+export function lastPlace(state) { return state.last && PLACE.test(state.last.h) ? state.last : null; }
+// Modul-Route „modul-<id>/<station>“ zerlegen
+export function parseModuleRoute(rest) {
+  const i = String(rest).indexOf('/');
+  const id = i < 0 ? rest : rest.slice(0, i), inner = i < 0 ? '' : rest.slice(i + 1);
+  return { id, inner: /^[A-Za-z0-9_.:-]{1,80}$/.test(inner) ? inner : '' };
+}
+// Skills, die zu einem Modul passen (gleicher Patch, mit Inhalt)
+export function skillsForModule(mod) { return mod ? SKILLS.filter((s) => mod.patches.includes(s.patch) && s.theory.length) : []; }
 
 // ---------- Meldungen der Module (em-bridge.js) ----------
 // Module dürfen nur Stufe 1 melden. Rückgabe: true, wenn neu übernommen.

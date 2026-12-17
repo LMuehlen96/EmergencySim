@@ -229,3 +229,23 @@ test('Beispielprofil: erkennbar fiktiv, behält Kennung und Lizenzen', () => {
   assert.ok(s.log.every((e) => C.LOG_STATES[e.state]));
   assert.equal(base.achievements.length, 0); // Original unverändert
 });
+
+test('Zuletzt besucht: nur Hub-Routen, Station bleibt erhalten', () => {
+  const s = C.emptyState();
+  assert.equal(C.lastPlace(s), null);
+  assert.ok(C.rememberPlace(s, '#modul-master-bleed/gurt', 'Master of Bleeding · Beckengurt: die Höhe'));
+  assert.equal(C.lastPlace(s).h, '#modul-master-bleed/gurt');
+  assert.equal(C.rememberPlace(s, '#modul-master-bleed/gurt', 'Master of Bleeding · Beckengurt: die Höhe'), false);
+  assert.equal(C.rememberPlace(s, '#start', 'x'), false);
+  assert.equal(C.rememberPlace(s, 'javascript:alert(1)', 'x'), false);
+  assert.equal(C.rememberPlace(s, '#modul-x/<b>', 'x'), false);
+  assert.ok(C.rememberPlace(s, '#skills-skill-tourniquet', 'Skill'));
+  assert.ok(C.rememberPlace(s, '#sim-asthma-2', 'Simulator'));
+  s.last.h = '#lizenz';
+  assert.equal(C.lastPlace(s), null);
+  assert.deepEqual(C.parseModuleRoute('master-cor/frequenz'), { id: 'master-cor', inner: 'frequenz' });
+  assert.deepEqual(C.parseModuleRoute('master-cor'), { id: 'master-cor', inner: '' });
+  assert.deepEqual(C.parseModuleRoute('master-cor/a b'), { id: 'master-cor', inner: '' });
+  const bleed = C.MODULES.find((m) => m.id === 'master-bleed');
+  assert.deepEqual(C.skillsForModule(bleed).map((x) => x.id), ['tourniquet', 'pelvic', 'packing']);
+});

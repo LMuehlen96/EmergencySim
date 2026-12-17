@@ -52,8 +52,14 @@ function route() {
   let h = location.hash.slice(1);
   const mm = /^(modul|sim)-(.+)$/.exec(h);
   document.body.classList.toggle('inmod', !!mm);
-  if (mm) { $('#tabs').innerHTML = ''; $('#view').innerHTML = moduleFrame(mm[1], mm[2]); bindFrame(); return; }
+  if (mm) {
+    $('#tabs').innerHTML = ''; $('#view').innerHTML = moduleFrame(mm[1], mm[2]); bindFrame();
+    const t = mm[1] === 'sim' ? 'Simulator · ' + mm[2].replace(/-(\d)$/, ', Stufe $1') : C.MODULES.find((x) => x.id === C.parseModuleRoute(mm[2]).id)?.title;
+    if (mm[1] === 'sim' || !S.last || !S.last.h.startsWith('#modul-' + C.parseModuleRoute(mm[2]).id)) { if (C.rememberPlace(S, '#' + h, t)) save(); }
+    return;
+  }
   const [view, arg] = h.split('-skill-');
+  if (view === 'skills' && arg && skill(arg)) { if (C.rememberPlace(S, '#' + h, 'Skilltraining · ' + skill(arg).title)) save(); }
   const v = tabs.some((t) => t[0] === view) ? view : tabs[0][0];
   $('#tabs').innerHTML = tabs.map(([id, l]) => `<a href="#${id}" ${id === v ? 'aria-current="page"' : ''}>${l}</a>`).join('');
   $('#view').innerHTML = demoBanner() + VIEWS[v](arg);
@@ -106,7 +112,7 @@ const VIEWS = {
       <h1>${S.profile.displayName ? 'Hallo ' + esc(S.profile.displayName) : 'Dein Kompetenzprofil'}</h1>
       <p>Jedes Modul, jedes Skilltraining und jeder Fall zahlt auf einen Patch ein. Vier Stufen: ${C.LEVELS.map((l) => l.name).join(', ')}. Stufen laufen ab und werden dann grau.</p>
       <div class="row"><span class="big">${total}</span><span>von ${C.PATCHES.length * 4} Stufen<br><span class="muted">offene Anfragen beim Teacher: ${open}</span></span></div>
-      ${next ? `<a class="btn pri" href="#skills-skill-${next.id}">Weiter: ${esc(next.title)}</a>` : ''}
+      ${(() => { const l = C.lastPlace(S); if (l) return `<a class="btn pri" href="${esc(l.h)}">Weiter, wo du warst: ${esc(l.t || 'zuletzt geöffnet')}</a>`; return next ? `<a class="btn pri" href="#skills-skill-${next.id}">Los geht's: ${esc(next.title)}</a>` : ''; })()}
       </div><div class="patches">${sts.map(([p, s]) => patchTile(p, s)).join('')}${summitTile()}</div></section>
       ${tour()}
       <h2>So kommst du zur nächsten Stufe</h2>
@@ -242,18 +248,45 @@ function moduleFrame(kind, arg) {
     const k = /^([a-z_]+)-([1-4])$/.exec(arg);
     m = C.MODULES.find((x) => x.id === 'emergencysim');
     src = m.path + (k ? `#sc-${k[1]}-${k[2]}` : '');
-  } else { m = C.MODULES.find((x) => x.id === arg); src = m && m.path; }
+  } else {
+    const r = C.parseModuleRoute(arg); m = C.MODULES.find((x) => x.id === r.id);
+    const l = C.lastPlace(S);
+    if (!r.inner && m && l && l.h.startsWith('#modul-' + m.id + '/')) { r.inner = C.parseModuleRoute(l.h.slice(7)).inner; history.replaceState(null, '', l.h); }
+    src = m && m.path && m.path + (r.inner ? '#' + r.inner : '');
+  }
   if (!m || !src || !C.canAccess(m, S.entitlements, today()).ok) return `<p>Modul nicht verfügbar. <a href="#masters">Zurück</a></p>`;
   return `<div class="modbar"><a class="btn" href="${kind === 'sim' ? '#faelle' : '#masters'}" id="modBack">← Zurück</a><b>${esc(m.title)}</b><span class="muted">${esc(m.sub)}</span><a class="btn" href="${esc(src)}" target="_blank" rel="noopener">Eigenes Fenster</a></div>
+    ${(() => { const sk = kind === 'sim' ? [] : C.skillsForModule(m); return sk.length ? `<div class="modskills"><span class="muted">Skilltraining zu diesem Modul:</span> ${sk.map((x) => `<a class="btn" href="#skills-skill-${x.id}" data-from="${esc(m.title)}">${esc(x.title)}</a>`).join(' ')}</div>` : ''; })()}
     <iframe class="modframe" id="modFrame" src="${esc(src)}" title="${esc(m.title)}" allow="fullscreen"></iframe>`;
 }
-function bindFrame() { const f = $('#modFrame'); if (f) f.focus(); }
+function bindFrame() {
+  const f = $('#modFrame'); if (f) f.focus();
+  document.querySelectorAll('.modskills a').forEach((a) => a.addEventListener('click', () => { S.returnTo = { h: location.hash, t: a.dataset.from, skill: a.getAttribute('href').split('-skill-')[1] }; save(); }));
+}
+// Modul meldet seine aktuelle Station: Adresse still nachführen (ohne Neuladen) und als letzten Lernort merken
+function onWhere(msg) {
+  const mm = /^#modul-(.+)$/.exec(location.hash); if (!mm) return;
+  const id = C.parseModuleRoute(mm[1]).id, m = C.MODULES.find((x) => x.id === id); if (!m) return;
+  const inner = C.parseModuleRoute(id + '/' + String(msg.hash || '')).inner;
+  const h = '#modul-' + id + (inner ? '/' + inner : '');
+  if (h !== location.hash) history.replaceState(null, '', h);
+  if (C.rememberPlace(S, h, m.title + (msg.title ? ' · ' + String(msg.title) : ''))) save();
+}
+function onOpenSkill(msg) {
+  const s = skill(msg.skill); if (!s) return;
+  const mm = /^#modul-(.+)$/.exec(location.hash);
+  const m = mm && C.MODULES.find((x) => x.id === C.parseModuleRoute(mm[1]).id);
+  S.returnTo = m ? { h: location.hash, t: m.title, skill: s.id } : null; save();
+  location.hash = '#skills-skill-' + s.id;
+}
 
 // Meldungen der Module: per postMessage (eingebettet) oder über den lokalen Briefkasten (Modul allein geöffnet)
 function onModuleMessage(msg) {
   let changed = false;
   if (msg?.type === 'em-progress' && C.applyModuleReport(S, msg)) { changed = true; toast(`Stufe 1 „${patch(msg.patch).name}“ erreicht`); }
   if (msg?.type === 'em-sim' && C.applySimResult(S, msg)) { changed = true; toast(msg.status === 'solved' ? 'Fall gelöst – im Reiter „Fälle“ festgehalten' : 'Fall beendet – Ergebnis gespeichert'); }
+  if (msg?.type === 'em-where') onWhere(msg);
+  if (msg?.type === 'em-open') onOpenSkill(msg);
   if (changed) save();
 }
 addEventListener('message', (ev) => { if (ev.origin === location.origin || ev.origin === 'null') onModuleMessage(ev.data); });
@@ -307,7 +340,8 @@ function skillView(s) {
     <h3>Checkliste</h3><ul>${s.checklist.map((c) => `<li>${c.crit ? '★ ' : ''}${esc(c.t)}</li>`).join('')}</ul></div>`;
   else if (e.state === 'zurueckgegeben') body = `<div class="warnbox">Nicht bestanden bei ${esc(e.teacher?.name)}.${e.feedback ? ' Feedback: ' + esc(e.feedback) : ''}</div><br><button class="pri" id="doReq">Neue Anfrage erzeugen</button>`;
   else body = `<div class="note">✓ Freigegeben am ${fmt(e.approvedAt)} durch ${esc(e.teacher?.name)} (Signatur geprüft).${e.feedback ? ' Feedback: ' + esc(e.feedback) : ''} ${(() => { const r = C.level2Reached(s.patch, S.log); return r ? `Patch ${esc(p.name)}: ${r.done} von ${r.need} Skills für Stufe 2.` : ''; })()}</div><br><button id="again">Erneut üben</button>`;
-  return `<a href="#skills">← Alle Skills</a><h1>${esc(s.title)}</h1><p class="muted">Patch ${esc(p.name)}${s.demo ? ' · Demo-Inhalt, fachlich nicht geprüft' : ''}</p>${steps}${body}
+  const back = S.returnTo && S.returnTo.skill === s.id && /^#modul-/.test(S.returnTo.h) ? `<a class="btn" href="${esc(S.returnTo.h)}">← Zurück zu ${esc(S.returnTo.t)}</a> ` : '';
+  return `${back}<a href="#skills">← Alle Skills</a><h1>${esc(s.title)}</h1><p class="muted">Patch ${esc(p.name)}${s.demo ? ' · Demo-Inhalt, fachlich nicht geprüft' : ''}</p>${steps}${body}
     ${i < 5 && e ? `<div class="panel"><label class="muted">Notiz (nur Übung, keine Patientendaten)<textarea id="note">${esc(e.note)}</textarea></label><button id="saveNote">Notiz speichern</button></div>` : ''}`;
 }
 

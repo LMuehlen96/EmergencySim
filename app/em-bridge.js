@@ -2,6 +2,8 @@
 // Einbinden im Modul:  <script src="../../em-bridge.js"></script>
 // Aufruf:              EMBridge.report({ patch: 'bga', level: 1, source: 'bga-trainer', detail: 'Abschlusstest bestanden' })
 // Ohne Hub (Modul allein geöffnet) passiert nichts Schädliches: die Meldung wird lokal vorgemerkt.
+// Eingebettet meldet die Brücke außerdem die aktuelle Station (location.hash), damit der Hub dorthin zurückführt,
+// und EMBridge.skillLinks([{id, label}]) erzeugt Links ins Skilltraining des Hubs.
 // Keine Patientendaten, keine Freitexte aus Eingaben in detail.
 (function () {
   const PATCHES = ['basis', 'air', 'bga', 'rea', 'cor', 'bleed', 'access', 'flow', 'sono', 'triage', 'team', 'crm'];
@@ -12,14 +14,44 @@
     if (level !== 1) throw new Error('EMBridge: Module melden nur Stufe 1 (Stufe 2–4 brauchen eine Teacher-Freigabe)');
     return { type: 'em-progress', v: 1, patch: m.patch, level, source: String(m.source || '').slice(0, 40), detail: String(m.detail || '').slice(0, 120), at: new Date().toISOString() };
   }
+  const embedded = window.parent && window.parent !== window;
+  function post(msg) { if (embedded) window.parent.postMessage(msg, location.origin === 'null' ? '*' : location.origin); }
+  function where() {
+    const h = (location.hash || '').slice(1);
+    const act = document.querySelector('nav .active, [aria-current="page"], [aria-current="true"]');
+    post({ type: 'em-where', v: 1, hash: /^[A-Za-z0-9_.:-]{1,80}$/.test(h) ? h : '', title: act ? act.textContent.replace(/\s+/g, ' ').trim().slice(0, 60) : '' });
+  }
+  if (embedded) {
+    addEventListener('hashchange', () => setTimeout(where, 0));
+    addEventListener('load', () => setTimeout(where, 50));
+  }
   const EMBridge = {
+    openSkill(id) { if (/^[a-z0-9-]{1,40}$/.test(String(id))) post({ type: 'em-open', v: 1, skill: String(id) }); },
+    // Kasten mit Links ins Skilltraining; außerhalb des Hubs null (das Modul bleibt dann unverändert)
+    skillLinks(links, text) {
+      if (!embedded || !Array.isArray(links) || !links.length) return null;
+      const d = document.createElement('div');
+      d.className = 'em-skill-links';
+      d.style.cssText = 'margin:14px 0;padding:10px 12px;border:1px solid #9cc3e6;border-left:4px solid #1f6fb2;border-radius:8px;background:#eef6fd;color:#123;font:14px/1.4 system-ui,sans-serif';
+      const p = document.createElement('div');
+      p.textContent = text || 'Skilltraining dazu im EmergencyMasters-Hub (mit Teacher-Freigabe fürs Logbuch):';
+      d.appendChild(p);
+      links.forEach((l) => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.textContent = '→ ' + String(l.label || l.id);
+        b.style.cssText = 'margin:6px 6px 0 0;padding:6px 10px;border:1px solid #1f6fb2;border-radius:6px;background:#fff;color:#1f6fb2;cursor:pointer;font:inherit';
+        b.onclick = () => EMBridge.openSkill(l.id);
+        d.appendChild(b);
+      });
+      return d;
+    },
     report(m) {
       const msg = clean(m);
-      if (window.parent && window.parent !== window) window.parent.postMessage(msg, location.origin === 'null' ? '*' : location.origin);
+      post(msg);
       try { const q = JSON.parse(localStorage.getItem(INBOX) || '[]'); q.push(msg); localStorage.setItem(INBOX, JSON.stringify(q.slice(-50))); } catch { /* ohne Speicher */ }
       return msg;
     },
-    embedded: window.parent && window.parent !== window,
+    embedded,
   };
   window.EMBridge = EMBridge;
 })();

@@ -80,3 +80,6 @@ body.inmod .foot{display:none}
 .tour .num{position:absolute;top:10px;right:12px;font:700 22px "Barlow Condensed",sans-serif;opacity:.35}
 .tour{margin-bottom:12px}
 @media (max-width:600px){.modbar .muted{display:none}.modbar{padding:6px 10px}.modframe{height:calc(100dvh - 96px)}}
+.modskills{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:6px max(2vw,10px);background:var(--card);border-bottom:1px solid var(--line);font-size:14px}
+.modskills .btn{padding:4px 10px}
+.modskills+.modframe{height:calc(100dvh - 158px)}
