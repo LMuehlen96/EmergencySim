@@ -346,15 +346,43 @@ export function applyModuleReport(state, msg) {
   state.achievements.push({ patch: msg.patch, level: 1, date, source, detail });
   return true;
 }
+// em-sim: Simulator meldet einen Fall mit Schweregrad 1–4.
+// em-case: eigenständiges Fallmodul meldet „durchgespielt“ (ohne Schweregrad). Fallmodule vergeben keine Stufe,
+// sie gelten wie Simulatorfälle als Nachweis für Expert, der zusätzlich die Bestätigung eines Teachers braucht.
 export function applySimResult(state, msg) {
-  if (!msg || msg.type !== 'em-sim' || !CASES.some((c) => c.id === msg.scenario && c.sim)) return false;
-  const level = Number(msg.level);
-  if (!(level >= 1 && level <= 4) || !['solved', 'failed'].includes(msg.status)) return false;
+  if (!msg || !['em-sim', 'em-case'].includes(msg.type)) return false;
+  const isSim = msg.type === 'em-sim';
+  if (!CASES.some((c) => c.id === msg.scenario && (isSim ? c.sim : !c.sim))) return false;
+  const level = isSim ? Number(msg.level) : null;
+  if ((isSim && !(level >= 1 && level <= 4)) || !['solved', 'failed'].includes(msg.status)) return false;
   const at = String(msg.at || '').slice(0, 25);
   if (state.simResults.some((r) => r.at === at && r.scenario === msg.scenario)) return false;
   state.simResults.push({ scenario: msg.scenario, level, status: msg.status, score: Number.isFinite(msg.score) ? msg.score : null, at });
   state.simResults = state.simResults.slice(-100);
   return true;
+}
+
+// ---------- Kopplung Master of Cor ↔ Physiologie-Engine (Schnittstelle v1, Lars 17.12.: ein gemeinsamer Patient) ----------
+// Vertrag: /mnt/project-files/masters/cor-quelle/SCHNITTSTELLE-Cor-Engine.md. Der Hub reicht nur geprüfte Felder weiter.
+export const COR_RHYTHMEN = ['sinus', 'sinusbrady', 'sinustachy', 'vhf', 'vorhofflattern', 'svt', 'avblock1', 'avblock2_wenckebach', 'avblock2_mobitz', 'avblock3', 'vt', 'kammerflimmern', 'asystolie', 'schrittmacher'];
+const num = (x, lo, hi) => (typeof x === 'number' && Number.isFinite(x) && x >= lo && x <= hi ? x : null);
+export function cleanCorState(m) {
+  if (!m || m.type !== 'em-cor' || m.v !== 1 || !COR_RHYTHMEN.includes(m.rhythmus)) return null;
+  const el = num(m.kammerfrequenzElektrisch, 0, 400), wi = num(m.kammerfrequenzWirksam, 0, 400), vs = num(m.vorhofSynchron, 0, 1);
+  if (el === null || wi === null || vs === null || wi > el || typeof m.regelmaessig !== 'boolean' || typeof m.pulslos !== 'boolean') return null;
+  return { type: 'em-cor', v: 1, rhythmus: m.rhythmus, szenario: /^[a-z0-9_]{1,40}$/.test(m.szenario) ? m.szenario : '', kammerfrequenzElektrisch: el, kammerfrequenzWirksam: wi, vorhofSynchron: vs, regelmaessig: m.regelmaessig, pulslos: m.pulslos, t: num(m.t, 0, 1e12) ?? 0 };
+}
+export function cleanMilieuState(m) {
+  if (!m || m.type !== 'em-milieu' || m.v !== 1) return null;
+  const k = num(m.kalium, 1, 10), ph = num(m.ph, 6.5, 7.9);
+  if (k === null || ph === null) return null;
+  let isch = null;
+  if (m.ischaemie) {
+    const st = num(m.ischaemie.staerke, 0, 1);
+    if (!['inferior', 'lateral', 'anterior'].includes(m.ischaemie.region) || st === null) return null;
+    isch = { region: m.ischaemie.region, staerke: st };
+  }
+  return { type: 'em-milieu', v: 1, kalium: k, ph, ischaemie: isch };
 }
 
 // ---------- Workshop-Termine ----------

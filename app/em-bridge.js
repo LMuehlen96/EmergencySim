@@ -18,6 +18,10 @@
   }
   const embedded = window.parent && window.parent !== window;
   function post(msg) { if (embedded) window.parent.postMessage(msg, location.origin === 'null' ? '*' : location.origin); }
+  function listen(type, cb) {
+    if (!embedded || typeof cb !== 'function') return;
+    addEventListener('message', (ev) => { if (ev.source === window.parent && ev.data && ev.data.type === type && ev.data.v === 1) cb(ev.data); });
+  }
   function where() {
     const h = (location.hash || '').slice(1);
     const act = document.querySelector('nav .active, [aria-current="page"], [aria-current="true"]');
@@ -54,6 +58,21 @@
       });
       return d;
     },
+    // Eigenständige Fallmodule (CASES in core.js) melden nur, dass der Fall durchgespielt wurde.
+    caseDone(id, o) {
+      const st = o && o.status === 'failed' ? 'failed' : 'solved';
+      const sc = o && Number.isFinite(o.score) ? Math.max(0, Math.min(100, Math.round(o.score))) : null;
+      if (!/^[a-z0-9-]{1,40}$/.test(String(id))) return null;
+      const msg = { type: 'em-case', v: 1, scenario: String(id), status: st, score: sc, at: new Date().toISOString() };
+      post(msg);
+      return msg;
+    },
+    // Kopplung Cor ↔ Engine (v1): Cor sendet CorZustand, die Engine MilieuZustand. Der Hub prüft und reicht
+    // nur zwischen gekoppelten Modulen weiter. Allein geöffnet passiert nichts; Cor nutzt dann feste Normalwerte.
+    sendCor(z) { post(Object.assign({}, z, { type: 'em-cor', v: 1 })); },
+    sendMilieu(z) { post(Object.assign({}, z, { type: 'em-milieu', v: 1 })); },
+    onCor(cb) { listen('em-cor', cb); },
+    onMilieu(cb) { listen('em-milieu', cb); },
     report(m) {
       const msg = clean(m);
       post(msg);

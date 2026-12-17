@@ -60,6 +60,11 @@ Im Prototyp schaltet ein Auswahlfeld die Ansicht um. Das ist keine Zugriffskontr
 - Querverweise: `EMBridge.link('master-cor', 'frequenz')` oder `<a data-em-link="master-cor/frequenz">`. Kurzformen wie `airway` werden zu `master-airway` aufgelöst. Ist das Ziel noch nicht im Hub, zeigt der Hub einen Hinweis. Allein geöffnet führt der Link auf die Hub-Adresse.
 - Wortwahl: „Stufe“ meint nur die Kompetenzstufe (Starter, Advanced, Expert, Teacher). Inhalte gliedern sich in „Lektion“ und „Station“, Simulatorfälle in „Schweregrad 1–4“.
 
+**Ab 0.4.1:**
+- **Fallmodule** (eigenständige HTML-Fälle wie Fall 5 Ketoazidose) stehen im Reiter „Fälle“ und nicht unter einem Master, weil sie mehrere Patches verbinden (Patches laut `CASES`). Sie vergeben **keine Stufe** und melden kein `report()`. Sie melden nur `EMBridge.caseDone('<fall-id>', { status: 'solved'|'failed', score: 0–100 })` (Nachrichtentyp `em-case`). Der Hub hält das wie einen Simulatorfall fest: als Nachweis für Expert, der zusätzlich die Bestätigung eines Teachers braucht.
+- **Kopplung Cor ↔ Engine** (Lars 17.12.: ein gemeinsamer Patient; Vertrag `masters/cor-quelle/SCHNITTSTELLE-Cor-Engine.md`): Nachrichtentypen `em-cor` (CorZustand) und `em-milieu` (MilieuZustand), beide `v: 1`. Module senden mit `EMBridge.sendCor(z)` / `sendMilieu(z)` und empfangen mit `EMBridge.onCor(cb)` / `onMilieu(cb)`. Der Hub prüft jedes Feld (`core.cleanCorState` / `cleanMilieuState`: Aufzählung, Wertebereiche, wirksame ≤ elektrische Frequenz), entfernt fremde Felder und reicht nur an die **anderen** gekoppelten Rahmen (`iframe[data-couple]`) weiter. Allein geöffnet passiert nichts. Die gekoppelte Ansicht (Simulator und Cor nebeneinander) baut der Hub, sobald die Engine-Seite existiert. Taktgeber für den Rhythmus ist Cor, die Engine rechnet mit dem jeweils letzten CorZustand.
+- **Logos:** App-Icon, Favicon und PWA-Icons sind EmergencyMasters A (final). In der Fußzeile steht CorWerk D, einfarbig, passend zum hellen oder dunklen Modus. Die Quelle ist `/mnt/project-files/business/logo/final/`. Die C2PA-Metadaten wurden aus den SVGs entfernt (Dateigröße).
+
 ## 8. Offene Entscheidungen für Lars
 Gesammelt aus diesem Strang und den Nachbar-Strängen (Skilltraining, Masters, Geschäftsmodell). Empfehlung jeweils in Klammern.
 

@@ -262,3 +262,21 @@ test('Starter Beatmung & Atemweg erst mit beiden Teiltests', () => {
   assert.equal(C.starterParts(s, 'bleed'), null);
   assert.ok(C.PATCHES.every((p) => !('work' in p)));
 });
+
+test('Fallmodul meldet em-case ohne Schweregrad, Simulatorfall nicht als em-case', () => {
+  const s = C.emptyState();
+  assert.equal(C.applySimResult(s, { type: 'em-case', scenario: 'fall5-dka', status: 'solved', score: 90, at: '2026-12-17T10:00:00Z' }), true);
+  assert.equal(s.simResults[0].level, null);
+  assert.equal(C.applySimResult(s, { type: 'em-case', scenario: 'sepsis_ards', status: 'solved', at: 'x' }), false);
+  assert.equal(C.applySimResult(s, { type: 'em-sim', scenario: 'fall5-dka', level: 2, status: 'solved', at: 'y' }), false);
+});
+
+test('Kopplung Cor ↔ Engine: nur gültige Zustände werden weitergereicht', () => {
+  const cor = { type: 'em-cor', v: 1, rhythmus: 'vhf', szenario: 'vhf', kammerfrequenzElektrisch: 140, kammerfrequenzWirksam: 110, vorhofSynchron: 0, regelmaessig: false, pulslos: false, t: 1000, extra: 'x' };
+  const c = C.cleanCorState(cor);
+  assert.equal(c.kammerfrequenzWirksam, 110); assert.equal(c.extra, undefined);
+  assert.equal(C.cleanCorState({ ...cor, kammerfrequenzWirksam: 150 }), null);
+  assert.equal(C.cleanCorState({ ...cor, rhythmus: 'quatsch' }), null);
+  assert.equal(C.cleanMilieuState({ type: 'em-milieu', v: 1, kalium: 7.1, ph: 7.1, ischaemie: null }).kalium, 7.1);
+  assert.equal(C.cleanMilieuState({ type: 'em-milieu', v: 1, kalium: 7.1, ph: 7.1, ischaemie: { region: 'septal', staerke: 1 } }), null);
+});

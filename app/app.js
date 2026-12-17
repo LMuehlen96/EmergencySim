@@ -150,7 +150,7 @@ const VIEWS = {
       <div class="muted">${c.patches.map((id) => esc(patch(id).name)).join(' · ') || 'Patch-Zuordnung folgt'}</div>
       ${c.sim ? `<div class="act">${[1, 2, 3, 4].map((l) => `<a class="btn ${l === 2 ? 'pri' : ''}" href="#sim-${c.id}-${l}" aria-label="Schweregrad ${l} starten">Schweregrad ${l}</a>`).join('')}</div>` : ''}</article>`).join('')}</div>
       <h2 style="margin-top:22px">Deine letzten Fälle</h2>
-      ${res.length ? `<table class="stack"><thead><tr><th>Fall</th><th>Schweregrad</th><th>Ergebnis</th><th>Punkte</th><th>Datum</th></tr></thead><tbody>${res.map((r) => `<tr><td>${esc(title(r.scenario))}</td><td>${r.level}</td><td>${r.status === 'solved' ? '✓ gelöst' : 'nicht gelöst'}</td><td>${r.score ?? '–'}</td><td>${fmt(r.at.slice(0, 10))}</td></tr>`).join('')}</tbody></table>` : '<div class="note">Noch kein Fall abgeschlossen. Starte einen Fall, das Ergebnis erscheint nach dem Debriefing hier.</div>'}`;
+      ${res.length ? `<table class="stack"><thead><tr><th>Fall</th><th>Schweregrad</th><th>Ergebnis</th><th>Punkte</th><th>Datum</th></tr></thead><tbody>${res.map((r) => `<tr><td>${esc(title(r.scenario))}</td><td>${r.level ?? 'Fallmodul'}</td><td>${r.status === 'solved' ? '✓ gelöst' : 'nicht gelöst'}</td><td>${r.score ?? '–'}</td><td>${fmt(r.at.slice(0, 10))}</td></tr>`).join('')}</tbody></table>` : '<div class="note">Noch kein Fall abgeschlossen. Starte einen Fall, das Ergebnis erscheint nach dem Debriefing hier.</div>'}`;
   },
   termine() { return S.profile.role === 'teacher' ? teacherTermine() : learnerTermine(); },
   lizenz() {
@@ -300,12 +300,22 @@ function onModuleMessage(msg) {
     else if (r === 'partial') { changed = true; const open = C.starterParts(S, msg.patch).filter((x) => !x.done).map((x) => x.title); toast(`Teiltest bestanden. Für Starter „${patch(msg.patch).name}“ fehlt noch: ${open.join(', ')}`); }
   }
   if (msg?.type === 'em-link') onLink(msg);
-  if (msg?.type === 'em-sim' && C.applySimResult(S, msg)) { changed = true; toast(msg.status === 'solved' ? 'Fall gelöst – im Reiter „Fälle“ festgehalten' : 'Fall beendet – Ergebnis gespeichert'); }
+  if ((msg?.type === 'em-sim' || msg?.type === 'em-case') && C.applySimResult(S, msg)) { changed = true; toast(msg.status === 'solved' ? 'Fall gelöst – im Reiter „Fälle“ festgehalten' : 'Fall beendet – Ergebnis gespeichert'); }
   if (msg?.type === 'em-where') onWhere(msg);
   if (msg?.type === 'em-open') onOpenSkill(msg);
   if (changed) save();
 }
-addEventListener('message', (ev) => { if (ev.origin === location.origin || ev.origin === 'null') onModuleMessage(ev.data); });
+// Kopplung: em-cor/em-milieu nur geprüft und nur an die anderen gekoppelten Rahmen (iframe[data-couple]) weiterreichen.
+function relayCoupled(msg, src) {
+  const clean = msg?.type === 'em-cor' ? C.cleanCorState(msg) : C.cleanMilieuState(msg);
+  if (!clean) return;
+  document.querySelectorAll('iframe[data-couple]').forEach((f) => { if (f.contentWindow && f.contentWindow !== src) f.contentWindow.postMessage(clean, '*'); });
+}
+addEventListener('message', (ev) => {
+  if (ev.origin !== location.origin && ev.origin !== 'null') return;
+  if (ev.data?.type === 'em-cor' || ev.data?.type === 'em-milieu') return relayCoupled(ev.data, ev.source);
+  onModuleMessage(ev.data);
+});
 function drainInbox() {
   try { const q = JSON.parse(localStorage.getItem('em-hub-inbox') || '[]'); localStorage.removeItem('em-hub-inbox'); q.forEach(onModuleMessage); } catch { /* ohne Speicher */ }
 }
