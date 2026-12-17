@@ -37,7 +37,7 @@ function demoBanner() {
 const TOUR = [
   ['#sim-polytrauma_shock-2', 'Simulator', 'Einen Polytrauma-Fall in Schweregrad 2 durchspielen. Das Ergebnis landet nach dem Debriefing unter „Fälle“.'],
   ['#modul-master-air', 'Master of Air', 'Atemmechanik am Modell: Hold-Manöver, Zeitkonstante, Auto-PEEP. Der Abschlusstest zählt für Starter.'],
-  ['#modul-bga-trainer', 'BGA-Trainer', 'Rechenaufgaben mit Fehlerdiagnose: Der Trainer erkennt typische Fehler und Folgefehler.'],
+  ['#modul-bga-trainer', 'Master of Blood Gas', 'Blutgas-Rechenaufgaben mit Fehlerdiagnose: Das Modul erkennt typische Fehler und Folgefehler.'],
   ['#modul-master-bleed', 'Master of Bleeding', 'Kompensation am Monitor erleben, Studienlage zu TXA, PROPPR, REBOA.'],
   ['#skills-skill-tourniquet', 'Skilltraining', 'Lesen, mental durchspielen, beim Teacher melden. Die signierte Freigabe zählt für Advanced.'],
   ['#termine', 'Workshop-Termine', 'Teacher veröffentlichen Termine; du siehst, welche zu deiner Stufe passen.'],
