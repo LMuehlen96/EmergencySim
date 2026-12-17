@@ -433,6 +433,8 @@ export class Simulation {
     this._advanceInternal(warmupSec);
     this.warmingUp = false;
     this.t = 0;
+    // Szenarien, die selbst unter der Hypoxämie-Schwelle starten (z. B. Lungenödem Schweregrad 3–4).
+    this.hypoxemicStart = this.gas.sao2 < 0.82;
     this.metrics.secondsElapsed = 0;
     this.log = [];
     this._log('info', `Szenario gestartet: ${this.difficulty.showGoalsLive ? this.scenario.title : this.scenario.caseTitle ?? 'Fall'} (Stufe ${this.difficulty.id} – ${this.difficulty.name})`);
@@ -1546,6 +1548,9 @@ export class Simulation {
       hb: this.p.hb,
       co: this.circ.co,
       vo2: g.vo2,
+      // Bohr-Effekt: Der aktuelle arterielle pH verschiebt die Bindungskurve. Für das gemischtvenöse
+      // Blut wird derselbe pH eingesetzt; der venöse pH liegt real etwas tiefer, das ist nicht modelliert.
+      ph: this.met.ph,
     });
     Object.assign(g, ox, { shunt });
 
@@ -2366,10 +2371,13 @@ export class Simulation {
     // Ebenfalls kein Fehler: Die Sättigung steigt bereits unter laufender Sauerstoff- oder Überdrucktherapie.
     // Wer das Richtige tut, wird nicht dafür bestraft, dass die Maßnahme Zeit braucht (Szenarien, die hypoxäm
     // starten, wären sonst ab Sekunde 60 automatisch mit einem schweren Fehler belastet).
+    // Startet das Szenario selbst unter der Schwelle, braucht der Lernende erst einmal Zeit zu handeln:
+    // Die ersten zwei Minuten zählen nicht. Sonst ist der Fehler mit dem Startzustand schon gesetzt.
+    const startHypox = (this.scenario.startSao2 ?? this.hypoxemicStart) === true && this.t < 120;
     const spo2Vor = [...this.history].reverse().find((h) => h.t <= this.t - 60);
     const oxyWirkt = (this.niv || this.ventilated || this.settings.mode === 'BVM' || this.fio2 >= 0.5)
       && spo2Vor && this.gas.sao2 * 100 > spo2Vor.spo2 + 0.5;
-    this._errorTimer('severeHypoxemia', this.gas.sao2 < 0.8 && !rescue && !oxyWirkt, 60, 'SaO2 < 80 %');
+    this._errorTimer('severeHypoxemia', this.gas.sao2 < 0.8 && !rescue && !oxyWirkt && !startHypox, 60, 'SaO2 < 80 %');
     this._errorTimer('sustainedHypotension', this.circ.map < 50 && !this.arrest.active, 180, 'MAP < 50 mmHg');
     this._errorTimer('injuriousVentilation', ctrl && last && ((last.vtOut * 1000) / this.pbw > 10 || last.palvMax > 35), 120, 'VT > 10 ml/kg PBW oder Pplat > 35 cmH2O');
     this._errorTimer('paralysisWithoutHypnosis', this.paralyzed && this.hypnosis < 0.3, 30, 'Wachheit unter Relaxierung');

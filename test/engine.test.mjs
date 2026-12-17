@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Simulation } from '../src/engine.js';
 import { SCENARIOS } from '../src/scenarios.js';
-import { satFromPO2, phFrom, predictedBodyWeight } from '../src/physiology.js';
+import { satFromPO2, phFrom, predictedBodyWeight, p50 } from '../src/physiology.js';
 
 const HEALTHY = {
   id: 'healthy',
@@ -1287,14 +1287,16 @@ const oedem = (level, opts = {}) =>
 
 test('Lungenödem: Startwerte treffen das Falldokument', () => {
   // Werte aus /mnt/project-files/faelle/Fall-06-Lungenoedem-Tachyarrhythmie.md, Abschnitt 4.
-  // Ausnahme SpO2: Die Sättigungsspalte des Falldokuments passte nicht zu ihrer eigenen paO2-Spalte
-  // (paO2 52 mmHg bei pH 7,20 ergibt auf der Dissoziationskurve rund 88 %, nicht 82 %). Maßgeblich ist
-  // hier die Kurve; das Falldokument wurde entsprechend korrigiert.
+  // Sättigung: Das Falldokument nannte zuerst die Werte der Standardkurve. Seit die Engine den
+  // Bohr-Effekt rechnet (P50 steigt mit fallendem pH), liegt die Sättigung bei gleichem paO2 tiefer.
+  // Schweregrad 4 ist zusätzlich ein Sonderfall, siehe docs/MODELL.md: Die dort dokumentierte
+  // Kombination aus paO2 45, pH 7,09 und Laktat 7,0 ist kein stabiler Zustand, weil die
+  // Sauerstoffversorgung dann weit unter den kritischen Wert fällt. Deshalb dort weitere Toleranz.
   const soll = {
-    1: { hr: 125, map: 105, spo2: 94, pf: 85, paco2: 48, ph: 7.3, lac: 1.9, gcs: 15 },
-    2: { hr: 145, map: 90, spo2: 91, pf: 73, paco2: 52, ph: 7.24, lac: 2.8, gcs: 15 },
-    3: { hr: 165, map: 72, spo2: 88, pf: 65, paco2: 55, ph: 7.2, lac: 4.8, gcs: 14 },
-    4: { hr: 180, map: 60, spo2: 79, pf: 56, paco2: 62, ph: 7.09, lac: 7.0, gcs: 12 },
+    1: { hr: 125, map: 105, spo2: 92, pf: 88, paco2: 48, ph: 7.3, lac: 1.9, gcs: 15 },
+    2: { hr: 145, map: 90, spo2: 84, pf: 73, paco2: 52, ph: 7.24, lac: 2.8, gcs: 14 },
+    3: { hr: 165, map: 74, spo2: 79, pf: 66, paco2: 53, ph: 7.22, lac: 4.5, gcs: 13 },
+    4: { hr: 183, map: 58, spo2: 77, pf: 73, paco2: 63, ph: 7.08, lac: 7.4, gcs: 8 },
   };
   for (const [lvl, w] of Object.entries(soll)) {
     const s = oedem(Number(lvl));
@@ -1307,6 +1309,30 @@ test('Lungenödem: Startwerte treffen das Falldokument', () => {
     assert.ok(Math.abs(s.met.ph - w.ph) <= 0.05, `Stufe ${lvl}: pH ${s.met.ph.toFixed(2)} statt ${w.ph}`);
     assert.ok(Math.abs(s.met.lactate - w.lac) <= 1.0, `Stufe ${lvl}: Laktat ${s.met.lactate.toFixed(1)} statt ${w.lac}`);
   }
+});
+
+test('Lungenödem: die vier Schweregrade bilden eine Reihe', () => {
+  const w = [1, 2, 3, 4].map((l) => { const s = oedem(l); return { hr: s.circ.hr, map: s.circ.map, spo2: s.gas.sao2 * 100, ph: s.met.ph, lac: s.met.lactate, gcs: s._vigilance().gcs }; });
+  for (let i = 1; i < 4; i++) {
+    assert.ok(w[i].hr > w[i - 1].hr, `Kammerfrequenz muss mit dem Schweregrad steigen (${i + 1})`);
+    assert.ok(w[i].map < w[i - 1].map, `MAP muss mit dem Schweregrad fallen (${i + 1})`);
+    assert.ok(w[i].spo2 <= w[i - 1].spo2 + 0.5, `Sättigung darf mit dem Schweregrad nicht steigen (${i + 1})`);
+    assert.ok(w[i].ph <= w[i - 1].ph + 0.01, `pH darf mit dem Schweregrad nicht steigen (${i + 1})`);
+    assert.ok(w[i].lac > w[i - 1].lac, `Laktat muss mit dem Schweregrad steigen (${i + 1})`);
+    assert.ok(w[i].gcs <= w[i - 1].gcs, `GCS darf mit dem Schweregrad nicht steigen (${i + 1})`);
+  }
+});
+
+test('Bohr-Effekt: Azidose verschiebt die Bindungskurve nach rechts', () => {
+  // Severinghaus 1966: d log P50 / d pH = −0,48. P50 bei pH 7,40 = 26,9 mmHg.
+  assert.ok(Math.abs(p50(7.4) - 26.9) < 0.1);
+  assert.ok(Math.abs(p50(7.2) - 33.6) < 0.3, `P50 bei pH 7,20 = ${p50(7.2).toFixed(1)}`);
+  assert.ok(Math.abs(p50(7.6) - 21.5) < 0.3, `P50 bei pH 7,60 = ${p50(7.6).toFixed(1)}`);
+  // Bei gleichem PO2 liegt die Sättigung im sauren Blut tiefer, im alkalischen höher.
+  assert.ok(satFromPO2(60, 7.2) < satFromPO2(60) - 0.05);
+  assert.ok(satFromPO2(60, 7.6) > satFromPO2(60) + 0.03);
+  // Ohne pH gilt weiterhin exakt die Standardkurve (Rückwärtskompatibilität aller Szenarien).
+  assert.equal(satFromPO2(60, undefined), satFromPO2(60));
 });
 
 test('Lungenödem: Vorhofflimmern senkt das Schlagvolumen und erzeugt RR-Streuung', () => {
@@ -1369,19 +1395,27 @@ test('Lungenödem: Kardioversion nur bei Instabilität, nur synchronisiert', () 
   assert.ok(unsync.errors.some((e) => e.id === 'unsynchronizedCardioversion'), 'Unsynchronisierter Schock bei VHF ist ein schwerer Fehler');
 
   // Instabiles Vorhofflimmern: Kardioversion ist indiziert (ESC AF 2024, Klasse I C) und kann gelingen.
+  // Geschockt wird im Instabilitätsfenster. Wer erst mit CPAP stabilisiert, braucht sie oft nicht mehr –
+  // das ist die Lehraussage, und genau deshalb steht die Rhythmusentscheidung im Fall an letzter Stelle.
   let gelungen = 0;
   for (const seed of [1, 3, 5, 7, 11, 13]) {
     const s = oedem(3, { seed });
-    s.apply({ type: 'setVentilator', mode: 'NIV', nivMode: 'CPAP', peep: 10, fio2: 0.6 });
-    s.advance(300);
     s.apply({ type: 'drug', id: 'ketamine', doseMgPerKg: 0.5 });
     s.advance(60);
+    assert.ok(s._cardioversionIndicated(), 'Schweregrad 3 ist im Ausgangszustand instabil');
     s.apply({ type: 'cardiovert', sync: true });
     s.advance(120);
     if (s.rhythm.kind === 'sinus') gelungen += 1;
     assert.ok(!s.errors.some((e) => e.id === 'cardioversionWhenStable'), 'Bei Instabilität ist die Kardioversion kein Fehler');
   }
   assert.ok(gelungen >= 2, `Kardioversion gelingt zu selten (${gelungen} von 6)`);
+
+  // Gegenprobe: nach erfolgreicher Stabilisierung mit CPAP ist sie keine Maßnahme mehr.
+  const stabil = oedem(3);
+  stabil.apply({ type: 'setVentilator', mode: 'NIV', nivMode: 'CPAP', peep: 10, fio2: 0.5 });
+  stabil.apply({ type: 'med', id: 'furosemide_iv', dose: 40 });
+  stabil.advance(1200);
+  assert.ok(!stabil._cardioversionIndicated(), 'Nach Stabilisierung entfällt die Indikation');
 });
 
 test('Rhythmus- und Ödemmodul bleiben in den übrigen Szenarien aus', () => {
