@@ -1,5 +1,11 @@
 # Änderungsprotokoll
 
+## 0.18.2 – 17.12.2026
+- **Cycling nach Literatur kalibriert:** Neurale Inspirationszeit unter invasiver PSV durch den Dehnungsreflex verkürzt (Di Mussi 2016). Mehr Druckunterstützung verlängert jetzt die Zyklusverzögerung statt zu frühem Abbruch (Spahija 2010, Zhang 2020); Verzögerungen in der Größenordnung von Tassaux 2005 (COPD, PS 18, ETS 10 %: 1,27 s).
+- **Neue Kennzahl** `peepiEndExpMean` (endexspiratorischer PEEPi aller Patientenzyklen).
+- **Fehler behoben:** Dauerapnoe bei Überunterstützung, wenn keine Anstrengung mehr triggerte (Pmus-Amplitude eingefroren).
+- 3 neue Tests (Spahija-Richtung, Tassaux bei Überunterstützung, keine Dauerapnoe). Offene Grenzen in MODELL.md 2.17c.
+
 ## 0.18.1 – 12.12.2026
 - **Referenzdaten Atemmechanik** aus VitalDB (3.415 beatmete OP-Fälle) und eICU-Demo (163 beatmete Intensivpatienten): `docs/referenzdaten-beatmung.md`, Skript `tools/referenzdaten_beatmung.py`.
 - **Fall Kammerflimmern:** Compliance 80 → 45 ml/cmH2O (beatmete Intensivpatienten nach Herzstillstand/Infarkt: Median 43, IQR 31–50).

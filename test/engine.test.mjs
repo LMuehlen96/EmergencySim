@@ -1126,6 +1126,47 @@ test('PSV: maximale Inspirationszeit begrenzt flussgesteuerte Hübe', () => {
   assert.ok(longest > 0 && longest <= 0.82, `längster Hub ${longest.toFixed(2)} s`);
 });
 
+// ---------------------------------------------------------------- Literaturkalibrierung Cycling (0.18.2)
+// Yamada & Du 2000 (J Appl Physiol 88:2143): Zyklusverzögerung wächst mit τ/TI und mit PS/Pmus,max.
+// Di Mussi 2016 (Crit Care 20:1): Ti,neur unter PSV ≈ halb so lang wie unter CPAP. Spahija 2010 (CCM 38:518) und
+// Zhang 2020 (Respir Care 65:45): mehr Druckunterstützung → längere Verzögerung. Tassaux 2005 (AJRCCM 172:1283):
+// ETS 70 % vs. 10 % senkt Verzögerung, intrinsischen PEEP und nicht triggernde Atemzüge.
+function copdPsvLv(level, pinsp, cycle) {
+  const s = new Simulation('copd_hypercapnia', level, { seed: 2, access: 'pvk' });
+  intubateFor(s, { vtMl: 450, rr: 14, peep: 5, fio2: 0.4 });
+  s.apply({ type: 'sedation', level: 0 });
+  s.apply({ type: 'sugammadex' });
+  s.advance(600);
+  s.apply({ type: 'setVentilator', mode: 'PSV', peep: 5, pinsp, fio2: 0.4, cycle });
+  s.advance(180);
+  return s.asyncStats(60);
+}
+
+test('PSV bei COPD: mehr Druckunterstützung verlängert die Zyklusverzögerung (Spahija 2010)', () => {
+  const lo = copdPsvLv(1, 10, 25), hi = copdPsvLv(1, 18, 25);
+  assert.ok(hi.cycleDelayMs > lo.cycleDelayMs + 200, `PS 10: ${lo.cycleDelayMs} ms, PS 18: ${hi.cycleDelayMs} ms`);
+  assert.ok(hi.earlyPct === 0, 'bei hoher Unterstützung kein vorzeitiges Cycling');
+});
+
+test('PSV bei COPD mit Überunterstützung: ETS 70 % senkt Verzögerung und intrinsischen PEEP (Tassaux 2005)', () => {
+  const a = copdPsvLv(2, 24, 10), b = copdPsvLv(2, 24, 70);
+  assert.ok(a.cycleDelayMs > 600 && b.cycleDelayMs < 300, `Verzögerung ${a.cycleDelayMs} vs. ${b.cycleDelayMs} ms`);
+  assert.ok(b.peepiEndExpMean < a.peepiEndExpMean, `PEEPi endexspiratorisch ${a.peepiEndExpMean} vs. ${b.peepiEndExpMean} cmH2O`);
+  assert.ok(b.ineffectivePerMin <= a.ineffectivePerMin);
+});
+
+test('PSV: Überunterstützung führt nicht zur dauerhaften Apnoe (Pmus-Nachführung ohne Atemzug)', () => {
+  const s = new Simulation('copd_hypercapnia', 1, { seed: 2, access: 'pvk' });
+  intubateFor(s, { vtMl: 450, rr: 14, peep: 5, fio2: 0.4 });
+  s.apply({ type: 'sedation', level: 0 });
+  s.apply({ type: 'sugammadex' });
+  s.advance(600);
+  s.apply({ type: 'setVentilator', mode: 'PSV', peep: 5, pinsp: 18, fio2: 0.4, cycle: 10 });
+  s.advance(240);
+  assert.ok(s.asyncStats(60).breaths >= 5, 'Patient triggert weiter');
+  assert.ok(s.gas.paco2 < 65, `PaCO2 ${s.gas.paco2.toFixed(0)} mmHg`);
+});
+
 // ---------------------------------------------------------------- Referenzdaten Atemmechanik (0.18.1)
 // Statische Compliance beatmeter Patienten: eICU-CRD-Demo 2.0.1 (n = 163 mit Plateaudruck), VT/(Pplat − PEEP) je Patient,
 // P5–P95 22,7–66,4 ml/cmH2O; VitalDB (Narkose, Rückenlage, offen, BMI 18,5–30, n = 911) P5–P95 23,1–53,9.

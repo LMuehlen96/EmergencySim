@@ -159,6 +159,10 @@ const K = {
   ve0: 6,
   // Neurale Inspirationszeit als Anteil des Atemzyklus (Ti/Ttot); Szenarien können über params.tiTtot abweichen.
   tiTtot: 0.4,
+  // Verkürzung der neuralen Inspirationszeit unter invasiver Druckunterstützung (Lungendehnungsreflex):
+  // Faktor 1 / (1 + PS / tiReflexPs). Kalibriert an Di Mussi 2016 (Crit Care 20:1, doi 10.1186/s13054-015-1178-0):
+  // Ti,neur unter CPAP 0,93 s, unter PSV (PS ≈ 11 cmH2O) 0,47 s; Laghi 2001 (AJRCCM 163:1365): neurales Timing reagiert auf die Inflation.
+  tiReflexPs: 12,
   // Rekrutierung der Exspirationsmuskulatur, wenn die Druckunterstützung über das Ende der neuralen Inspiration
   // hinaus anhält (verspätetes Cycling): Anteil der inspiratorischen Pmus-Amplitude, Anstieg über 0,2 s.
   // Modellannahme (qualitativ nach Tassaux 2005, Hess 2005), nicht kalibriert.
@@ -401,7 +405,8 @@ export class Simulation {
   }
 
   /** Auswertung der letzten `windowS` Sekunden: Zyklusverzögerung (Ende Hub − Ende neurale Inspiration), Anteile zu frühes/
-   *  verspätetes Inspirationsende, ineffektive Anstrengungen, Doppel-/Autotrigger pro Minute, intrinsischer PEEP beim Trigger.
+   *  verspätetes Inspirationsende, ineffektive Anstrengungen, Doppel-/Autotrigger pro Minute, intrinsischer PEEP beim Trigger
+ *  und endexspiratorisch (Mittel aller Patientenzyklen).
    *  Schwellen früh < −0,1 s, verspätet > 0,3 s sind Modellschwellen. */
   asyncStats(windowS = 60) {
     const r = this.resp;
@@ -409,6 +414,7 @@ export class Simulation {
     const span = Math.max(1, Math.min(windowS, this.t)) / 60;
     const cyc = log.filter((e) => e.type === 'cycle').map((e) => e.delay).sort((a, b) => a - b);
     const pe = log.filter((e) => e.type === 'peepi').map((e) => e.value).sort((a, b) => a - b);
+    const pee = log.filter((e) => e.type === 'peepiEE').map((e) => e.value);
     const med = (a) => (a.length ? a[Math.floor(a.length / 2)] : null);
     const evPerMin = (type) => +(log.filter((e) => e.type === type).length / span).toFixed(1);
     return {
@@ -422,6 +428,9 @@ export class Simulation {
       doublePerMin: evPerMin('double'),
       autoPerMin: evPerMin('auto'),
       peepiAtTrigger: pe.length ? +med(pe).toFixed(1) : null,
+      // Mittelwert über alle Patientenzyklen; peepiAtTrigger allein unterschätzt die Überblähung, weil gerade die Zyklen mit
+      // hohem PEEPi nicht triggern (ineffektive Anstrengungen)
+      peepiEndExpMean: pee.length ? +(pee.reduce((a, b) => a + b, 0) / pee.length).toFixed(1) : null,
     };
   }
 
@@ -736,7 +745,9 @@ export class Simulation {
     const sp = r.spont;
     const tCycle = 60 / sp.rr;
     if (r.cycleT >= tCycle) this._startBreath(tCycle);
-    const ti = (this.p.tiTtot ?? K.tiTtot) * (60 / sp.rr);
+    // Vorerst nur invasive PSV (Datenbasis Di Mussi 2016); NIV ohne Reflexverkürzung kalibriert – offener Punkt.
+    const tiReflex = this.psv && s.pinsp > 0 ? 1 / (1 + s.pinsp / K.tiReflexPs) : 1;
+    const ti = (this.p.tiTtot ?? K.tiTtot) * (60 / sp.rr) * tiReflex;
     const tt = r.cycleT;
     // Postinspiratorische Aktivität (Bremsung der frühen Exspiration): bei ruhiger Atmung länger, bei hohem Antrieb kurz.
     // Kalibriert an Canterbury-CPAP-Daten (exspiratorischer Spitzenfluss Ruheatmung Median ca. 21–22 l/min).
@@ -926,6 +937,10 @@ export class Simulation {
     if (!this.ventilated && !this.paralyzed && breath.vtIn > 0.02 && r.spont?.vt > 0) {
       const ratio = clamp(r.spont.vt / breath.vtIn, 0.75, 1.35);
       r.pmusAmp = clamp(r.pmusAmp * Math.pow(ratio, 0.8), 0.5, K.pmusMax);
+    } else if (!this.ventilated && !this.paralyzed && r.spont?.vt > 0 && breath.dur > 0.5) {
+      // Zyklus ohne Einatmung (z. B. jede Anstrengung ineffektiv bei Überblähung): Der Antrieb steigt weiter, statt die
+      // Amplitude einzufrieren – sonst bleibt der Patient trotz steigendem PaCO2 dauerhaft ohne Atemzug (Modellfehler 0.18.1).
+      r.pmusAmp = clamp(r.pmusAmp * Math.pow(1.35, 0.8), 0.5, K.pmusMax);
     }
     if (!this.ventilated) this._planSpontaneousBreath();
 
@@ -935,6 +950,8 @@ export class Simulation {
     if (this.supported && !this.ventilated && !this.paralyzed && this.settings.pinsp > 0 && !(this.niv && this.settings.nivMode === 'CPAP') && r.pmusAmp > 1 && breath.dur > 0.5) {
       if (!breath.patientTrig) this._asyncEvent('ineffective', {});
       else if (breath.peepiTrig !== undefined) this._asyncEvent('peepi', { value: breath.peepiTrig });
+      // endexspiratorischer intrinsischer PEEP jedes Patientenzyklus (auch ohne Trigger) – Maß der dynamischen Überblähung
+      this._asyncEvent('peepiEE', { value: breath.autoPeep });
     }
     r.cycleT = 0;
     r.cur = this._newBreath();
