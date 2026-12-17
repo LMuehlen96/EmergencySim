@@ -18,13 +18,16 @@ function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add
 
 // ---------- Navigation ----------
 const TABS = {
-  learner: [['start', 'Profil'], ['masters', 'Masters'], ['skills', 'Skilltraining'], ['logbuch', 'Logbuch'], ['faelle', 'Fälle & Simulator'], ['lizenz', 'Freischaltung'], ['daten', 'Daten']],
-  teacher: [['freigabe', 'Freigaben'], ['skills', 'Skilltraining'], ['daten', 'Daten']],
+  learner: [['start', 'Profil'], ['masters', 'Masters'], ['skills', 'Skilltraining'], ['logbuch', 'Logbuch'], ['faelle', 'Fälle & Simulator'], ['termine', 'Termine'], ['lizenz', 'Freischaltung'], ['daten', 'Daten']],
+  teacher: [['freigabe', 'Freigaben'], ['termine', 'Termine'], ['skills', 'Skilltraining'], ['daten', 'Daten']],
   lead: [['team', 'Team-Übersicht'], ['lizenz', 'Klinik-Lizenz'], ['daten', 'Daten']],
 };
 function route() {
   const tabs = TABS[S.profile.role];
   let h = location.hash.slice(1);
+  const mm = /^(modul|sim)-(.+)$/.exec(h);
+  document.body.classList.toggle('inmod', !!mm);
+  if (mm) { $('#tabs').innerHTML = ''; $('#view').innerHTML = moduleFrame(mm[1], mm[2]); bindFrame(); return; }
   const [view, arg] = h.split('-skill-');
   const v = tabs.some((t) => t[0] === view) ? view : tabs[0][0];
   $('#tabs').innerHTML = tabs.map(([id, l]) => `<a href="#${id}" ${id === v ? 'aria-current="page"' : ''}>${l}</a>`).join('');
@@ -48,11 +51,11 @@ function moduleCard(m) {
   const a = C.canAccess(m, S.entitlements, today());
   const ps = m.patches.map((id) => esc(patch(id).name)).join(' · ');
   let act = '';
-  if (a.ok && m.url) act = `<a class="btn pri" href="${esc(m.url)}" target="_blank" rel="noopener">Öffnen</a>`;
-  else if (a.ok) act = `<span class="muted">Freigeschaltet. Einbindung folgt (liegt lokal im SMSS-Ordner).</span>`;
+  if (a.ok && m.path) act = `<a class="btn pri" href="#modul-${m.id}">Öffnen</a>`;
+  else if (a.ok) act = `<span class="muted">Noch nicht eingebaut.</span>`;
   else if (a.locked) act = `<a class="btn" href="#lizenz">Freischalten</a>`;
   return `<article class="card"><div><span class="badge ${a.locked ? 'lock' : m.status}">${a.locked ? 'gesperrt' : C.STATUS_LABEL[m.status]}${m.version ? ' ' + esc(m.version) : ''}</span></div>
-    <h3>${esc(m.title)}</h3><div class="sub">${esc(m.sub)}</div><div class="muted">Patch: ${ps}</div>
+    <h3>${esc(m.title)}</h3><div class="sub">${esc(m.sub)}</div><div class="muted">Patch: ${ps}</div>${m.level1 ? `<div class="muted">Stufe 1: ${esc(m.level1)}</div>` : ''}
     ${!a.ok && !a.locked ? `<div class="muted">${esc(a.reason)}</div>` : ''}<div class="act">${act}</div></article>`;
 }
 function entryFor(skillId) { return S.log.find((e) => e.skillId === skillId && e.state !== 'freigegeben') || S.log.filter((e) => e.skillId === skillId).pop(); }
@@ -108,11 +111,16 @@ const VIEWS = {
       <br><a class="btn pri" href="#skills">Zum Skilltraining</a>`;
   },
   faelle() {
-    return `<h1>Fälle & Simulator</h1><p>Fallbeispiele verbinden die Masters mit dem Physiologie-Simulator. Ein Szenario mit Bestätigung durch einen Teacher zählt für Stufe 3.</p>
-      <div class="grid">${C.CASES.map((c) => `<article class="card"><span class="badge ${c.where === 'emergencysim' ? 'live' : ''}">${{ emergencysim: 'EmergencySim', entwurf: 'Fallentwurf 0.1', 'in-arbeit': 'in Arbeit' }[c.where]}</span><h3>${esc(c.title)}</h3>
+    const res = S.simResults.slice().reverse().slice(0, 12);
+    const title = (id) => C.CASES.find((c) => c.id === id)?.title || id;
+    return `<h1>Fälle & Simulator</h1><p>Fallbeispiele verbinden die Masters mit dem Physiologie-Simulator. Ein gelöster Fall wird hier festgehalten; für Stufe 3 braucht er zusätzlich die Bestätigung eines Teachers.</p>
+      <div class="grid">${C.CASES.map((c) => `<article class="card"><span class="badge ${c.sim ? 'live' : ''}">${c.sim ? 'EmergencySim' : { entwurf: 'Fallentwurf 0.1', 'in-arbeit': 'in Arbeit' }[c.where]}</span><h3>${esc(c.title)}</h3>
       <div class="muted">${c.patches.map((id) => esc(patch(id).name)).join(' · ') || 'Patch-Zuordnung folgt'}</div>
-      <div class="act">${c.where === 'emergencysim' ? simLink() : ''}</div></article>`).join('')}</div>`;
+      ${c.sim ? `<div class="act">${[1, 2, 3, 4].map((l) => `<a class="btn ${l === 2 ? 'pri' : ''}" href="#sim-${c.id}-${l}" aria-label="Stufe ${l} starten">Stufe ${l}</a>`).join('')}</div>` : ''}</article>`).join('')}</div>
+      <h2 style="margin-top:22px">Deine letzten Fälle</h2>
+      ${res.length ? `<table class="stack"><thead><tr><th>Fall</th><th>Stufe</th><th>Ergebnis</th><th>Punkte</th><th>Datum</th></tr></thead><tbody>${res.map((r) => `<tr><td>${esc(title(r.scenario))}</td><td>${r.level}</td><td>${r.status === 'solved' ? '✓ gelöst' : 'nicht gelöst'}</td><td>${r.score ?? '–'}</td><td>${fmt(r.at.slice(0, 10))}</td></tr>`).join('')}</tbody></table>` : '<div class="note">Noch kein Fall abgeschlossen. Starte einen Fall, das Ergebnis erscheint nach dem Debriefing hier.</div>'}`;
   },
+  termine() { return S.profile.role === 'teacher' ? teacherTermine() : learnerTermine(); },
   lizenz() {
     const ents = S.entitlements.map((e) => `<tr><td>${esc(C.PLANS[e.plan]?.label || e.plan)}</td><td>${e.sim ? 'ja' : 'nein'}</td><td>${e.masters === 'all' ? 'alle' : esc((e.masters || []).join(', '))}</td><td>${e.validUntil ? fmt(e.validUntil) : 'unbefristet'}${e.updatesUntil ? '<br><span class="muted">Updates bis ' + fmt(e.updatesUntil) + '</span>' : ''}</td></tr>`).join('');
     return `<h1>Freischaltung</h1>
@@ -143,7 +151,7 @@ function summitTile() {
   const r = C.summitProgress(S.achievements, today(), S.settings.validityMonths);
   return `<div class="patch" style="--pc:#fff"><small>SUMMIT · Vorschlag</small><b>Capstone</b><small>${r.reached ? 'erreicht' : `Stufe 3 in ${r.patchesAtLevel3}/${r.need} Patches${r.ledSimulation ? '' : ', Simulation leiten'}`}</small></div>`;
 }
-function simLink() { const m = C.MODULES.find((x) => x.id === 'emergencysim'); return C.canAccess(m, S.entitlements, today()).ok ? `<a class="btn pri" href="${m.url}" target="_blank" rel="noopener">Im Simulator spielen</a>` : `<a class="btn" href="#lizenz">Simulator freischalten</a>`; }
+function simLinkUnused() { const m = C.MODULES.find((x) => x.id === 'emergencysim'); return C.canAccess(m, S.entitlements, today()).ok ? `<a class="btn pri" href="${m.url}" target="_blank" rel="noopener">Im Simulator spielen</a>` : `<a class="btn" href="#lizenz">Simulator freischalten</a>`; }
 
 const codeBox = (code, label) => `<label class="muted">${esc(label)}<textarea class="code" readonly>${esc(code)}</textarea></label><button type="button" data-copy>Kopieren</button>`;
 const preqFor = (e) => ({ t: 'preq', v: 1, pid: S.profile.pid, skill: e.skillId, kind: 'phantom', nonce: e.nonce, iat: e.history.find((h) => h.what === 'beim Teacher angefragt')?.at || today(), simDoneAt: e.mentalAt, simErrors: 0 });
@@ -200,6 +208,59 @@ function leadView() {
       ${a.certs.length ? `<table class="stack"><thead><tr><th>Name</th><th>Funktion</th><th>gültig bis</th><th>ID</th><th></th></tr></thead><tbody>${a.certs.map((c) => `<tr><td>${esc(c.name)}</td><td>${esc(c.role)}</td><td>${fmt(c.exp)}</td><td>${esc(c.id)}</td><td>${a.revoked.includes(c.id) ? 'widerrufen' : `<button class="danger" data-rev="${esc(c.id)}">widerrufen</button>`}</td></tr>`).join('')}</tbody></table>
       <div class="row"><label>PIN für Widerruf<input id="rPin" type="password" autocomplete="off"></label></div><div id="rOut"></div>` : ''}
     </details>`;
+}
+
+function moduleFrame(kind, arg) {
+  let m, src;
+  if (kind === 'sim') {
+    const k = /^([a-z_]+)-([1-4])$/.exec(arg);
+    m = C.MODULES.find((x) => x.id === 'emergencysim');
+    src = m.path + (k ? `#sc-${k[1]}-${k[2]}` : '');
+  } else { m = C.MODULES.find((x) => x.id === arg); src = m && m.path; }
+  if (!m || !src || !C.canAccess(m, S.entitlements, today()).ok) return `<p>Modul nicht verfügbar. <a href="#masters">Zurück</a></p>`;
+  return `<div class="modbar"><a class="btn" href="${kind === 'sim' ? '#faelle' : '#masters'}" id="modBack">← Zurück</a><b>${esc(m.title)}</b><span class="muted">${esc(m.sub)}</span><a class="btn" href="${esc(src)}" target="_blank" rel="noopener">Eigenes Fenster</a></div>
+    <iframe class="modframe" id="modFrame" src="${esc(src)}" title="${esc(m.title)}" allow="fullscreen"></iframe>`;
+}
+function bindFrame() { const f = $('#modFrame'); if (f) f.focus(); }
+
+// Meldungen der Module: per postMessage (eingebettet) oder über den lokalen Briefkasten (Modul allein geöffnet)
+function onModuleMessage(msg) {
+  let changed = false;
+  if (msg?.type === 'em-progress' && C.applyModuleReport(S, msg)) { changed = true; toast(`Stufe 1 „${patch(msg.patch).name}“ erreicht`); }
+  if (msg?.type === 'em-sim' && C.applySimResult(S, msg)) { changed = true; toast(msg.status === 'solved' ? 'Fall gelöst – im Reiter „Fälle“ festgehalten' : 'Fall beendet – Ergebnis gespeichert'); }
+  if (changed) save();
+}
+addEventListener('message', (ev) => { if (ev.origin === location.origin || ev.origin === 'null') onModuleMessage(ev.data); });
+function drainInbox() {
+  try { const q = JSON.parse(localStorage.getItem('em-hub-inbox') || '[]'); localStorage.removeItem('em-hub-inbox'); q.forEach(onModuleMessage); } catch { /* ohne Speicher */ }
+}
+
+function learnerTermine() {
+  const rows = S.workshops.slice().sort((a, b) => (a.w.date < b.w.date ? -1 : 1)).map((x, i) => {
+    const w = x.w, f = C.workshopFits(w, S.achievements, today(), S.settings.validityMonths);
+    return { w, f, i, ok: x.ok };
+  }).filter((x) => !x.f.past);
+  return `<h1>Workshop-Termine</h1><p class="muted">Teacher deiner Klinik veröffentlichen Termine als Code (z. B. per Aushang, Mail oder Dienstchat). Hier siehst du, welche Termine zu deiner aktuellen Stufe passen. Die Organisation bleibt Sache deiner Klinik.</p>
+    <div class="panel"><div class="row"><label style="flex:1">Termin-Code einfügen<textarea id="wIn" placeholder="EMST1.…"></textarea></label><button class="pri" id="wGo">Prüfen und übernehmen</button></div>
+    ${S.anchor ? '' : '<p class="muted">Ohne Vertrauensanker (Reiter „Daten“) können Termine nicht geprüft werden.</p>'}</div>
+    ${rows.length ? `<div class="grid">${rows.map(({ w, f, i, ok }) => `<article class="card" style="border-top:4px solid ${patch(w.patch).color}"><span class="badge ${f.fits ? 'live' : ''}">${f.fits ? 'passt zu deiner Stufe' : `für Stufe ${w.targetLevel - 1} → ${w.targetLevel}`}</span>
+      <h3>${esc(patch(w.patch).name)}: Stufe ${w.targetLevel} ${esc(C.LEVELS[w.targetLevel - 1].name)}</h3>
+      <div>${fmt(w.date)}${w.time ? ', ' + esc(w.time) + ' Uhr' : ''} · ${esc(w.place)}</div>
+      ${w.skill ? `<div class="muted">Skill: ${esc(skill(w.skill)?.title || w.skill)}</div>` : ''}${w.note ? `<div class="muted">${esc(w.note)}</div>` : ''}
+      <div class="muted">Teacher: ${esc(w.cert.name)}${w.seats ? ` · ${w.seats} Plätze` : ''} · ${ok ? 'Signatur geprüft' : '<b style="color:var(--warn)">ungeprüft</b>'}</div>
+      <div class="act"><button data-wdel="${i}">Entfernen</button></div></article>`).join('')}</div>` : '<div class="note">Keine kommenden Termine.</div>'}`;
+}
+function teacherTermine() {
+  const t = S.teacher;
+  if (!t || !t.cert) return `<h1>Termine</h1><div class="note">Erst Teacher-Zugang einrichten und Zertifikat übernehmen (Reiter „Freigaben“).</div>`;
+  return `<h1>Workshop-Termin anlegen</h1><p class="muted">Der Termin wird mit deinem Teacher-Schlüssel signiert. Den Code verteilst du über die Wege deiner Klinik; Lernende sehen ihn, wenn er zu ihrer Stufe passt.</p>
+    <div class="panel"><div class="row"><label>Patch<select id="wPatch">${C.PATCHES.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></label>
+    <label>Führt zu Stufe<select id="wLvl">${[2, 3, 4].map((l) => `<option value="${l}">${l} ${C.LEVELS[l - 1].name}</option>`).join('')}</select></label>
+    <label>Skill (optional)<select id="wSkill"><option value="">–</option>${C.SKILLS.map((x) => `<option value="${x.id}">${esc(x.title)}</option>`).join('')}</select></label></div>
+    <div class="row"><label>Datum<input id="wDate" type="date" min="${today()}"></label><label>Uhrzeit<input id="wTime" type="time"></label><label>Plätze<input id="wSeats" type="number" min="1" max="99"></label></div>
+    <div class="row"><label style="flex:1">Ort<input id="wPlace" maxlength="80" placeholder="z. B. Skills-Lab, Raum 2"></label></div>
+    <label class="muted">Hinweis (keine Patientendaten)<textarea id="wNote" maxlength="200" placeholder="z. B. Bitte Theorie und mentale Simulation vorher abschließen."></textarea></label>
+    <div class="row"><label>Deine PIN<input id="wPin" type="password" autocomplete="off"></label><button class="pri" id="wSign">Signieren</button></div><div id="wOut"></div></div>`;
 }
 
 function skillView(s) {
@@ -285,6 +346,22 @@ function bind(v, arg) {
   });
   on('wipe', () => confirmDlg('Alle Daten auf diesem Gerät löschen? Das lässt sich nicht rückgängig machen.', () => { S = C.emptyState(); save(); route(); }));
   wireCopy(document);
+  on('wGo', async () => {
+    try {
+      const w = T.fromCode($('#wIn').value);
+      const v = await T.verifyWorkshop(w, S.anchor, S.revoked);
+      if (!v.ok) throw new Error(v.r.join(' '));
+      if (S.workshops.some((x) => x.w.id === w.id)) throw new Error('Termin ist schon eingetragen.');
+      S.workshops.push({ w, ok: true }); save(); route(); toast('Termin übernommen');
+    } catch (err) { toast(err.message); }
+  });
+  document.querySelectorAll('[data-wdel]').forEach((b) => b.onclick = () => { S.workshops.splice(+b.dataset.wdel, 1); save(); route(); });
+  on('wSign', (ev) => busy(ev.target, async () => {
+    const note = $('#wNote').value, place = $('#wPlace').value;
+    if (C.checkPersonalData(note + ' ' + place).length) throw new Error('Text enthält vermutlich personenbezogene Daten.');
+    const w = await T.signWorkshop(S.teacher, { patch: $('#wPatch').value, targetLevel: +$('#wLvl').value, skill: $('#wSkill').value, date: $('#wDate').value, time: $('#wTime').value, place, seats: $('#wSeats').value, note }, { pin: $('#wPin').value, today: today() });
+    $('#wOut').innerHTML = codeBox(T.toCode(w), 'Termin-Code zum Verteilen'); wireCopy($('#wOut'));
+  }));
   const busy = async (btn, f) => { btn.disabled = true; try { await f(); } catch (err) { toast(err.message); } finally { btn.disabled = false; } };
   on('tSetup', (ev) => busy(ev.target, async () => {
     const n = $('#tName').value.trim(), r = $('#tRole').value.trim(), p = $('#tPin').value;
@@ -387,6 +464,8 @@ function reasonDlg(done) {
   $('#dok').onclick = () => done($('#why').value.slice(0, 300)); $('#dlg').showModal();
 }
 
+drainInbox();
+addEventListener('focus', () => { drainInbox(); });
 route();
 if ('serviceWorker' in navigator && location.protocol === 'https:' && location.hostname.endsWith('github.io')) navigator.serviceWorker.register('sw.js').catch(() => {});
 }

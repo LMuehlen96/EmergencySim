@@ -130,3 +130,25 @@ export async function verifyEntry(e, anchor, revoked, pid) {
   if (pid && e.pid !== pid) r.push('Eintrag gehört zu einer anderen Teilnehmer-ID.');
   return { ok: !r.length, r };
 }
+
+// ---------- Workshop-Termine (Erweiterung des Hubs, gleiches Signaturverfahren) ----------
+// termin {t:"termin", v:1, id, patch, targetLevel 2–4, skill?, date, time, place, seats, note, cert(tcert), sig}
+export async function signWorkshop(teacher, w, { pin, today }) {
+  if (!teacher.cert) throw new Error('Kein Teacher-Zertifikat.');
+  if (teacher.cert.exp < today) throw new Error('Teacher-Zertifikat abgelaufen.');
+  if (!w.patch || !(w.targetLevel >= 2 && w.targetLevel <= 4)) throw new Error('Patch und Zielstufe angeben.');
+  if (!w.date || w.date < today) throw new Error('Datum fehlt oder liegt in der Vergangenheit.');
+  const priv = await openPriv(teacher.sealed, pin);
+  const t = { t: 'termin', v: 1, id: rid(10), patch: w.patch, targetLevel: w.targetLevel, skill: w.skill || undefined, date: w.date, time: w.time || '', place: String(w.place || '').slice(0, 80), seats: w.seats ? Number(w.seats) : undefined, note: String(w.note || '').slice(0, 200), cert: teacher.cert };
+  t.sig = await signObj(priv, t);
+  return t;
+}
+export async function verifyWorkshop(w, anchor, revoked) {
+  if (!w || w.t !== 'termin') return { ok: false, r: ['Kein Termin-Code.'] };
+  const r = await verifyCert(w.cert, anchor);
+  if (!r.length) {
+    if (!(await verifyObj(w.cert.pub, strip(w), w.sig))) r.push('Signatur ungültig – Termin wurde verändert.');
+    if ((revoked || []).includes(w.cert.id)) r.push('Teacher-Zertifikat wurde widerrufen.');
+  }
+  return { ok: !r.length, r };
+}

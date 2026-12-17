@@ -115,13 +115,13 @@ test('Stufe 2 erst, wenn alle Skills des Patches freigegeben sind', () => {
 test('Freischaltung: Werkzeuge, Konzepte, abgelaufene Lizenzen', () => {
   const m = (id) => C.MODULES.find((x) => x.id === id);
   assert.equal(C.canAccess(m('megacode'), [], today).ok, false);
-  assert.equal(C.canAccess(m('master-air'), [{ masters: 'all', sim: true }], today).ok, false);
+  assert.equal(C.canAccess(m('master-airway'), [{ masters: 'all', sim: true }], today).ok, false);
   const klinik = C.redeemKey('demo-klinik', today);
   assert.equal(klinik.validUntil, '2027-12-16');
-  assert.equal(C.canAccess(m('emergencysim'), [klinik], today).ok, true);
+  assert.equal(C.canAccess(m('emergencysim'), [klinik], today, false).ok, true);
   assert.equal(C.canAccess(m('bga-trainer'), [klinik], today).ok, true);
-  assert.equal(C.canAccess(m('labor'), [klinik], today).ok, false);
-  assert.equal(C.canAccess(m('emergencysim'), [klinik], '2028-01-01').ok, false);
+  assert.equal(C.canAccess(m('labor'), [klinik], today, false).ok, false);
+  assert.equal(C.canAccess(m('emergencysim'), [klinik], '2028-01-01', false).ok, false);
   assert.equal(C.redeemKey('falsch', today), null);
 });
 
@@ -174,5 +174,47 @@ test('Privatkauf bleibt nutzbar, nur Updates laufen ab', () => {
   const p = C.redeemKey('DEMO-PRIVAT', today);
   assert.equal(p.validUntil, null);
   assert.equal(p.updatesUntil, '2027-12-16');
-  assert.equal(C.canAccess(C.MODULES.find((m) => m.id === 'master-cor'), [p], '2030-01-01').ok, true);
+  assert.equal(C.canAccess(C.MODULES.find((m) => m.id === 'master-cor'), [p], '2030-01-01', false).ok, true);
+});
+
+test('Modulmeldungen: nur Stufe 1, nur bekannte Module, keine Doppelten', () => {
+  const s = C.emptyState();
+  const m = { type: 'em-progress', patch: 'bga', level: 1, source: 'bga-trainer', detail: 'x', at: '2026-12-17T08:00:00Z' };
+  assert.equal(C.applyModuleReport(s, m), true);
+  assert.equal(C.applyModuleReport(s, m), false);
+  assert.equal(C.applyModuleReport(s, { ...m, level: 2 }), false);
+  assert.equal(C.applyModuleReport(s, { ...m, source: 'fremd' }), false);
+  assert.equal(C.applyModuleReport(s, { ...m, patch: 'air' }), false, 'Modul meldet fremden Patch');
+  assert.equal(C.patchStatus(s.achievements, 'bga', '2026-12-17').level, 1);
+});
+
+test('Simulator-Ergebnisse werden geprüft übernommen', () => {
+  const s = C.emptyState();
+  const r = { type: 'em-sim', scenario: 'polytrauma_shock', level: 2, status: 'solved', score: 81, at: '2026-12-17T09:00:00.000Z' };
+  assert.equal(C.applySimResult(s, r), true);
+  assert.equal(C.applySimResult(s, r), false);
+  assert.equal(C.applySimResult(s, { ...r, scenario: 'gibtsnicht', at: 'b' }), false);
+  assert.equal(C.applySimResult(s, { ...r, status: 'running', at: 'c' }), false);
+  assert.equal(s.simResults.length, 1);
+});
+
+test('Workshop-Termin: signiert, prüfbar, passt zur Stufe', async () => {
+  const admin = await T.adminSetup('ZNA', 'leitung-pin', 1000);
+  let teacher = await T.teacherSetup('Dr. T', 'OÄ', 'teach1', 1000);
+  teacher = T.acceptCert(teacher, await T.issueCert(admin, T.fromCode(T.certRequestCode(teacher)), { pin: 'leitung-pin', scopes: ['*'], exp: '2028-12-16', today }));
+  const anchor = await T.importAnchor(T.fromCode(T.anchorCode(admin)));
+  const w = await T.signWorkshop(teacher, { patch: 'bleed', targetLevel: 2, date: '2026-12-20', place: 'Skills-Lab' }, { pin: 'teach1', today });
+  assert.equal((await T.verifyWorkshop(w, anchor, [])).ok, true);
+  assert.equal((await T.verifyWorkshop({ ...w, date: '2026-12-21' }, anchor, [])).ok, false);
+  await assert.rejects(T.signWorkshop(teacher, { patch: 'bleed', targetLevel: 2, date: '2020-01-01' }, { pin: 'teach1', today }), /Vergangenheit/);
+  assert.equal(C.workshopFits(w, [], today).fits, false);
+  assert.equal(C.workshopFits(w, [{ patch: 'bleed', level: 1, date: today }], today).fits, true);
+});
+
+test('Prototyp-Freischaltung öffnet nur eingebaute Lernmodule', () => {
+  const m = (id) => C.MODULES.find((x) => x.id === id);
+  assert.equal(C.canAccess(m('bga-trainer'), [], today).ok, true);
+  assert.equal(C.canAccess(m('bga-trainer'), [], today, false).ok, false);
+  assert.equal(C.canAccess(m('megacode'), [], today).ok, false);
+  assert.equal(C.canAccess(m('master-sono'), [], today).ok, false);
 });

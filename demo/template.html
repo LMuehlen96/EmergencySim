@@ -459,6 +459,8 @@ Object.defineProperty(window, "__sim", { get: () => sim }); // nur für automati
 $('scSel').innerHTML = Object.values(E.SCENARIOS).map((s, i) => `<option value="${s.id}">Fall ${String.fromCharCode(65 + i)}: ${esc(s.caseTitle || s.title)}</option>`).join('');
 $('lvSel').innerHTML = Object.values(E.DIFFICULTY_LEVELS).map((d) => `<option value="${d.id}">${d.id} – ${esc(d.name)}</option>`).join('');
 $('lvSel').value = '2';
+// Aufruf aus dem EmergencyMasters-Hub: #sc-<fall>-<stufe> wählt Fall und Stufe vor (Auswahl bleibt änderbar)
+{ const m = /^#sc-([a-z_]+)-([1-4])$/.exec(location.hash); if (m && E.SCENARIOS[m[1]]) { $('scSel').value = m[1]; $('lvSel').value = m[2]; } }
 
 
 function start() {
@@ -1071,6 +1073,11 @@ function showDebrief() {
   setSpeed(0);
   const d = sim.debrief();
   const oc = d.outcome, sc = d.score;
+  // Ergebnis an den EmergencyMasters-Hub melden (nur wenn eingebettet; einmal je Fall, keine Freitexte)
+  if (window.parent !== window && oc.status !== 'running' && !sim.__reported) {
+    sim.__reported = true;
+    try { window.parent.postMessage({ type: 'em-sim', v: 1, scenario: sim.scenario.id, level: sim.difficulty.id, status: oc.status, score: sc ? sc.total : null, at: new Date().toISOString() }, location.origin === 'null' ? '*' : location.origin); } catch (e) { /* ohne Hub */ }
+  }
   const ocTxt = oc.status === 'solved' ? `Fall gelöst nach ${mmss(oc.at)}` : oc.status === 'failed' ? `Fall nicht gelöst: ${esc(oc.reason)} (${mmss(oc.at)})` : 'Fall noch nicht abgeschlossen';
   const scoreHtml = sc ? `<p><span class="score">${sc.total}</span><span class="sub"> / 100 Punkte</span><span class="grade ${oc.status === 'solved' ? 'ok' : 'bad'}">${esc(sc.grade)}</span></p>` +
     `<table class="sc">${sc.parts.map((p) => `<tr><td>${esc(p.label)}</td><td>${p.points} / ${p.max}</td></tr>`).join('')}</table>` +

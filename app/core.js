@@ -2,7 +2,9 @@
 // Lehr- und Lernsoftware. Keine Patientendaten, keine Entscheidungshilfe für reale Patienten.
 // Alles lokal: Profil, Logbuch und Freischaltungen liegen im Browser der Person.
 
-export const APP_VERSION = '0.2.0';
+export const APP_VERSION = '0.3.0';
+// Testphase: alle eingebauten Module ohne Lizenz nutzbar (für Kollegen-Feedback). Vor Verkauf auf false.
+export const PROTOTYPE_OPEN = true;
 export const STORAGE_KEY = 'em-hub-v1';
 export const DATA_VERSION = 1;
 
@@ -46,13 +48,13 @@ export function summitProgress(achievements, today, validityMonths = DEFAULT_VAL
 // status: live | prototyp | konzept | in-arbeit | geplant
 // license: free | master | sim | tool  (tool = Arbeitswerkzeug, nicht Teil der Lernlizenz)
 export const MODULES = [
-  { id: 'emergencysim', title: 'EmergencySim', sub: 'Physiologie-Simulator Beatmung & Kreislauf, 4 Fälle in 4 Stufen', kind: 'simulator', patches: ['air', 'rea', 'bleed', 'flow'], status: 'live', version: '0.19.0', license: 'sim', url: 'https://lmuehlen96.github.io/EmergencySim/' },
-  { id: 'master-air', title: 'Master of Air', sub: 'Beatmungstherapie herstellerneutral, Modi, Kurven, Auto-PEEP', kind: 'master', patches: ['air'], status: 'konzept', license: 'master' },
+  { id: 'emergencysim', title: 'EmergencySim', sub: 'Physiologie-Simulator Beatmung & Kreislauf, 4 Fälle in 4 Stufen', kind: 'simulator', patches: ['air', 'rea', 'bleed', 'flow'], status: 'live', version: '0.19.1', license: 'sim', path: 'modules/emergencysim/index.html' },
+  { id: 'master-air', title: 'Master of Air', sub: 'Beatmung verstehen: Bewegungsgleichung, Hold-Manöver, Zeitkonstante, Auto-PEEP', kind: 'master', patches: ['air'], status: 'prototyp', license: 'master', path: 'modules/master-air/index.html', level1: 'Abschlusstest Stufe 1 mit mindestens 8 von 10 bestanden' },
   { id: 'master-airway', title: 'Master of Airway', sub: 'Vom Wendl-Tubus bis zur RSI, schwieriger Atemweg', kind: 'master', patches: ['air'], status: 'konzept', license: 'master' },
-  { id: 'bga-trainer', title: 'BGA-Trainer', sub: 'Säure-Basen in 4 Stufen, 15 Stationen', kind: 'master', patches: ['bga'], status: 'prototyp', version: '0.5', license: 'master' },
-  { id: 'labor', title: 'Labor-Modul', sub: 'Laborwerte im Notfall', kind: 'master', patches: ['bga'], status: 'prototyp', license: 'master' },
-  { id: 'master-cor', title: 'Master of Cor', sub: 'EKG aus einem Erregungsmodell, Herz im Thorax', kind: 'master', patches: ['cor'], status: 'prototyp', version: '0.3', license: 'master' },
-  { id: 'master-bleed', title: 'Master of Bleeding', sub: 'Blutungskontrolle, Beckengurt, Massivtransfusion', kind: 'master', patches: ['bleed'], status: 'prototyp', version: '0.1', license: 'master' },
+  { id: 'bga-trainer', title: 'BGA-Trainer', sub: 'Säure-Basen-Rechenübungen mit Fehlererkennung, Stufen 1–4', kind: 'master', patches: ['bga'], status: 'prototyp', version: '0.6', license: 'master', path: 'modules/bga-trainer/index.html', level1: 'Stufe-1-Stationen: je 3 der letzten 5 Aufgaben fehlerfrei' },
+  { id: 'labor', title: 'Labor-Modul', sub: 'Laborwerte im Notfall', kind: 'master', patches: ['bga'], status: 'prototyp', license: 'master', path: 'modules/labor/index.html' },
+  { id: 'master-cor', title: 'Master of Cor', sub: 'EKG aus einem Erregungsmodell, Herz im Thorax', kind: 'master', patches: ['cor'], status: 'prototyp', version: '0.3', license: 'master', path: 'modules/master-cor/index.html' },
+  { id: 'master-bleed', title: 'Master of Bleeding', sub: 'Blutungskontrolle, Beckengurt, Packing, Massivtransfusion', kind: 'master', patches: ['bleed'], status: 'prototyp', version: '0.4', license: 'master', path: 'modules/master-bleed/index.html', level1: 'alle Wissenstests mindestens 80 %' },
   { id: 'master-access', title: 'Master of Access', sub: 'pVK, i.o., sonogesteuert, arteriell, ZVK – Pilot für den Skill-Pfad', kind: 'master', patches: ['access'], status: 'konzept', license: 'master' },
   { id: 'master-flow', title: 'Master of Flow', sub: 'Schock, Kreislauf, Perfusoren', kind: 'master', patches: ['flow'], status: 'konzept', license: 'master' },
   { id: 'master-sono', title: 'Master of Sono', sub: 'eFAST, fokussierte Echo, Lungensono', kind: 'master', patches: ['sono'], status: 'konzept', license: 'master' },
@@ -77,15 +79,10 @@ export const SKILL_PHASES = [
 ];
 
 export const SKILLS = [
-  {
-    id: 'tourniquet', patch: 'bleed', title: 'Tourniquet an der Extremität', demo: true,
-    theory: ['Wann ein Tourniquet statt direkter Kompression?', 'Anlageort, Festziehen bis zum Blutungsstopp, Anlagezeit dokumentieren.', 'Typische Fehler: zu locker (venöse Stauung verstärkt die Blutung), zu spät, Zeit nicht notiert.'],
-    mental: ['Du kommst zu einer spritzenden Blutung am Oberschenkel. Was siehst du, was hörst du?', 'Du drückst zuerst direkt auf die Wunde. Spüre den Druck unter deinen Händen.', 'Ein Kollege reicht dir das Tourniquet. Wo legst du es an? Stell dir deine Hände dabei vor.', 'Du ziehst den Knebel, bis die Blutung steht. Woran erkennst du das?', 'Du sagst laut die Uhrzeit an und lässt sie notieren.'],
-    // Format wie Skilltraining-Prototyp: crit = kritischer Punkt (nicht erfüllt → nicht bestanden)
-    checklist: [{ id: 'c1', t: 'Indikation benannt', crit: false }, { id: 'c2', t: 'Anlage proximal der Blutung', crit: true }, { id: 'c3', t: 'Festgezogen bis Blutungsstopp', crit: true }, { id: 'c4', t: 'Kontrolle der Blutung', crit: false }, { id: 'c5', t: 'Anlagezeit dokumentiert', crit: false }],
-  },
-  { id: 'packing', patch: 'bleed', title: 'Wound Packing und Druckverband', theory: [], mental: [], checklist: [] },
-  { id: 'pelvic', patch: 'bleed', title: 'Beckengurt anlegen', theory: [], mental: [], checklist: [] },
+  // Bleeding-Skills: Inhalte aus dem Master-of-Bleeding-Strang (bleed-skills.json, Stand 17.12.2026)
+  {"id": "tourniquet", "patch": "bleed", "title": "Tourniquet an der Extremität", "theory": ["Wozu: lebensbedrohliche Blutung an der Extremität stoppen.", "Stufenschema der S3 (Empf. 1.1.5, Grad A): manuelle Kompression, dann Kompressionsverband, gegebenenfalls mit Hämostyptikum, dann Tourniquet.", "Wann ja: lebensbedrohliche Extremitätenblutung, Amputation, nicht anders kontrollierbare Blutung, mehrere Verletzte (S3 Empf. 1.1.9, Grad A).", "Wann nein: junktionale Blutung in Leiste, Achsel oder am Hals. Dort wird gepackt und komprimiert.", "Ablauf: Blutung erkennen und ansagen, Tourniquet oberhalb der Wunde nach Hausstandard, festziehen bis die Blutung steht, Zeit notieren, Erfolg prüfen an Blutung und distalem Puls, bei Versagen nachziehen und dann ein zweites Tourniquet proximal, Analgesie.", "Typische Fehler: zu locker angelegt, wodurch die venöse Stauung die Blutung verstärkt; Anlagezeit nicht dokumentiert; ein unter der Kleidung liegendes Tourniquet übersehen."], "mental": ["Du kommst in den Schockraum. Der Patient liegt auf der Trage, der rechte Unterschenkel ist unterhalb des Knies verletzt, hellrotes Blut spritzt.", "Du sagst laut an: lebensbedrohliche Blutung rechtes Bein, Tourniquet. Du greifst danach.", "Du legst es oberhalb der Wunde an, so wie es euer Hausstandard vorsieht. Du spürst den Gurt und ziehst ihn straff.", "Du drehst den Knebel, bis die Blutung steht. Der Patient schreit vor Schmerz. Du drehst weiter, bis kein Blut mehr fließt.", "Halt an: die Blutung läuft weiter. Was tust du? Nachziehen, dann ein zweites Tourniquet direkt proximal.", "Die Blutung steht. Du fixierst den Knebel und sagst die Uhrzeit laut an. Jemand notiert sie sichtbar.", "Du prüfst: kein Puls distal, keine Blutung. Du sprichst Analgesie an und übergibst an die Teamleitung."], "checklist": [{"id": "c1", "t": "Indikation benannt und angesagt", "crit": false}, {"id": "c2", "t": "Anlage proximal der Blutung nach Hausstandard", "crit": true}, {"id": "c3", "t": "Festgezogen bis zum Blutungsstopp", "crit": true}, {"id": "c4", "t": "Anlagezeit notiert", "crit": false}, {"id": "c5", "t": "Erfolgskontrolle: Blutung und distaler Puls", "crit": false}, {"id": "c6", "t": "Vorgehen bei Versagen erklärt: nachziehen, zweites Tourniquet", "crit": false}, {"id": "c7", "t": "Analgesie angesprochen", "crit": false}], "demo": true},
+  {"id": "pelvic", "patch": "bleed", "title": "Beckengurt anlegen", "theory": ["Wozu: das Beckenvolumen verkleinern und die Fraktur ruhigstellen, damit die Tamponade im Becken halten kann.", "Wann ja: Hinweis auf eine Beckenverletzung und hämodynamische Instabilität (S3 Empf. 1.1.4, GPP).", "Das Becken wird klinisch untersucht, aber nicht wiederholt aufgefedert. Jede Manipulation kann ein Gerinnsel lösen (S3 Empf. 1.1.2 und 1.1.3).", "Ablauf: Verdacht ansagen, Taschen leeren und harte Gegenstände entfernen, Gurt auf Höhe der Trochanteren einziehen und nicht über dem Beckenkamm, Beine leicht innenrotieren und fixieren, straff schließen nach Herstellerangabe, Kreislauf reevaluieren, Lage dokumentieren und bei jeder Umlagerung erneut prüfen.", "Der entscheidende Fehler ist die zu hohe Lage. In einer Auswertung von 172 Röntgenbildern lag der Gurt nur bei der Hälfte auf Trochanterhöhe und bei 39 Prozent zu hoch; bei Open-Book-Verletzungen war die Symphysendiastase bei zu hoher Lage im Mittel 22 Millimeter größer, also das 2,8-Fache (Bonner 2011, doi:10.1302/0301-620X.93B11.27023).", "Weitere Fehler: Gurt über dicker Kleidung, Beine nicht fixiert, Lage nach dem Umlagern nicht erneut kontrolliert.", "Danach: bleibt der Kreislauf instabil, folgt die Eskalation mit Packing, endovaskulär oder chirurgisch (S3 Empf. 2.9.4 und 2.9.5)."], "mental": ["Sturz aus sechs Metern Höhe. Der Patient ist blass, Puls 130, Blutdruck 85 systolisch. Du tastest das Becken einmal vorsichtig, es federt.", "Du sagst laut an: Verdacht auf instabiles Becken, hämodynamisch instabil, Beckengurt.", "Du greifst den Gurt. Bevor du ihn einziehst, suchst du mit der Hand die Trochanteren. Du spürst sie seitlich unter deinen Fingern.", "Du schiebst den Gurt so, dass er genau über den Trochanteren liegt, nicht über dem Beckenkamm, den du darüber fühlst. Das ist der Moment, an dem es in der Hälfte der Fälle schiefgeht.", "Du rotierst die Beine leicht nach innen und lässt sie so fixieren.", "Du ziehst den Gurt nach Herstellerangabe straff. Du hörst oder spürst den Verschluss.", "Du schaust auf den Monitor und sagst den Kreislauf laut an. Du dokumentierst die Lage des Gurts.", "Halt an: der Patient wird gleich umgelagert. Was prüfst du danach? Ob der Gurt noch auf Trochanterhöhe sitzt."], "checklist": [{"id": "c1", "t": "Indikation benannt: Beckenverletzung und Instabilität", "crit": false}, {"id": "c2", "t": "Becken nicht wiederholt manipuliert", "crit": true}, {"id": "c3", "t": "Trochanteren getastet, Gurt auf dieser Höhe platziert", "crit": true}, {"id": "c4", "t": "Beine innenrotiert und fixiert", "crit": false}, {"id": "c5", "t": "Straff geschlossen nach Herstellerangabe", "crit": true}, {"id": "c6", "t": "Kreislauf reevaluiert und angesagt", "crit": false}, {"id": "c7", "t": "Lage dokumentiert, Kontrolle nach Umlagerung benannt", "crit": false}, {"id": "c8", "t": "Eskalation bei Persistenz benannt", "crit": false}], "demo": true},
+  {"id": "packing", "patch": "bleed", "title": "Wound Packing und Druckverband", "theory": ["Wozu: Blutung dort kontrollieren, wo kein Tourniquet angelegt werden kann, also junktional in Leiste, Achsel, am Hals und am Rumpfübergang.", "Stufenschema (S3 Empf. 1.1.5, Grad A): manuelle Kompression, dann Kompressionsverband gegebenenfalls mit Hämostyptikum, dann Tourniquet. Bei Stichwunden ab drei Zentimetern nennt die S3 ausdrücklich eine Chitosan-Tamponade (Empf. 1.1.11, Grad A).", "Ablauf: Blutungsquelle freilegen, mit zwei Fingern direkt auf die blutende Stelle drücken und den Druck halten, die Wundhöhle von der Quelle aus fest ausstopfen Lage für Lage statt locker aufzulegen, mindestens drei Minuten Druck halten ohne nachzuschauen, straffen Verband darüber, Erfolg prüfen, bei Durchbluten den Verband nicht abnehmen sondern eine zweite Lage darüber legen und weiter komprimieren.", "Typische Fehler: zu früh nachschauen, Material locker aufgelegt statt in die Tiefe gestopft, Druck auf die Hautöffnung statt auf die Quelle, Verband abgenommen statt ergänzt.", "Was die Evidenz hergibt: für Hämostyptika gibt es im zivilen Bereich keine randomisierte Wirksamkeitsstudie. Eine militärische Fallserie berichtet elf von vierzehn erfolgreichen Anwendungen, die Versager betrafen schwere Gefäß- und Weichteilverletzungen (Ran 2010, doi:10.1017/s1049023x00008797). Packing ersetzt keine chirurgische Blutstillung, es kauft Zeit.", "Abgrenzung: das präperitoneale Packing im Becken ist ein chirurgischer Eingriff und nicht Teil dieses Skills."], "mental": ["Stichverletzung in der linken Leiste. Dunkles und hellrotes Blut quillt, ein Tourniquet kannst du hier nicht anlegen.", "Du sagst an: junktionale Blutung links inguinal, ich packe. Du schneidest die Kleidung weg und siehst die Wunde.", "Du drückst mit zwei Fingern direkt in die Wunde, auf die Quelle. Der Blutfluss wird weniger. Du spürst den Puls gegen deine Finger.", "Mit der anderen Hand nimmst du das Hämostyptikum und stopfst es von der Quelle aus in die Tiefe, Lage für Lage, fest, bis die Wundhöhle voll ist.", "Jetzt drückst du mit der flachen Hand und hältst. Du zählst die Zeit. Es vergehen drei Minuten, in denen du nicht nachschaust. Das fühlt sich lang an.", "Du legst einen straffen Verband darüber und prüfst: keine frische Blutung durch den Verband.", "Halt an: zehn Minuten später durchblutet der Verband. Was tust du? Nicht abnehmen, zweite Lage darüber, weiter komprimieren und die chirurgische Blutstillung beschleunigen."], "checklist": [{"id": "c1", "t": "Junktionale Blutung erkannt und angesagt", "crit": false}, {"id": "c2", "t": "Wunde freigelegt", "crit": false}, {"id": "c3", "t": "Direkter Druck auf die Quelle, nicht nur auf die Haut", "crit": true}, {"id": "c4", "t": "Wundhöhle von der Tiefe aus fest ausgestopft", "crit": true}, {"id": "c5", "t": "Druck mindestens drei Minuten ohne Nachschauen gehalten", "crit": true}, {"id": "c6", "t": "Straffer Verband angelegt", "crit": false}, {"id": "c7", "t": "Erfolgskontrolle durchgeführt", "crit": false}, {"id": "c8", "t": "Vorgehen bei Durchbluten erklärt", "crit": false}, {"id": "c9", "t": "Grenze benannt: ersetzt keine chirurgische Blutstillung", "crit": false}], "demo": true},
   { id: 'wendl', patch: 'air', title: 'Wendl-Tubus einlegen', theory: [], mental: [], checklist: [], note: 'Inhalt im Skilltraining-Prototyp (Entwurf 0.1)' },
   { id: 'bmv', patch: 'air', title: 'Beutel-Masken-Beatmung', theory: [], mental: [], checklist: [] },
   { id: 'pvk', patch: 'access', title: 'Peripherer Venenzugang', theory: [], mental: [], checklist: [] },
@@ -96,10 +93,10 @@ export const SKILLS = [
 
 // Fallbeispiele (verknüpfen Masters mit dem Simulator)
 export const CASES = [
-  { id: 'sepsis_ards', title: 'Sepsis mit ARDS', patches: ['air', 'bga', 'flow'], where: 'emergencysim' },
-  { id: 'copd_hypercapnia', title: 'COPD-Exazerbation mit Hyperkapnie', patches: ['air', 'bga'], where: 'emergencysim' },
-  { id: 'trauma', title: 'Polytrauma mit hämorrhagischem Schock', patches: ['bleed', 'access', 'flow'], where: 'emergencysim' },
-  { id: 'vf_acs', title: 'Kammerflimmern bei ACS', patches: ['rea', 'cor'], where: 'emergencysim' },
+  { id: 'sepsis_ards', title: 'Sepsis mit ARDS', patches: ['air', 'bga', 'flow'], where: 'emergencysim', sim: true },
+  { id: 'copd_hypercapnia', title: 'COPD-Exazerbation mit Hyperkapnie', patches: ['air', 'bga'], where: 'emergencysim', sim: true },
+  { id: 'polytrauma_shock', title: 'Polytrauma mit hämorrhagischem Schock', patches: ['bleed', 'access', 'flow'], where: 'emergencysim', sim: true },
+  { id: 'vf_acs', title: 'Kammerflimmern bei ACS', patches: ['rea', 'cor'], where: 'emergencysim', sim: true },
   { id: 'fall5-dka', title: 'Diabetische Ketoazidose mit Intubationsfalle', patches: ['air', 'bga', 'cor'], where: 'entwurf' },
   { id: 'fall6', title: 'Weiteres neues Fallbeispiel', patches: [], where: 'in-arbeit' },
 ];
@@ -114,11 +111,12 @@ export const PLANS = {
 };
 
 // Entitlement: { plan, masters: [moduleIds] | 'all', sim: bool, validUntil: 'YYYY-MM-DD' | null, source }
-export function canAccess(module, entitlements, today) {
+export function canAccess(module, entitlements, today, open = PROTOTYPE_OPEN) {
   if (!module) return { ok: false, reason: 'unbekanntes Modul' };
   if (module.license === 'tool') return { ok: false, reason: 'Arbeitswerkzeug – eigene Lizenz und eigene regulatorische Prüfung' };
   if (!['live', 'prototyp'].includes(module.status)) return { ok: false, reason: 'noch nicht verfügbar' };
   if (module.license === 'free') return { ok: true };
+  if (open) return { ok: true, via: 'test' };
   for (const e of entitlements || []) {
     if (e.validUntil && e.validUntil < today) continue;
     if (module.license === 'sim' && e.sim) return { ok: true, via: e.plan };
@@ -281,6 +279,8 @@ export function emptyState() {
     teacher: null, // eigener Teacher-Zugang (Schlüssel PIN-verschlüsselt, Zertifikat)
     admin: null, // Ausbildungsleitung auf diesem Gerät (nur Demo; gehört auf ein Klinikgerät)
     team: [],
+    simResults: [], // { scenario, level, status, score, at } aus dem Simulator
+    workshops: [], // signierte Termin-Codes von Teachern
     settings: { validityMonths: DEFAULT_VALIDITY_MONTHS },
   };
 }
@@ -289,9 +289,38 @@ export function migrate(raw) {
   const base = emptyState();
   if (!raw || typeof raw !== 'object') return base;
   const s = { ...base, ...raw, profile: { ...base.profile, ...(raw.profile || {}) }, settings: { ...base.settings, ...(raw.settings || {}) } };
-  for (const k of ['achievements', 'log', 'entitlements', 'team', 'revoked']) if (!Array.isArray(s[k])) s[k] = [];
+  for (const k of ['achievements', 'log', 'entitlements', 'team', 'revoked', 'simResults', 'workshops']) if (!Array.isArray(s[k])) s[k] = [];
   if (!s.profile.pid) s.profile.pid = newPid();
   delete s.teachers; // 0.1.0: Demo-PIN-Teacher entfallen
   s.dataVersion = DATA_VERSION;
   return s;
+}
+
+// ---------- Meldungen der Module (em-bridge.js) ----------
+// Module dürfen nur Stufe 1 melden. Rückgabe: true, wenn neu übernommen.
+export function applyModuleReport(state, msg) {
+  if (!msg || msg.type !== 'em-progress' || msg.level !== 1 || !PATCHES.some((p) => p.id === msg.patch)) return false;
+  const source = String(msg.source || '').slice(0, 40);
+  if (!MODULES.some((m) => m.id === source && m.patches.includes(msg.patch))) return false;
+  const date = localDate(msg.at ? new Date(msg.at) : new Date());
+  if (state.achievements.some((a) => a.patch === msg.patch && a.level === 1 && a.source === source && a.date === date)) return false;
+  state.achievements.push({ patch: msg.patch, level: 1, date, source, detail: String(msg.detail || '').slice(0, 120) });
+  return true;
+}
+export function applySimResult(state, msg) {
+  if (!msg || msg.type !== 'em-sim' || !CASES.some((c) => c.id === msg.scenario && c.sim)) return false;
+  const level = Number(msg.level);
+  if (!(level >= 1 && level <= 4) || !['solved', 'failed'].includes(msg.status)) return false;
+  const at = String(msg.at || '').slice(0, 25);
+  if (state.simResults.some((r) => r.at === at && r.scenario === msg.scenario)) return false;
+  state.simResults.push({ scenario: msg.scenario, level, status: msg.status, score: Number.isFinite(msg.score) ? msg.score : null, at });
+  state.simResults = state.simResults.slice(-100);
+  return true;
+}
+
+// ---------- Workshop-Termine ----------
+// Ein Termin passt zu einer Person, wenn sie im Patch die Stufe unter der Zielstufe hat (Termin führt zur nächsten Stufe).
+export function workshopFits(w, achievements, today, validityMonths = DEFAULT_VALIDITY_MONTHS) {
+  const lvl = patchStatus(achievements, w.patch, today, validityMonths).level;
+  return { level: lvl, fits: lvl === w.targetLevel - 1, past: w.date < today };
 }
