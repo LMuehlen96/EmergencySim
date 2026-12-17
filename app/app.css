@@ -73,3 +73,10 @@ body.inmod .foot{display:none}
 .modbar b{font:600 20px "Barlow Condensed",sans-serif}
 .modbar .muted{flex:1 1 200px}
 .modframe{display:block;width:100%;height:calc(100dvh - 120px);border:0;background:#fff}
+
+.demobar{background:light-dark(#fff4d6,#3a2f12);border:1px solid light-dark(#e7cf8f,#6b5420);border-radius:8px;padding:8px 12px;margin:0 0 14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tour .tourcard{text-decoration:none;color:inherit;position:relative;display:block}
+.tour .tourcard:hover{border-color:var(--acc)}
+.tour .num{position:absolute;top:10px;right:12px;font:700 22px "Barlow Condensed",sans-serif;opacity:.35}
+.tour{margin-bottom:12px}
+@media (max-width:600px){.modbar .muted{display:none}.modbar{padding:6px 10px}.modframe{height:calc(100dvh - 96px)}}

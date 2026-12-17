@@ -22,6 +22,31 @@ const TABS = {
   teacher: [['freigabe', 'Freigaben'], ['termine', 'Termine'], ['skills', 'Skilltraining'], ['daten', 'Daten']],
   lead: [['team', 'Team-Übersicht'], ['lizenz', 'Klinik-Lizenz'], ['daten', 'Daten']],
 };
+const DEMO_BACKUP = 'em-hub-vor-beispiel';
+function startDemo() {
+  try { localStorage.setItem(DEMO_BACKUP, JSON.stringify(S)); } catch { toast('Speicher nicht verfügbar'); return; }
+  S = C.demoState(S, today()); save(); location.hash = '#start'; route(); toast('Beispielprofil geladen');
+}
+function endDemo() {
+  try { const b = localStorage.getItem(DEMO_BACKUP); S = b ? C.migrate(JSON.parse(b)) : C.emptyState(); localStorage.removeItem(DEMO_BACKUP); } catch { S = C.emptyState(); }
+  delete S.demo; save(); location.hash = '#start'; route(); toast('Eigenes Profil wiederhergestellt');
+}
+function demoBanner() {
+  return S.demo ? `<div class="demobar">Beispielprofil aktiv: Alle Stufen, Logbuch-Einträge, Fälle und Termine sind erfunden. <button id="demoEnd">Beenden und eigenes Profil zurückholen</button></div>` : '';
+}
+const TOUR = [
+  ['#sim-polytrauma_shock-2', 'Simulator', 'Einen Polytrauma-Fall in Stufe 2 durchspielen. Das Ergebnis landet nach dem Debriefing unter „Fälle“.'],
+  ['#modul-master-air', 'Master of Air', 'Atemmechanik am Modell: Hold-Manöver, Zeitkonstante, Auto-PEEP. Der Abschlusstest meldet Stufe 1.'],
+  ['#modul-bga-trainer', 'BGA-Trainer', 'Rechenaufgaben mit Fehlerdiagnose: Der Trainer erkennt typische Fehler und Folgefehler.'],
+  ['#modul-master-bleed', 'Master of Bleeding', 'Kompensation am Monitor erleben, Studienlage zu TXA, PROPPR, REBOA.'],
+  ['#skills-skill-tourniquet', 'Skilltraining', 'Lesen, mental durchspielen, beim Teacher melden. Die signierte Freigabe zählt für Stufe 2.'],
+  ['#termine', 'Workshop-Termine', 'Teacher veröffentlichen Termine; du siehst, welche zu deiner Stufe passen.'],
+];
+function tour() {
+  return `<h2>In 10 Minuten den Kosmos ausprobieren</h2><div class="grid tour">${TOUR.map(([h, t, d], i) => `<a class="card tourcard" href="${h}"><span class="num">${i + 1}</span><h3>${t}</h3><div class="muted">${d}</div></a>`).join('')}</div>
+    ${S.demo ? '' : `<div class="panel"><div class="row"><span style="flex:1">Wie sieht ein Profil nach ein paar Wochen aus? Das Beispielprofil füllt Stufen, Logbuch, Fälle und Termine mit erfundenen Daten. Dein eigenes Profil wird vorher gesichert und kommt mit einem Klick zurück.</span><button id="demoGo">Beispielprofil ansehen</button></div></div>`}
+    <p class="muted">Rollen wechseln (oben „Ansicht“): Als Teacher gibst du Skills frei und legst Termine an, als Ausbildungsleitung stellst du Teacher-Zertifikate aus. Für eine echte Freigabe braucht es zwei Geräte oder zwei Browserfenster.</p>`;
+}
 function route() {
   const tabs = TABS[S.profile.role];
   let h = location.hash.slice(1);
@@ -31,7 +56,7 @@ function route() {
   const [view, arg] = h.split('-skill-');
   const v = tabs.some((t) => t[0] === view) ? view : tabs[0][0];
   $('#tabs').innerHTML = tabs.map(([id, l]) => `<a href="#${id}" ${id === v ? 'aria-current="page"' : ''}>${l}</a>`).join('');
-  $('#view').innerHTML = VIEWS[v](arg);
+  $('#view').innerHTML = demoBanner() + VIEWS[v](arg);
   bind(v, arg);
 }
 addEventListener('hashchange', route);
@@ -79,10 +104,11 @@ const VIEWS = {
     const next = C.SKILLS.find((s) => phaseIndex(entryFor(s.id)) < 5 && s.theory.length);
     return `<section class="hero"><div>
       <h1>${S.profile.displayName ? 'Hallo ' + esc(S.profile.displayName) : 'Dein Kompetenzprofil'}</h1>
-      <p>Jedes Modul, jedes Skilltraining und jeder Fall zahlt auf einen Patch ein. Vier Stufen: Basis, Fortgeschritten, Erfahren, Teach. Stufen laufen ab und werden dann grau.</p>
+      <p>Jedes Modul, jedes Skilltraining und jeder Fall zahlt auf einen Patch ein. Vier Stufen: ${C.LEVELS.map((l) => l.name).join(', ')}. Stufen laufen ab und werden dann grau.</p>
       <div class="row"><span class="big">${total}</span><span>von ${C.PATCHES.length * 4} Stufen<br><span class="muted">offene Anfragen beim Teacher: ${open}</span></span></div>
       ${next ? `<a class="btn pri" href="#skills-skill-${next.id}">Weiter: ${esc(next.title)}</a>` : ''}
       </div><div class="patches">${sts.map(([p, s]) => patchTile(p, s)).join('')}${summitTile()}</div></section>
+      ${tour()}
       <h2>So kommst du zur nächsten Stufe</h2>
       <ol class="steps">${C.LEVELS.map((l) => `<li><b>${l.name}</b><br><span class="muted">${esc(l.proof)}</span></li>`).join('')}</ol>
       ${S.profile.displayName ? '' : `<div class="panel"><div class="row"><label>Anzeigename (nur auf diesem Gerät, für Logbuch und Teilen)<input id="name" autocomplete="nickname" placeholder="z. B. Vorname"></label><button id="saveName" class="pri">Speichern</button></div></div>`}`;
@@ -239,16 +265,16 @@ function drainInbox() {
 function learnerTermine() {
   const rows = S.workshops.slice().sort((a, b) => (a.w.date < b.w.date ? -1 : 1)).map((x, i) => {
     const w = x.w, f = C.workshopFits(w, S.achievements, today(), S.settings.validityMonths);
-    return { w, f, i, ok: x.ok };
+    return { w, f, i, ok: x.ok, x };
   }).filter((x) => !x.f.past);
   return `<h1>Workshop-Termine</h1><p class="muted">Teacher deiner Klinik veröffentlichen Termine als Code (z. B. per Aushang, Mail oder Dienstchat). Hier siehst du, welche Termine zu deiner aktuellen Stufe passen. Die Organisation bleibt Sache deiner Klinik.</p>
     <div class="panel"><div class="row"><label style="flex:1">Termin-Code einfügen<textarea id="wIn" placeholder="EMST1.…"></textarea></label><button class="pri" id="wGo">Prüfen und übernehmen</button></div>
     ${S.anchor ? '' : '<p class="muted">Ohne Vertrauensanker (Reiter „Daten“) können Termine nicht geprüft werden.</p>'}</div>
-    ${rows.length ? `<div class="grid">${rows.map(({ w, f, i, ok }) => `<article class="card" style="border-top:4px solid ${patch(w.patch).color}"><span class="badge ${f.fits ? 'live' : ''}">${f.fits ? 'passt zu deiner Stufe' : `für Stufe ${w.targetLevel - 1} → ${w.targetLevel}`}</span>
+    ${rows.length ? `<div class="grid">${rows.map(({ w, f, i, ok, x }) => `<article class="card" style="border-top:4px solid ${patch(w.patch).color}"><span class="badge ${f.fits ? 'live' : ''}">${f.fits ? 'passt zu deiner Stufe' : `für Stufe ${w.targetLevel - 1} → ${w.targetLevel}`}</span>
       <h3>${esc(patch(w.patch).name)}: Stufe ${w.targetLevel} ${esc(C.LEVELS[w.targetLevel - 1].name)}</h3>
       <div>${fmt(w.date)}${w.time ? ', ' + esc(w.time) + ' Uhr' : ''} · ${esc(w.place)}</div>
       ${w.skill ? `<div class="muted">Skill: ${esc(skill(w.skill)?.title || w.skill)}</div>` : ''}${w.note ? `<div class="muted">${esc(w.note)}</div>` : ''}
-      <div class="muted">Teacher: ${esc(w.cert.name)}${w.seats ? ` · ${w.seats} Plätze` : ''} · ${ok ? 'Signatur geprüft' : '<b style="color:var(--warn)">ungeprüft</b>'}</div>
+      <div class="muted">Teacher: ${esc(w.cert.name)}${w.seats ? ` · ${w.seats} Plätze` : ''} · ${x.demo ? 'Beispieltermin' : ok ? 'Signatur geprüft' : '<b style="color:var(--warn)">ungeprüft</b>'}</div>
       <div class="act"><button data-wdel="${i}">Entfernen</button></div></article>`).join('')}</div>` : '<div class="note">Keine kommenden Termine.</div>'}`;
 }
 function teacherTermine() {
@@ -303,6 +329,8 @@ function bind(v, arg) {
   $('#view').focus({ preventScroll: true });
   document.querySelectorAll('[data-patch]').forEach((b) => b.onclick = () => patchDialog(b.dataset.patch));
   const on = (id, f) => { const el = $('#' + id); if (el) el.onclick = f; };
+  on('demoGo', startDemo);
+  on('demoEnd', endDemo);
   on('saveName', () => { S.profile.displayName = $('#name').value.trim().slice(0, 40); save(); route(); });
   if (v === 'skills' && arg) {
     const s = skill(arg);

@@ -218,3 +218,15 @@ test('Prototyp-Freischaltung öffnet nur eingebaute Lernmodule', () => {
   assert.equal(C.canAccess(m('megacode'), [], today).ok, false);
   assert.equal(C.canAccess(m('master-sono'), [], today).ok, false);
 });
+
+test('Beispielprofil: erkennbar fiktiv, behält Kennung und Lizenzen', () => {
+  const base = C.emptyState(); base.entitlements = [{ sim: true }];
+  const s = C.demoState(base, today);
+  assert.equal(s.demo, true);
+  assert.equal(s.profile.pid, base.profile.pid);
+  assert.deepEqual(s.entitlements, base.entitlements);
+  assert.equal(C.patchStatus(s.achievements, 'bga', today).level, 3);
+  assert.ok(s.workshops.every((x) => x.demo && C.workshopFits(x.w, s.achievements, today).fits));
+  assert.ok(s.log.every((e) => C.LOG_STATES[e.state]));
+  assert.equal(base.achievements.length, 0); // Original unverändert
+});

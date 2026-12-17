@@ -2,7 +2,7 @@
 // Lehr- und Lernsoftware. Keine Patientendaten, keine Entscheidungshilfe für reale Patienten.
 // Alles lokal: Profil, Logbuch und Freischaltungen liegen im Browser der Person.
 
-export const APP_VERSION = '0.3.0';
+export const APP_VERSION = '0.3.1';
 // Testphase: alle eingebauten Module ohne Lizenz nutzbar (für Kollegen-Feedback). Vor Verkauf auf false.
 export const PROTOTYPE_OPEN = true;
 export const STORAGE_KEY = 'em-hub-v1';
@@ -10,10 +10,10 @@ export const DATA_VERSION = 1;
 
 // ---------- Kompetenzstufen (Kompetenz-Framework 0.2) ----------
 export const LEVELS = [
-  { n: 1, name: 'Basis', proof: 'Lernmodul + Test' },
-  { n: 2, name: 'Fortgeschritten', proof: 'Skilltraining: Theorie, mentale Simulation, praktische Durchführung mit Teacher (Logbuch)' },
-  { n: 3, name: 'Erfahren', proof: 'Simulationsszenario + Bestätigung' },
-  { n: 4, name: 'Teach', proof: 'eigene Lehre unter Beobachtung' },
+  { n: 1, name: 'Starter', proof: 'Lernmodul + Test' },
+  { n: 2, name: 'Advanced', proof: 'Skilltraining: Theorie, mentale Simulation, praktische Durchführung mit Teacher (Logbuch)' },
+  { n: 3, name: 'Expert', proof: 'Simulationsszenario + Bestätigung' },
+  { n: 4, name: 'Teacher', proof: 'eigene Lehre unter Beobachtung' },
 ];
 
 // Gültigkeit je Stufe in Monaten: ANNAHME (im Framework nicht festgelegt), je Klinik änderbar.
@@ -323,4 +323,40 @@ export function applySimResult(state, msg) {
 export function workshopFits(w, achievements, today, validityMonths = DEFAULT_VALIDITY_MONTHS) {
   const lvl = patchStatus(achievements, w.patch, today, validityMonths).level;
   return { level: lvl, fits: lvl === w.targetLevel - 1, past: w.date < today };
+}
+
+// ---------- Beispielprofil zum Ausprobieren ----------
+// Füllt ein Profil mit erkennbar fiktiven Daten, damit neue Nutzer sehen, wie ein Weg durch den Kosmos aussieht.
+// Behält Gerätekennung, Teilnehmer-ID, Rolle, Lizenzen und Vertrauensanker. Alles ist als Beispiel markiert.
+export function demoState(base, today) {
+  const s = structuredClone(base);
+  const d = (days) => { const x = new Date(today + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + days); return x.toISOString().slice(0, 10); };
+  const ach = (patch, level, days, detail) => ({ patch, level, date: d(days), source: 'beispiel', detail });
+  s.demo = true;
+  s.profile = { ...s.profile, displayName: s.profile.displayName || 'Beispiel' };
+  s.achievements = [
+    ach('air', 1, -60, 'Master of Air: Abschlusstest Stufe 1'), ach('air', 2, -20, 'Skill Beutel-Masken-Beatmung freigegeben'),
+    ach('bga', 1, -90, 'BGA-Trainer Stufe 1'), ach('bga', 2, -45, 'BGA-Trainer Stufe 2'), ach('bga', 3, -10, 'Fall COPD mit Hyperkapnie gelöst, Teacher bestätigt'),
+    ach('bleed', 1, -14, 'Master of Bleeding: alle Wissenstests'),
+    ach('cor', 1, -5, 'Master of Cor: Grundlagen'),
+    ach('rea', 1, -800, 'Reanimation Stufe 1 (abgelaufen)'), ach('rea', 2, -790, 'Reanimation Stufe 2 (abgelaufen)'),
+  ];
+  const entry = (id, skillId, state, days, extra = {}) => ({ id, skillId, created: d(days - 2), state, read: true, mental: true, selfRating: 3, note: 'Beispiel', history: [{ at: d(days - 2), what: 'angelegt' }], ...extra });
+  s.log = [
+    entry('demo-1', 'tourniquet', 'freigegeben', -12, { approvedAt: d(-12), teacher: { name: 'Beispiel-Teacher' } }),
+    entry('demo-2', 'pelvic', 'angefragt', -1, { nonce: 'demo' }),
+    entry('demo-3', 'packing', 'entwurf', 0, { mental: false }),
+  ];
+  s.simResults = [
+    { scenario: 'copd_hypercapnia', level: 2, status: 'solved', score: 82, at: d(-11) + 'T10:00:00Z' },
+    { scenario: 'polytrauma_shock', level: 2, status: 'failed', score: 41, at: d(-3) + 'T18:30:00Z' },
+    { scenario: 'polytrauma_shock', level: 2, status: 'solved', score: 76, at: d(-2) + 'T19:10:00Z' },
+  ];
+  const ws = (id, patch, targetLevel, days, time, place, skill, note) => ({ demo: true, ok: false, w: { id, patch, targetLevel, date: d(days), time, place, skill, note, seats: 6, cert: { name: 'Beispiel-Teacher' } } });
+  s.workshops = [
+    ws('demo-w1', 'bleed', 2, 6, '14:00', 'Skills-Lab', 'pelvic', 'Beckengurt und Wundpacking am Phantom'),
+    ws('demo-w2', 'air', 3, 13, '08:30', 'Schockraum', '', 'Simulation Atemwegsnotfall als Teamleitung'),
+    ws('demo-w3', 'cor', 2, 20, '15:00', 'Seminarraum', '', 'EKG-Workshop Rhythmusstörungen'),
+  ];
+  return s;
 }
