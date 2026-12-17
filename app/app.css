@@ -18,6 +18,8 @@ p{margin:0 0 10px}a{color:var(--acc)}
 .tabs a[aria-current=page]{color:#fff;border-color:var(--coral)}
 main{max-width:1240px;margin:0 auto;padding:22px max(3vw,16px) 40px;outline:none}
 .foot{max-width:1240px;margin:0 auto;padding:16px max(3vw,16px) 30px;color:var(--mut);font-size:13px;border-top:1px solid var(--line)}
+.foot .cw img{height:22px;width:auto;vertical-align:middle;margin-right:10px;opacity:.85}
+.brand img{display:block;border-radius:8px}
 select,input,button,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:8px 12px}
 textarea{width:100%;min-height:90px}
 button{cursor:pointer;font-weight:500}button:hover{border-color:var(--acc)}
