@@ -4,6 +4,8 @@
 // Ohne Hub (Modul allein geöffnet) passiert nichts Schädliches: die Meldung wird lokal vorgemerkt.
 // Eingebettet meldet die Brücke außerdem die aktuelle Station (location.hash), damit der Hub dorthin zurückführt,
 // und EMBridge.skillLinks([{id, label}]) erzeugt Links ins Skilltraining des Hubs.
+// Querverweise: EMBridge.link('master-cor', 'frequenz') oder im HTML <a data-em-link="master-cor/frequenz">…</a>.
+// Eingebettet öffnet der Hub das Zielmodul an der Station; allein geöffnet führt der Link auf die Hub-Adresse.
 // Keine Patientendaten, keine Freitexte aus Eingaben in detail.
 (function () {
   const PATCHES = ['basis', 'air', 'bga', 'rea', 'cor', 'bleed', 'access', 'flow', 'sono', 'triage', 'team', 'crm'];
@@ -26,6 +28,12 @@
     addEventListener('load', () => setTimeout(where, 50));
   }
   const EMBridge = {
+    link(mod, station) {
+      const m = String(mod || ''), st = String(station || '');
+      if (!/^[a-z0-9-]{1,40}$/.test(m) || (st && !/^[A-Za-z0-9_.:-]{1,80}$/.test(st))) return;
+      if (embedded) post({ type: 'em-link', v: 1, module: m, station: st });
+      else location.href = '../../index.html#modul-' + m + (st ? '/' + st : '');
+    },
     openSkill(id) { if (/^[a-z0-9-]{1,40}$/.test(String(id))) post({ type: 'em-open', v: 1, skill: String(id) }); },
     // Kasten mit Links ins Skilltraining; außerhalb des Hubs null (das Modul bleibt dann unverändert)
     skillLinks(links, text) {
@@ -54,4 +62,12 @@
     embedded,
   };
   window.EMBridge = EMBridge;
+  // Querverweise per data-em-link (auch in später eingefügtem Inhalt)
+  document.addEventListener('click', (ev) => {
+    const a = ev.target && ev.target.closest && ev.target.closest('[data-em-link]');
+    if (!a) return;
+    ev.preventDefault();
+    const [m, st] = String(a.getAttribute('data-em-link')).split('/');
+    EMBridge.link(m, st);
+  });
 })();

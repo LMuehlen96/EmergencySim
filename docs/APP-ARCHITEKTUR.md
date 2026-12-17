@@ -51,6 +51,15 @@ Im Prototyp schaltet ein Auswahlfeld die Ansicht um. Das ist keine Zugriffskontr
 4. **Pilot SBK:** Klinik-Fassung (Logo, SOP-Slot, Patch-Auswahl) als Konfigurationsdatei, nicht als Code-Fork.
 5. Erst danach: Synchronisation zwischen Geräten (optional, Ende-zu-Ende verschlüsselt) und App-Store-Hülle (z. B. Capacitor), falls der Privatverkauf über Stores laufen soll.
 
+## 7a. Module im Hub (em-bridge.js, ab 0.4.0)
+
+- Ein Modul bindet `../../em-bridge.js` ein. `EMBridge.report({patch, level: 1, source, detail})` meldet nur Starter. Advanced bis Teacher vergibt nur der Hub mit signierter Teacher-Freigabe.
+- Hat ein Patch mehrere Module (Beatmung & Atemweg: Master of Air und Master of Airway), gibt es Starter erst nach allen Teiltests (`STARTER_PARTS` in core.js). Der Patch-Dialog zeigt, welche Teile schon erledigt sind.
+- Eingebettet meldet die Brücke die aktuelle Station (`location.hash`). Der Hub führt darüber „Weiter, wo du warst“ und öffnet das Modul wieder an dieser Station.
+- Skills: `EMBridge.skillLinks([{id, label}])` oder `EMBridge.openSkill(id)`. Die Skill-Karte steht am Ende der Lektion, in der der Skill vorkommt.
+- Querverweise: `EMBridge.link('master-cor', 'frequenz')` oder `<a data-em-link="master-cor/frequenz">`. Kurzformen wie `airway` werden zu `master-airway` aufgelöst. Ist das Ziel noch nicht im Hub, zeigt der Hub einen Hinweis. Allein geöffnet führt der Link auf die Hub-Adresse.
+- Wortwahl: „Stufe“ meint nur die Kompetenzstufe (Starter, Advanced, Expert, Teacher). Inhalte gliedern sich in „Lektion“ und „Station“, Simulatorfälle in „Schweregrad 1–4“.
+
 ## 8. Offene Entscheidungen für Lars
 Gesammelt aus diesem Strang und den Nachbar-Strängen (Skilltraining, Masters, Geschäftsmodell). Empfehlung jeweils in Klammern.
 
@@ -62,7 +71,7 @@ Gesammelt aus diesem Strang und den Nachbar-Strängen (Skilltraining, Masters, G
 5. Identität im Nachweis: Pseudonym-ID plus Onboarding-Liste bei der Leitung oder Klarname? (Pseudonym + Liste)
 6. Externe Kurse (ALS, ETC, ATLS, ACiLS, Sono): als eigener, von der Leitung signierter Eintragstyp anrechnen? (ja)
 7. Stufe 1 („Modul + Test“): reicht die Selbstauskunft aus dem Modul, oder soll auch der Test signiert sein? (Selbstauskunft bis zum Pilot)
-8. SUMMIT als Capstone (Stufe 3 in ≥ 4 Patches plus geleitete Schockraum-Simulation)?
+8. Capstone (Stufe 3 in ≥ 4 Patches plus geleitete Schockraum-Simulation)?
 
 **Produkt und Technik**
 9. Simulator auch in der Privat-Lizenz oder nur Klinik?

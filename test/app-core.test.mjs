@@ -249,3 +249,16 @@ test('Zuletzt besucht: nur Hub-Routen, Station bleibt erhalten', () => {
   const bleed = C.MODULES.find((m) => m.id === 'master-bleed');
   assert.deepEqual(C.skillsForModule(bleed).map((x) => x.id), ['tourniquet', 'pelvic', 'packing']);
 });
+
+test('Starter Beatmung & Atemweg erst mit beiden Teiltests', () => {
+  const s = C.emptyState();
+  const msg = (source) => ({ type: 'em-progress', patch: 'air', level: 1, source, detail: 'x', at: '2026-12-17T10:00:00Z' });
+  assert.equal(C.applyModuleReport(s, msg('master-air')), 'partial');
+  assert.equal(C.applyModuleReport(s, msg('master-air')), false);
+  assert.equal(s.achievements.length, 0);
+  assert.deepEqual(C.starterParts(s, 'air').map((x) => x.done), [true, false]);
+  assert.equal(C.applyModuleReport(s, msg('master-airway')), true);
+  assert.equal(s.achievements.filter((a) => a.patch === 'air' && a.level === 1).length, 1);
+  assert.equal(C.starterParts(s, 'bleed'), null);
+  assert.ok(C.PATCHES.every((p) => !('work' in p)));
+});

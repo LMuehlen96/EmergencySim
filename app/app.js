@@ -35,11 +35,11 @@ function demoBanner() {
   return S.demo ? `<div class="demobar">Beispielprofil aktiv: Alle Stufen, Logbuch-Einträge, Fälle und Termine sind erfunden. <button id="demoEnd">Beenden und eigenes Profil zurückholen</button></div>` : '';
 }
 const TOUR = [
-  ['#sim-polytrauma_shock-2', 'Simulator', 'Einen Polytrauma-Fall in Stufe 2 durchspielen. Das Ergebnis landet nach dem Debriefing unter „Fälle“.'],
-  ['#modul-master-air', 'Master of Air', 'Atemmechanik am Modell: Hold-Manöver, Zeitkonstante, Auto-PEEP. Der Abschlusstest meldet Stufe 1.'],
+  ['#sim-polytrauma_shock-2', 'Simulator', 'Einen Polytrauma-Fall in Schweregrad 2 durchspielen. Das Ergebnis landet nach dem Debriefing unter „Fälle“.'],
+  ['#modul-master-air', 'Master of Air', 'Atemmechanik am Modell: Hold-Manöver, Zeitkonstante, Auto-PEEP. Der Abschlusstest zählt für Starter.'],
   ['#modul-bga-trainer', 'BGA-Trainer', 'Rechenaufgaben mit Fehlerdiagnose: Der Trainer erkennt typische Fehler und Folgefehler.'],
   ['#modul-master-bleed', 'Master of Bleeding', 'Kompensation am Monitor erleben, Studienlage zu TXA, PROPPR, REBOA.'],
-  ['#skills-skill-tourniquet', 'Skilltraining', 'Lesen, mental durchspielen, beim Teacher melden. Die signierte Freigabe zählt für Stufe 2.'],
+  ['#skills-skill-tourniquet', 'Skilltraining', 'Lesen, mental durchspielen, beim Teacher melden. Die signierte Freigabe zählt für Advanced.'],
   ['#termine', 'Workshop-Termine', 'Teacher veröffentlichen Termine; du siehst, welche zu deiner Stufe passen.'],
 ];
 function tour() {
@@ -54,7 +54,7 @@ function route() {
   document.body.classList.toggle('inmod', !!mm);
   if (mm) {
     $('#tabs').innerHTML = ''; $('#view').innerHTML = moduleFrame(mm[1], mm[2]); bindFrame();
-    const t = mm[1] === 'sim' ? 'Simulator · ' + mm[2].replace(/-(\d)$/, ', Stufe $1') : C.MODULES.find((x) => x.id === C.parseModuleRoute(mm[2]).id)?.title;
+    const t = mm[1] === 'sim' ? 'Simulator · ' + mm[2].replace(/-(\d)$/, ', Schweregrad $1') : C.MODULES.find((x) => x.id === C.parseModuleRoute(mm[2]).id)?.title;
     if (mm[1] === 'sim' || !S.last || !S.last.h.startsWith('#modul-' + C.parseModuleRoute(mm[2]).id)) { if (C.rememberPlace(S, '#' + h, t)) save(); }
     return;
   }
@@ -74,7 +74,7 @@ $('#ver').textContent = C.APP_VERSION;
 function patchTile(p, st) {
   const lvl = st.level ? C.LEVELS[st.level - 1].name : 'noch keine Stufe';
   const exp = st.level ? st.levels[st.level - 1].expires : null;
-  return `<button class="patch" style="--pc:${p.color}" data-patch="${p.id}"><small>${esc(p.work)}</small><b>${esc(p.name)}</b>
+  return `<button class="patch" style="--pc:${p.color}" data-patch="${p.id}"><b>${esc(p.name)}</b>
     <span class="pips">${st.levels.map((l) => `<i class="${l.state}" title="Stufe ${l.n}: ${l.state}"></i>`).join('')}</span>
     <small>${lvl}${exp ? ' · bis ' + fmt(exp) : ''}</small></button>`;
 }
@@ -87,7 +87,7 @@ function moduleCard(m) {
   else if (a.ok) act = `<span class="muted">Noch nicht eingebaut.</span>`;
   else if (a.locked) act = `<a class="btn" href="#lizenz">Freischalten</a>`;
   return `<article class="card"><div><span class="badge ${a.locked ? 'lock' : m.status}">${a.locked ? 'gesperrt' : C.STATUS_LABEL[m.status]}${m.version ? ' ' + esc(m.version) : ''}</span></div>
-    <h3>${esc(m.title)}</h3><div class="sub">${esc(m.sub)}</div><div class="muted">Patch: ${ps}</div>${m.level1 ? `<div class="muted">Stufe 1: ${esc(m.level1)}</div>` : ''}
+    <h3>${esc(m.title)}</h3><div class="sub">${esc(m.sub)}</div><div class="muted">Patch: ${ps}</div>${m.level1 ? `<div class="muted">Starter: ${esc(m.level1)}</div>` : ''}
     ${!a.ok && !a.locked ? `<div class="muted">${esc(a.reason)}</div>` : ''}<div class="act">${act}</div></article>`;
 }
 function entryFor(skillId) { return S.log.find((e) => e.skillId === skillId && e.state !== 'freigegeben') || S.log.filter((e) => e.skillId === skillId).pop(); }
@@ -148,9 +148,9 @@ const VIEWS = {
     return `<h1>Fälle & Simulator</h1><p>Fallbeispiele verbinden die Masters mit dem Physiologie-Simulator. Ein gelöster Fall wird hier festgehalten; für Stufe 3 braucht er zusätzlich die Bestätigung eines Teachers.</p>
       <div class="grid">${C.CASES.map((c) => `<article class="card"><span class="badge ${c.sim ? 'live' : ''}">${c.sim ? 'EmergencySim' : { entwurf: 'Fallentwurf 0.1', 'in-arbeit': 'in Arbeit' }[c.where]}</span><h3>${esc(c.title)}</h3>
       <div class="muted">${c.patches.map((id) => esc(patch(id).name)).join(' · ') || 'Patch-Zuordnung folgt'}</div>
-      ${c.sim ? `<div class="act">${[1, 2, 3, 4].map((l) => `<a class="btn ${l === 2 ? 'pri' : ''}" href="#sim-${c.id}-${l}" aria-label="Stufe ${l} starten">Stufe ${l}</a>`).join('')}</div>` : ''}</article>`).join('')}</div>
+      ${c.sim ? `<div class="act">${[1, 2, 3, 4].map((l) => `<a class="btn ${l === 2 ? 'pri' : ''}" href="#sim-${c.id}-${l}" aria-label="Schweregrad ${l} starten">Schweregrad ${l}</a>`).join('')}</div>` : ''}</article>`).join('')}</div>
       <h2 style="margin-top:22px">Deine letzten Fälle</h2>
-      ${res.length ? `<table class="stack"><thead><tr><th>Fall</th><th>Stufe</th><th>Ergebnis</th><th>Punkte</th><th>Datum</th></tr></thead><tbody>${res.map((r) => `<tr><td>${esc(title(r.scenario))}</td><td>${r.level}</td><td>${r.status === 'solved' ? '✓ gelöst' : 'nicht gelöst'}</td><td>${r.score ?? '–'}</td><td>${fmt(r.at.slice(0, 10))}</td></tr>`).join('')}</tbody></table>` : '<div class="note">Noch kein Fall abgeschlossen. Starte einen Fall, das Ergebnis erscheint nach dem Debriefing hier.</div>'}`;
+      ${res.length ? `<table class="stack"><thead><tr><th>Fall</th><th>Schweregrad</th><th>Ergebnis</th><th>Punkte</th><th>Datum</th></tr></thead><tbody>${res.map((r) => `<tr><td>${esc(title(r.scenario))}</td><td>${r.level}</td><td>${r.status === 'solved' ? '✓ gelöst' : 'nicht gelöst'}</td><td>${r.score ?? '–'}</td><td>${fmt(r.at.slice(0, 10))}</td></tr>`).join('')}</tbody></table>` : '<div class="note">Noch kein Fall abgeschlossen. Starte einen Fall, das Ergebnis erscheint nach dem Debriefing hier.</div>'}`;
   },
   termine() { return S.profile.role === 'teacher' ? teacherTermine() : learnerTermine(); },
   lizenz() {
@@ -181,7 +181,7 @@ const VIEWS = {
 
 function summitTile() {
   const r = C.summitProgress(S.achievements, today(), S.settings.validityMonths);
-  return `<div class="patch" style="--pc:#fff"><small>SUMMIT · Vorschlag</small><b>Capstone</b><small>${r.reached ? 'erreicht' : `Stufe 3 in ${r.patchesAtLevel3}/${r.need} Patches${r.ledSimulation ? '' : ', Simulation leiten'}`}</small></div>`;
+  return `<div class="patch" style="--pc:#fff"><small>Vorschlag</small><b>Capstone</b><small>${r.reached ? 'erreicht' : `Stufe 3 in ${r.patchesAtLevel3}/${r.need} Patches${r.ledSimulation ? '' : ', Simulation leiten'}`}</small></div>`;
 }
 function simLinkUnused() { const m = C.MODULES.find((x) => x.id === 'emergencysim'); return C.canAccess(m, S.entitlements, today()).ok ? `<a class="btn pri" href="${m.url}" target="_blank" rel="noopener">Im Simulator spielen</a>` : `<a class="btn" href="#lizenz">Simulator freischalten</a>`; }
 
@@ -272,6 +272,14 @@ function onWhere(msg) {
   if (h !== location.hash) history.replaceState(null, '', h);
   if (C.rememberPlace(S, h, m.title + (msg.title ? ' · ' + String(msg.title) : ''))) save();
 }
+// Querverweis aus einem Modul: Zielmodul an der genannten Station öffnen
+function onLink(msg) {
+  const id = String(msg.module || ''), m = C.MODULES.find((x) => x.id === id || x.id === 'master-' + id);
+  if (!m) return;
+  if (!m.path || !C.canAccess(m, S.entitlements, today()).ok) { toast(`${m.title} ist im Hub noch nicht verfügbar`); return; }
+  const inner = C.parseModuleRoute(m.id + '/' + String(msg.station || '')).inner;
+  location.hash = '#modul-' + m.id + (inner ? '/' + inner : '');
+}
 function onOpenSkill(msg) {
   const s = skill(msg.skill); if (!s) return;
   const mm = /^#modul-(.+)$/.exec(location.hash);
@@ -283,7 +291,12 @@ function onOpenSkill(msg) {
 // Meldungen der Module: per postMessage (eingebettet) oder über den lokalen Briefkasten (Modul allein geöffnet)
 function onModuleMessage(msg) {
   let changed = false;
-  if (msg?.type === 'em-progress' && C.applyModuleReport(S, msg)) { changed = true; toast(`Stufe 1 „${patch(msg.patch).name}“ erreicht`); }
+  if (msg?.type === 'em-progress') {
+    const r = C.applyModuleReport(S, msg);
+    if (r === true) { changed = true; toast(`Starter „${patch(msg.patch).name}“ erreicht`); }
+    else if (r === 'partial') { changed = true; const open = C.starterParts(S, msg.patch).filter((x) => !x.done).map((x) => x.title); toast(`Teiltest bestanden. Für Starter „${patch(msg.patch).name}“ fehlt noch: ${open.join(', ')}`); }
+  }
+  if (msg?.type === 'em-link') onLink(msg);
   if (msg?.type === 'em-sim' && C.applySimResult(S, msg)) { changed = true; toast(msg.status === 'solved' ? 'Fall gelöst – im Reiter „Fälle“ festgehalten' : 'Fall beendet – Ergebnis gespeichert'); }
   if (msg?.type === 'em-where') onWhere(msg);
   if (msg?.type === 'em-open') onOpenSkill(msg);
@@ -354,7 +367,7 @@ function grantLevel2(patchId) {
   const r = C.level2Reached(patchId, S.log);
   if (r?.reached && !S.achievements.some((a) => a.patch === patchId && a.level === 2 && a.date === r.last)) {
     S.achievements.push({ patch: patchId, level: 2, date: r.last, source: 'logbuch' }); save();
-    toast(`Stufe 2 „${patch(patchId).name}“ erreicht`);
+    toast(`Advanced „${patch(patchId).name}“ erreicht`);
   }
 }
 
@@ -512,6 +525,7 @@ function patchDialog(id) {
   const r2 = C.level2Reached(id, S.log);
   $('#dlgBody').innerHTML = `<h2>${esc(p.name)}</h2>
     <table><tbody>${st.levels.map((l) => `<tr><td><b>${l.n} ${C.LEVELS[l.n - 1].name}</b><br><span class="muted">${esc(C.LEVELS[l.n - 1].proof)}</span></td><td>${l.state}${l.date ? '<br><span class="muted">' + fmt(l.date) + ' – ' + fmt(l.expires) + '</span>' : ''}</td></tr>`).join('')}</tbody></table>
+    ${(() => { const parts = C.starterParts(S, id); return parts ? `<p>Starter setzt sich aus Teiltests zusammen: ${parts.map((x) => `${x.done ? '✓' : '○'} ${esc(x.title)}`).join(' · ')}</p>` : ''; })()}
     <p class="muted">Bausteine: ${mods.map((m) => esc(m.title)).join(', ') || 'noch keine'}${r2 ? ` · Skills für Stufe 2: ${r2.done}/${r2.need}` : ''}</p>
     <div class="row"><button value="l1" data-demo="1">Demo: Stufe-1-Test bestanden</button><button value="l3" data-demo="3">Demo: Szenario bestätigt (Stufe 3)</button><button value="close" class="pri">Schließen</button></div>`;
   $('#dlgBody').querySelectorAll('[data-demo]').forEach((b) => b.onclick = () => { S.achievements.push({ patch: id, level: +b.dataset.demo, date: today(), source: 'demo' }); save(); route(); });

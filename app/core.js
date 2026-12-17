@@ -2,7 +2,7 @@
 // Lehr- und Lernsoftware. Keine Patientendaten, keine Entscheidungshilfe für reale Patienten.
 // Alles lokal: Profil, Logbuch und Freischaltungen liegen im Browser der Person.
 
-export const APP_VERSION = '0.3.2';
+export const APP_VERSION = '0.4.0';
 // Testphase: alle eingebauten Module ohne Lizenz nutzbar (für Kollegen-Feedback). Vor Verkauf auf false.
 export const PROTOTYPE_OPEN = true;
 export const STORAGE_KEY = 'em-hub-v1';
@@ -20,24 +20,25 @@ export const LEVELS = [
 export const DEFAULT_VALIDITY_MONTHS = 24;
 
 // ---------- Patches ----------
-// id = Inhalt (stabil), work = Arbeitstitel aus der Masters-Landkarte (änderbar)
+// id = Inhalt (stabil), name = sachlicher Patch-Name (vorläufig; endgültige Benennung klärt Lars).
+// Die früheren Arbeitstitel der Black Forest Initiative werden nicht mehr verwendet (Lars 17.12.2026).
 export const PATCHES = [
-  { id: 'basis', name: 'Basis Notaufnahme', work: 'SCOUT', color: '#9fb4c4' },
-  { id: 'air', name: 'Beatmung & Atemweg', work: 'AIRKEEPER', color: '#3ad6f0' },
-  { id: 'bga', name: 'BGA & Labor', work: 'offen', color: '#f3d03a' },
-  { id: 'rea', name: 'Reanimation', work: 'THUNDER', color: '#ff5a52' },
-  { id: 'cor', name: 'EKG', work: 'RHYTHM', color: '#3be37a' },
-  { id: 'bleed', name: 'Massive Blutung', work: 'REDWOOD', color: '#e0483e' },
-  { id: 'access', name: 'Gefäßzugänge', work: 'MARKSMAN', color: '#6ab7ff' },
-  { id: 'flow', name: 'Schock & Kreislauf', work: 'FLOWMASTER', color: '#F97366' },
-  { id: 'sono', name: 'Sonografie', work: 'PATHFINDER', color: '#b8c7d3' },
-  { id: 'triage', name: 'Triage', work: 'WATCHER', color: '#d4881c' },
-  { id: 'team', name: 'Teamführung & Schockraum', work: 'RANGER', color: '#8fd3a8' },
-  { id: 'crm', name: 'Patientensicherheit & CRM', work: 'GUARDIAN', color: '#c9a3ff' },
+  { id: 'basis', name: 'Basis Notaufnahme', color: '#9fb4c4' },
+  { id: 'air', name: 'Beatmung & Atemweg', color: '#3ad6f0' },
+  { id: 'bga', name: 'BGA & Labor', color: '#f3d03a' },
+  { id: 'rea', name: 'Reanimation', color: '#ff5a52' },
+  { id: 'cor', name: 'EKG', color: '#3be37a' },
+  { id: 'bleed', name: 'Massive Blutung', color: '#e0483e' },
+  { id: 'access', name: 'Gefäßzugänge', color: '#6ab7ff' },
+  { id: 'flow', name: 'Schock & Kreislauf', color: '#F97366' },
+  { id: 'sono', name: 'Sonografie', color: '#b8c7d3' },
+  { id: 'triage', name: 'Triage', color: '#d4881c' },
+  { id: 'team', name: 'Teamführung & Schockraum', color: '#8fd3a8' },
+  { id: 'crm', name: 'Patientensicherheit & CRM', color: '#c9a3ff' },
 ];
-// SUMMIT (Vorschlag): Capstone ohne eigenes Modul – Stufe 3 in mindestens 4 Patches
+// Capstone (Vorschlag) ohne eigenes Modul – Stufe 3 in mindestens 4 Patches
 // plus Leitung einer interprofessionellen Schockraum-Simulation (Bestätigung durch Teacher).
-export const SUMMIT = { work: 'SUMMIT', name: 'Capstone', minPatchesAtLevel3: 4 };
+export const SUMMIT = { name: 'Capstone', minPatchesAtLevel3: 4 };
 export function summitProgress(achievements, today, validityMonths = DEFAULT_VALIDITY_MONTHS) {
   const n = PATCHES.filter((p) => patchStatus(achievements, p.id, today, validityMonths).level >= 3).length;
   const led = (achievements || []).some((a) => a.patch === 'summit' && a.level === 1);
@@ -48,13 +49,13 @@ export function summitProgress(achievements, today, validityMonths = DEFAULT_VAL
 // status: live | prototyp | konzept | in-arbeit | geplant
 // license: free | master | sim
 export const MODULES = [
-  { id: 'emergencysim', title: 'EmergencySim', sub: 'Physiologie-Simulator Beatmung & Kreislauf, 4 Fälle in 4 Stufen', kind: 'simulator', patches: ['air', 'rea', 'bleed', 'flow'], status: 'live', version: '0.19.1', license: 'sim', path: 'modules/emergencysim/index.html' },
-  { id: 'master-air', title: 'Master of Air', sub: 'Beatmung verstehen: Bewegungsgleichung, Hold-Manöver, Zeitkonstante, Auto-PEEP', kind: 'master', patches: ['air'], status: 'prototyp', license: 'master', path: 'modules/master-air/index.html', level1: 'Abschlusstest Stufe 1 mit mindestens 8 von 10 bestanden' },
-  { id: 'master-airway', title: 'Master of Airway', sub: 'Vom Wendl-Tubus bis zur RSI, schwieriger Atemweg', kind: 'master', patches: ['air'], status: 'konzept', license: 'master' },
-  { id: 'bga-trainer', title: 'BGA-Trainer', sub: 'Säure-Basen-Rechenübungen mit Fehlererkennung, Stufen 1–4', kind: 'master', patches: ['bga'], status: 'prototyp', version: '0.6', license: 'master', path: 'modules/bga-trainer/index.html', level1: 'Stufe-1-Stationen: je 3 der letzten 5 Aufgaben fehlerfrei' },
+  { id: 'emergencysim', title: 'EmergencySim', sub: 'Physiologie-Simulator Beatmung & Kreislauf, 4 Fälle in 4 Schweregraden', kind: 'simulator', patches: ['air', 'rea', 'bleed', 'flow'], status: 'live', version: '0.19.1', license: 'sim', path: 'modules/emergencysim/index.html' },
+  { id: 'master-air', title: 'Master of Air', sub: 'Beatmung verstehen. Lektion 1 fertig: Bewegungsgleichung, Hold-Manöver, Zeitkonstante, Auto-PEEP', kind: 'master', patches: ['air'], status: 'prototyp', license: 'master', path: 'modules/master-air/index.html', level1: 'Abschlusstest mit mindestens 8 von 10 bestanden (Teiltest; Starter „Beatmung & Atemweg“ braucht zusätzlich Master of Airway)' },
+  { id: 'master-airway', title: 'Master of Airway', sub: 'Vom Wendl-Tubus bis zur RSI, schwieriger Atemweg. Lektionen 3–5 liegen als Material vor, im Hub noch nicht eingebaut', kind: 'master', patches: ['air'], status: 'in-arbeit', license: 'master' },
+  { id: 'bga-trainer', title: 'BGA-Trainer', sub: 'Säure-Basen-Rechenübungen mit Fehlererkennung in mehreren Lektionen', kind: 'master', patches: ['bga'], status: 'prototyp', version: '0.6', license: 'master', path: 'modules/bga-trainer/index.html', level1: 'Stationen der Lektion 1: je 3 der letzten 5 Aufgaben fehlerfrei' },
   { id: 'labor', title: 'Labor-Modul', sub: 'Laborwerte im Notfall', kind: 'master', patches: ['bga'], status: 'prototyp', license: 'master', path: 'modules/labor/index.html' },
-  { id: 'master-cor', title: 'Master of Cor', sub: 'EKG aus einem Erregungsmodell, Herz im Thorax', kind: 'master', patches: ['cor'], status: 'prototyp', version: '0.3', license: 'master', path: 'modules/master-cor/index.html', level1: 'Stufe 1 Grundlagen: alle vier Stationen einmal komplett richtig' },
-  { id: 'master-bleed', title: 'Master of Bleeding', sub: 'Blutungskontrolle, Beckengurt, Packing, Massivtransfusion', kind: 'master', patches: ['bleed'], status: 'prototyp', version: '0.4', license: 'master', path: 'modules/master-bleed/index.html', level1: 'alle Wissenstests mindestens 80 %' },
+  { id: 'master-cor', title: 'Master of Cor', sub: 'EKG aus einem Erregungsmodell, Herz im Thorax', kind: 'master', patches: ['cor'], status: 'prototyp', version: '0.3', license: 'master', path: 'modules/master-cor/index.html', level1: 'Grundlagen: alle vier Stationen einmal komplett richtig' },
+  { id: 'master-bleed', title: 'Master of Bleeding', sub: 'Blutungskontrolle, Beckengurt, Wundpacking, Gerinnung und Transfusion (Fibrinogen, PPSB, Antagonisierung), Massivtransfusion, Damage Control', kind: 'master', patches: ['bleed'], status: 'prototyp', version: '0.6', license: 'master', path: 'modules/master-bleed/index.html', level1: 'alle Wissenstests mindestens 80 %' },
   { id: 'master-access', title: 'Master of Access', sub: 'pVK, i.o., sonogesteuert, arteriell, ZVK – Pilot für den Skill-Pfad', kind: 'master', patches: ['access'], status: 'konzept', license: 'master' },
   { id: 'master-flow', title: 'Master of Flow', sub: 'Schock, Kreislauf, Perfusoren', kind: 'master', patches: ['flow'], status: 'konzept', license: 'master' },
   { id: 'master-sono', title: 'Master of Sono', sub: 'eFAST, fokussierte Echo, Lungensono', kind: 'master', patches: ['sono'], status: 'konzept', license: 'master' },
@@ -276,6 +277,7 @@ export function emptyState() {
     admin: null, // Ausbildungsleitung auf diesem Gerät (nur Demo; gehört auf ein Klinikgerät)
     team: [],
     simResults: [], // { scenario, level, status, score, at } aus dem Simulator
+    partials: [], // Teilerfolge für Starter bei Patches mit mehreren Modulen (STARTER_PARTS)
     workshops: [], // signierte Termin-Codes von Teachern
     settings: { validityMonths: DEFAULT_VALIDITY_MONTHS },
   };
@@ -285,7 +287,7 @@ export function migrate(raw) {
   const base = emptyState();
   if (!raw || typeof raw !== 'object') return base;
   const s = { ...base, ...raw, profile: { ...base.profile, ...(raw.profile || {}) }, settings: { ...base.settings, ...(raw.settings || {}) } };
-  for (const k of ['achievements', 'log', 'entitlements', 'team', 'revoked', 'simResults', 'workshops']) if (!Array.isArray(s[k])) s[k] = [];
+  for (const k of ['achievements', 'log', 'entitlements', 'team', 'revoked', 'simResults', 'workshops', 'partials']) if (!Array.isArray(s[k])) s[k] = [];
   if (!s.profile.pid) s.profile.pid = newPid();
   delete s.teachers; // 0.1.0: Demo-PIN-Teacher entfallen
   s.dataVersion = DATA_VERSION;
@@ -315,13 +317,31 @@ export function skillsForModule(mod) { return mod ? SKILLS.filter((s) => mod.pat
 
 // ---------- Meldungen der Module (em-bridge.js) ----------
 // Module dürfen nur Stufe 1 melden. Rückgabe: true, wenn neu übernommen.
+// Starter eines Patches mit mehreren Modulen: erst wenn jedes Modul seinen Teiltest gemeldet hat (Audit E5).
+export const STARTER_PARTS = { air: ['master-air', 'master-airway'] };
+export function starterParts(state, patchId) {
+  const need = STARTER_PARTS[patchId]; if (!need) return null;
+  const got = new Set((state.partials || []).filter((x) => x.patch === patchId).map((x) => x.source));
+  return need.map((source) => ({ source, title: MODULES.find((m) => m.id === source)?.title || source, done: got.has(source) }));
+}
 export function applyModuleReport(state, msg) {
   if (!msg || msg.type !== 'em-progress' || msg.level !== 1 || !PATCHES.some((p) => p.id === msg.patch)) return false;
   const source = String(msg.source || '').slice(0, 40);
   if (!MODULES.some((m) => m.id === source && m.patches.includes(msg.patch))) return false;
   const date = localDate(msg.at ? new Date(msg.at) : new Date());
+  const detail = String(msg.detail || '').slice(0, 120);
+  if (STARTER_PARTS[msg.patch]) {
+    if (!Array.isArray(state.partials)) state.partials = [];
+    const known = state.partials.some((x) => x.patch === msg.patch && x.source === source);
+    if (!known) state.partials.push({ patch: msg.patch, source, date, detail });
+    const parts = starterParts(state, msg.patch);
+    if (!parts.every((x) => x.done)) return known ? false : 'partial';
+    if (state.achievements.some((a) => a.patch === msg.patch && a.level === 1 && a.date === date)) return known ? false : 'partial';
+    state.achievements.push({ patch: msg.patch, level: 1, date, source: parts.map((x) => x.source).join('+'), detail: 'Teiltests ' + parts.map((x) => x.title).join(' und ') + ' bestanden' });
+    return true;
+  }
   if (state.achievements.some((a) => a.patch === msg.patch && a.level === 1 && a.source === source && a.date === date)) return false;
-  state.achievements.push({ patch: msg.patch, level: 1, date, source, detail: String(msg.detail || '').slice(0, 120) });
+  state.achievements.push({ patch: msg.patch, level: 1, date, source, detail });
   return true;
 }
 export function applySimResult(state, msg) {
