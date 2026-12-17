@@ -370,7 +370,9 @@ export function cleanCorState(m) {
   if (!m || m.type !== 'em-cor' || m.v !== 1 || !COR_RHYTHMEN.includes(m.rhythmus)) return null;
   const el = num(m.kammerfrequenzElektrisch, 0, 400), wi = num(m.kammerfrequenzWirksam, 0, 400), vs = num(m.vorhofSynchron, 0, 1);
   if (el === null || wi === null || vs === null || wi > el || typeof m.regelmaessig !== 'boolean' || typeof m.pulslos !== 'boolean') return null;
-  return { type: 'em-cor', v: 1, rhythmus: m.rhythmus, szenario: /^[a-z0-9_]{1,40}$/.test(m.szenario) ? m.szenario : '', kammerfrequenzElektrisch: el, kammerfrequenzWirksam: wi, vorhofSynchron: vs, regelmaessig: m.regelmaessig, pulslos: m.pulslos, t: num(m.t, 0, 1e12) ?? 0 };
+  return { type: 'em-cor', v: 1, rhythmus: m.rhythmus, szenario: /^[a-z0-9_]{1,40}$/.test(m.szenario) ? m.szenario : '', kammerfrequenzElektrisch: el, kammerfrequenzWirksam: wi, vorhofSynchron: vs, regelmaessig: m.regelmaessig, pulslos: m.pulslos, t: num(m.t, 0, 1e12) ?? 0,
+    // v1.1 (Cor 17.12.): letzte bis zu 20 RR-Abstände in ms für das Pulsdefizit; Werte außerhalb 150–3000 ms fallen weg
+    rrMs: Array.isArray(m.rrMs) ? m.rrMs.slice(-20).filter((x) => num(x, 150, 3000) !== null) : [] };
 }
 export function cleanMilieuState(m) {
   if (!m || m.type !== 'em-milieu' || m.v !== 1) return null;

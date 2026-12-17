@@ -274,7 +274,8 @@ test('Fallmodul meldet em-case ohne Schweregrad, Simulatorfall nicht als em-case
 test('Kopplung Cor ↔ Engine: nur gültige Zustände werden weitergereicht', () => {
   const cor = { type: 'em-cor', v: 1, rhythmus: 'vhf', szenario: 'vhf', kammerfrequenzElektrisch: 140, kammerfrequenzWirksam: 110, vorhofSynchron: 0, regelmaessig: false, pulslos: false, t: 1000, extra: 'x' };
   const c = C.cleanCorState(cor);
-  assert.equal(c.kammerfrequenzWirksam, 110); assert.equal(c.extra, undefined);
+  assert.equal(c.kammerfrequenzWirksam, 110); assert.equal(c.extra, undefined); assert.deepEqual(c.rrMs, []);
+  assert.deepEqual(C.cleanCorState({ ...cor, rrMs: [400, 90, 520, 5000, 610] }).rrMs, [400, 520, 610]);
   assert.equal(C.cleanCorState({ ...cor, kammerfrequenzWirksam: 150 }), null);
   assert.equal(C.cleanCorState({ ...cor, rhythmus: 'quatsch' }), null);
   assert.equal(C.cleanMilieuState({ type: 'em-milieu', v: 1, kalium: 7.1, ph: 7.1, ischaemie: null }).kalium, 7.1);
