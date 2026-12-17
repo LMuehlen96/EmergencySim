@@ -4155,7 +4155,13 @@ class Simulation {
    * Ischämie und schwere Herzinsuffizienz mit Lungenödem; bei Vorhofflimmern mit akuter oder progredienter
    * hämodynamischer Instabilität ist die elektrische Kardioversion Klasse I, Evidenzgrad C
    * (ESC Vorhofflimmern 2024, deutsche Pocket-Fassung S. 37).
-   * Die Schwellenwerte, mit denen der Simulator diese Zeichen misst, sind Lehrkalibrierung [M].
+   * Wortlaut des ERC/GRC-Algorithmus 2025, wie ihn der Master of Cor lehrt (Station „Synchronisierte
+   * Kardioversion"): „Tachykardie mit lebensbedrohlichen Zeichen (Kreislaufschock, Synkope,
+   * Myokardischämie, schwere Herzinsuffizienz) oder direkt nach ROSC: synchronisierte Kardioversion,
+   * bis zu 3 Versuche." Dieses Szenario kann von den vier Zeichen zwei messen: Kreislaufschock und
+   * schwere Herzinsuffizienz (als Lungenödem mit Hypoxämie). Synkope und Myokardischämie sind hier
+   * nicht modelliert. Die Schwellenwerte, mit denen der Simulator die beiden Zeichen misst, sind
+   * Lehrkalibrierung [M].
    */
   _cardioversionIndicated() {
     if (this.rhythm?.kind !== 'af') return false;
@@ -4814,7 +4820,10 @@ class Simulation {
         r.cardioversions.push({ t: this.t, sync, rhythm: r.kind, unstable, sedated: this.hypnosis > 0.3 });
         if (!sync) {
           // Unsynchronisiert beim Patienten mit Kreislauf: Schock kann in die vulnerable Phase fallen.
-          // Richtung belegt (ERC 2025: Kardioversion synchronisiert), Wahrscheinlichkeit MODELLANNAHME.
+          // Belegt ist nur, DASS ein Schock in die T-Welle Kammerflimmern auslösen kann (ERC 2025: beim
+          // Patienten mit Kreislauf wird synchronisiert). Die Wahrscheinlichkeit von 30 % ist eine reine
+          // MODELLANNAHME [M] ohne Quelle. Der Master of Cor löst dasselbe deterministisch über die
+          // Repolarisationsphase (ebenfalls [M]); das kann die Engine nicht, weil sie keine Kammerphase führt.
           this._recordError('unsynchronizedCardioversion', 'Schock ohne Synchronisation beim Patienten mit Kreislauf');
           if (this.rng() < 0.3) { this._startArrest('VF', 'cardiac'); return ok('Unsynchronisierter Schock – Kammerflimmern ausgelöst'); }
           return ok('Unsynchronisierter Schock abgegeben – kein Rhythmuswechsel');
