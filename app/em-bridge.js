@@ -29,8 +29,9 @@
   }
   const EMBridge = {
     link(mod, station) {
-      const m = String(mod || ''), st = String(station || '');
-      if (!/^[a-z0-9-]{1,40}$/.test(m) || (st && !/^[A-Za-z0-9_.:-]{1,80}$/.test(st))) return;
+      const m = String(mod || ''), raw = String(station || '');
+      if (!/^[a-z0-9-]{1,40}$/.test(m)) return;
+      const st = /^[A-Za-z0-9_.:-]{1,80}$/.test(raw) ? raw : ''; // Klartext statt Stations-ID: Modul ohne Station öffnen
       if (embedded) post({ type: 'em-link', v: 1, module: m, station: st });
       else location.href = '../../index.html#modul-' + m + (st ? '/' + st : '');
     },

@@ -274,7 +274,10 @@ function onWhere(msg) {
 }
 // Querverweis aus einem Modul: Zielmodul an der genannten Station öffnen
 function onLink(msg) {
-  const id = String(msg.module || ''), m = C.MODULES.find((x) => x.id === id || x.id === 'master-' + id);
+  const ALIAS = { bga: 'bga-trainer', sim: 'emergencysim' };
+  const id = ALIAS[msg.module] || String(msg.module || '');
+  if (id === 'skill' || id === 'skills') { location.hash = '#skills'; return; }
+  const m = C.MODULES.find((x) => x.id === id || x.id === 'master-' + id);
   if (!m) return;
   if (!m.path || !C.canAccess(m, S.entitlements, today()).ok) { toast(`${m.title} ist im Hub noch nicht verfügbar`); return; }
   const inner = C.parseModuleRoute(m.id + '/' + String(msg.station || '')).inner;
