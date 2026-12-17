@@ -46,7 +46,7 @@ export function summitProgress(achievements, today, validityMonths = DEFAULT_VAL
 
 // ---------- Module des Kosmos ----------
 // status: live | prototyp | konzept | in-arbeit | geplant
-// license: free | master | sim | tool  (tool = Arbeitswerkzeug, nicht Teil der Lernlizenz)
+// license: free | master | sim
 export const MODULES = [
   { id: 'emergencysim', title: 'EmergencySim', sub: 'Physiologie-Simulator Beatmung & Kreislauf, 4 Fälle in 4 Stufen', kind: 'simulator', patches: ['air', 'rea', 'bleed', 'flow'], status: 'live', version: '0.19.1', license: 'sim', path: 'modules/emergencysim/index.html' },
   { id: 'master-air', title: 'Master of Air', sub: 'Beatmung verstehen: Bewegungsgleichung, Hold-Manöver, Zeitkonstante, Auto-PEEP', kind: 'master', patches: ['air'], status: 'prototyp', license: 'master', path: 'modules/master-air/index.html', level1: 'Abschlusstest Stufe 1 mit mindestens 8 von 10 bestanden' },
@@ -61,9 +61,6 @@ export const MODULES = [
   { id: 'master-triage', title: 'Master of Triage', sub: 'Ersteinschätzung und MANV-Sichtung', kind: 'master', patches: ['triage'], status: 'konzept', license: 'master' },
   { id: 'blind-spot', title: 'BLIND SPOT', sub: 'Patientensicherheit und CRM', kind: 'master', patches: ['crm'], status: 'geplant', license: 'master' },
   { id: 'akronymus', title: 'Akronymus Medicus', sub: 'Merkhilfen der Notaufnahme', kind: 'master', patches: ['basis'], status: 'prototyp', license: 'master' },
-  { id: 'wristcards', title: 'WristCards', sub: 'Kitteltaschenkarten mit Quellen', kind: 'master', patches: ['basis'], status: 'prototyp', license: 'master' },
-  { id: 'megacode', title: 'MEGA-CodeSR', sub: 'Reanimationsdokumentation im Schockraum', kind: 'tool', patches: ['rea'], status: 'prototyp', license: 'tool' },
-  { id: 'sr-doku', title: 'SR-Doku', sub: 'Schockraumdokumentation', kind: 'tool', patches: ['team'], status: 'prototyp', license: 'tool' },
 ];
 
 export const STATUS_LABEL = { live: 'online', prototyp: 'Prototyp', konzept: 'Konzept', 'in-arbeit': 'in Arbeit', geplant: 'geplant' };
@@ -113,7 +110,6 @@ export const PLANS = {
 // Entitlement: { plan, masters: [moduleIds] | 'all', sim: bool, validUntil: 'YYYY-MM-DD' | null, source }
 export function canAccess(module, entitlements, today, open = PROTOTYPE_OPEN) {
   if (!module) return { ok: false, reason: 'unbekanntes Modul' };
-  if (module.license === 'tool') return { ok: false, reason: 'Arbeitswerkzeug – eigene Lizenz und eigene regulatorische Prüfung' };
   if (!['live', 'prototyp'].includes(module.status)) return { ok: false, reason: 'noch nicht verfügbar' };
   if (module.license === 'free') return { ok: true };
   if (open) return { ok: true, via: 'test' };

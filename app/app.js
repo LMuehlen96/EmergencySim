@@ -114,10 +114,9 @@ const VIEWS = {
       ${S.profile.displayName ? '' : `<div class="panel"><div class="row"><label>Anzeigename (nur auf diesem Gerät, für Logbuch und Teilen)<input id="name" autocomplete="nickname" placeholder="z. B. Vorname"></label><button id="saveName" class="pri">Speichern</button></div></div>`}`;
   },
   masters() {
-    const groups = [['simulator', 'Simulator'], ['master', 'Masters (Lernmodule)'], ['tool', 'Arbeitswerkzeuge (nicht Teil der Lernlizenz)']];
+    const groups = [['simulator', 'Simulator'], ['master', 'Masters (Lernmodule)']];
     return `<h1>Masters</h1><p class="muted">Alle Module des Kosmos. Konzepte und geplante Module sind sichtbar, damit der Weg zum Patch klar ist.</p>` +
-      groups.map(([k, l]) => `<h2>${l}</h2><div class="grid">${C.MODULES.filter((m) => m.kind === k).map(moduleCard).join('')}</div>`).join('<br>') +
-      `<br><div class="warnbox">MEGA-CodeSR und SR-Doku werden im echten Einsatz genutzt. Sie brauchen eine eigene regulatorische Einordnung (MDR) und sind deshalb bewusst vom Lernkosmos getrennt.</div>`;
+      groups.map(([k, l]) => `<h2>${l}</h2><div class="grid">${C.MODULES.filter((m) => m.kind === k).map(moduleCard).join('')}</div>`).join('<br>');
   },
   skills(arg) {
     if (arg && skill(arg)) return skillView(skill(arg));

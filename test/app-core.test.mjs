@@ -114,7 +114,7 @@ test('Stufe 2 erst, wenn alle Skills des Patches freigegeben sind', () => {
 
 test('Freischaltung: Werkzeuge, Konzepte, abgelaufene Lizenzen', () => {
   const m = (id) => C.MODULES.find((x) => x.id === id);
-  assert.equal(C.canAccess(m('megacode'), [], today).ok, false);
+  assert.ok(!C.MODULES.some((x) => ['wristcards', 'megacode', 'sr-doku'].includes(x.id))); // eigene Projekte, nicht Teil der Masters
   assert.equal(C.canAccess(m('master-airway'), [{ masters: 'all', sim: true }], today).ok, false);
   const klinik = C.redeemKey('demo-klinik', today);
   assert.equal(klinik.validUntil, '2027-12-16');
@@ -215,7 +215,6 @@ test('Prototyp-Freischaltung öffnet nur eingebaute Lernmodule', () => {
   const m = (id) => C.MODULES.find((x) => x.id === id);
   assert.equal(C.canAccess(m('bga-trainer'), [], today).ok, true);
   assert.equal(C.canAccess(m('bga-trainer'), [], today, false).ok, false);
-  assert.equal(C.canAccess(m('megacode'), [], today).ok, false);
   assert.equal(C.canAccess(m('master-sono'), [], today).ok, false);
 });
 

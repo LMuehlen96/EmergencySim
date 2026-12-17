@@ -14,7 +14,7 @@ Bisher ist jeder Baustein eine eigene HTML-Datei (Simulator, BGA-Trainer, Master
 | Module | EmergencySim (live), Masters (Prototyp/Konzept), Arbeitswerkzeuge | verlinkt; Masters liegen noch lokal im SMSS-Ordner |
 | Inhalte aus Nachbar-Strängen | Masters-Landkarte, Skilltraining mit signierter Freigabe, Fall 5 (DKA), Geschäftsmodell | übernommen als Katalogeinträge bzw. Platzhalter |
 
-Arbeitswerkzeuge (MEGA-CodeSR, SR-Doku) sind sichtbar, aber **nicht Teil der Lernlizenz**: Sie werden im echten Einsatz genutzt und brauchen eine eigene MDR-Einordnung. Vermischung würde den ganzen Hub in diese Prüfung ziehen.
+WristCards, MEGA-CodeSR und SR-Doku sind eigene Projekte und gehören nicht zum Hub (Entscheidung Lars, 17.12.2026). Der Hub enthält nur Lernmodule, den Simulator und das Skilltraining.
 
 ## 3. Rollen
 - **Lernende:** Profil, Masters, Skilltraining, Logbuch, Fälle, Freischaltung, Daten (Vertrauensanker importieren, Nachweis erzeugen).
@@ -74,7 +74,7 @@ Gesammelt aus diesem Strang und den Nachbar-Strängen (Skilltraining, Masters, G
 **Geschäftsmodell** (Details im Geschäftsmodell-Entwurf)
 14. Preise Klinik (ab 3.900 €/Jahr, Add-on 900 €, Bundle 2.900 €) und Privat (59 € + 19 € Update-Jahr) als Startpunkt für Käufergespräche?
 15. Werbung ausschließen und Basisversion über Stiftungs-Sponsoring? (ja)
-16. MEGA-CodeSR und SR-Doku dauerhaft getrennt vom Lernkosmos vermarkten? (ja, wegen MDR)
+16. ~~MEGA-CodeSR und SR-Doku getrennt vermarkten?~~ Entschieden 17.12.: WristCards, MEGA-CodeSR und SR-Doku sind eigene Projekte, nicht Teil des Hubs.
 
 ## 9. Grenzen des Prototyps
 Demo-Inhalte (Tourniquet) sind fachlich nicht geprüft. Stufe 1 und 3 werden per Demo-Knopf gesetzt. Die Ansichtsauswahl und die Lizenzschlüssel sind nicht sicher; die Freigaben sind signiert, aber das Gesamtsystem ist nicht sicherheitsgeprüft. Die Masters außer EmergencySim sind nur als Katalogeinträge vorhanden.
