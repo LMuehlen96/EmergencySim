@@ -330,6 +330,7 @@ Grundsatz: Lernende sehen nur, was gemessen oder untersucht wurde. Bewertung und
 3. **Polytrauma mit hämorrhagischem Schock:** laufende Blutung, Lungenkontusion, zeitgesteuerter Spannungspneumothorax (links, passend zur Vignette). Lernziele: Blutungskontrolle, Transfusion, Entlastung.
 4. **Kammerflimmern bei akutem Koronarsyndrom (neu in 0.6):** Stillstand nach 30–60 s (je nach Stufe). Ziele: ROSC, danach 5 min SpO2 94–98 %, MAP ≥ 65, PaCO2 35–45 mmHg. Checkliste: CPR, Defibrillation, Adrenalin, Atemweg/Beatmung, BGA.
 5. **Diabetische Ketoazidose mit Intubationsfalle (neu in 0.20.0):** erschöpfte respiratorische Kompensation bei schwerer metabolischer Azidose. Lernziele: Stabilisierung ohne Intubation; wenn intubiert wird, Atemminutenvolumen am gemessenen Bedarf statt an der Standardeinstellung; Kalium unter Insulin; keine routinemäßige Bikarbonatgabe; Hyperchlorämie der Erholungsphase. Falldokument mit allen Quellen: `/mnt/project-files/faelle/Fall-05-DKA-Intubationsfalle.md`.
+6. **Kardiales Lungenödem bei Tachyarrhythmie (neu in 0.21.0):** Vorhofflimmern mit schneller Überleitung bei einem 78-Jährigen, hydrostatisches Lungenödem mit überwiegend rekrutierbarem Shunt. Lernziele: Überdruck vor Tubus und vor mehr FiO2; Vorlast senken statt Volumen geben; Sättigungsziel 94–98 % in der kardialen Akutversorgung; die Rhythmusentscheidung zuletzt und nur bei Instabilität. Falldokument mit allen Quellen: `/mnt/project-files/faelle/Fall-06-Lungenoedem-Tachyarrhythmie.md`.
 
 ### Fallvignetten
 Jedes Szenario beginnt mit einer kurzen, fiktiven Fallvignette (Übergabe, Anamnese, Befund). Die Vitalparameter stehen bewusst nicht in der Vignette, sondern kommen vom Monitor, weil sie je nach Schwierigkeitsstufe verschieden sind.
@@ -673,7 +674,7 @@ Damit wirken Insulin, Infusionszusammensetzung und Wasserverschiebung auf genau 
 
 **Atemantrieb:** Der CO2-Sollwert folgt dem nach Winter erwarteten PaCO2 (1,5 · HCO3 + 8) plus einem Versatz je Schweregrad. Die daraus entstehende Lücke zwischen gemessenem und erwartetem PaCO2 (0 / 3 / 6 / 9 mmHg) ist der Lehrsatz des Falls: Liegt der gemessene darüber, ist die Kompensation erschöpft. Weil der Sollwert dem HCO3 folgt, normalisiert sich der PaCO2 unter Therapie von selbst, statt in eine Alkalose zu laufen.
 
-**CO2-Narkose nur bei Hyperkapnie:** Die beiden pH-Kurven für Vigilanz und Atemantrieb bilden die respiratorische Azidose ab. Sie werden jetzt mit einem PaCO2-Tor skaliert (0 bei ≤ 40, 1 ab 55 mmHg), weil ein Patient mit Ketoazidose bei pH 6,98 und PaCO2 22 mmHg maximalen Atemantrieb hat und wach genug für GCS 12 ist. Für die hyperkapnischen Szenarien ändert sich dadurch nichts (dort liegt der PaCO2 über 55 mmHg). Die Bewusstseinstrübung der Ketoazidose steht stattdessen als `encephalopathy` im Szenario und folgt der Glukose, bildet sich unter Therapie also zurück (Konsensus 2024, Schweregradtabelle: wach / wach-schläfrig / Stupor-Koma). **Modellannahme.**
+**CO2-Narkose nur bei Hyperkapnie:** Die beiden pH-Kurven für Vigilanz und Atemantrieb bilden die respiratorische Azidose ab. Sie werden jetzt mit einem PaCO2-Tor skaliert (0 bei ≤ 45, 0,3 bei 55, 0,65 bei 70, 1 ab 85 mmHg), weil ein Patient mit Ketoazidose bei pH 6,98 und PaCO2 22 mmHg maximalen Atemantrieb hat und wach genug für GCS 12 ist. Die obere Grenze wurde mit 0.21.0 von 55 auf 85 mmHg angehoben: Ein PaCO2 von 60 mmHg allein macht niemanden komatös, und im Lungenödem (Schweregrad 4, PaCO2 61 mmHg bei pH 7,10) führte das alte Tor zu GCS 4 statt der dokumentierten 12. Für die COPD-Szenarien bleibt die Wirkung erhalten, weil dort PaCO2-Werte um 80–90 mmHg erreicht werden. Die Bewusstseinstrübung der Ketoazidose steht stattdessen als `encephalopathy` im Szenario und folgt der Glukose, bildet sich unter Therapie also zurück (Konsensus 2024, Schweregradtabelle: wach / wach-schläfrig / Stupor-Koma). **Modellannahme.**
 
 **Infusionen:** Neue Typen `nacl09`, `glucose5`, `glucose10`; `crystalloid` heißt jetzt „Kristalloid (balanciert)". Zusammensetzung in mmol/l (Richtwerte handelsüblicher Lösungen, keine Produktangabe): balanciert Na 140 / Cl 110, NaCl 0,9 % Na 154 / Cl 154, Glukose 5 % = 278 mmol/l ohne Elektrolyte. Gemischt wird in ein Verteilungsvolumen von 0,2 l/kg. So entsteht die hyperchlorämische Azidose der Erholungsphase von selbst: Chlorid steigt stärker als Natrium, HCO3 fällt, die Anionenlücke bleibt normal. Im Lauf über 4 h mit 1 l/h NaCl 0,9 % gegen balanciert: Cl 108 gegen 96, HCO3 11 gegen 19 bei gleicher Ketonclearance.
 
@@ -690,3 +691,51 @@ Damit wirken Insulin, Infusionszusammensetzung und Wasserverschiebung auf genau 
 **Offener Punkt für Lars (keine Modellfrage, eine didaktische):** Nach `solved` wertet die Engine keine schweren Fehler mehr aus (`_updateCompletion` bricht ab). Wer den Fall stabilisiert und ihn danach durch eine Hypoventilation nach Intubation oder eine Hypokaliämie wieder verschlechtert, bekommt dafür kein Feedback. Das betrifft alle Szenarien, nicht nur dieses. Eine Änderung wäre klein (Fehlerprüfung vor den Abbruch ziehen), ändert aber die Bewertung aller Fälle – deshalb nicht einseitig umgesetzt.
 
 **Grenzen:** Die Geschwindigkeit, mit der Kalium unter Insulin fällt, ist eine Lehrkalibrierung; das Falldokument verdichtet den Verlauf stärker (K 5,4 → 3,1 in 30–60 min), das Modell bleibt bei etwa 0,5 mmol/l/h und erreicht das erst über Stunden. Phosphat, Harnstoff und Kreatinin sind nicht modelliert, die berechnete Osmolalität also nicht vollständig. Ketoanionenverlust über die Niere ist nicht abgebildet, die Hyperchlorämie entsteht im Modell allein aus der Infusionszusammensetzung.
+
+
+## Rhythmus- und Ödemmodul (0.21.0, nur Szenarien mit `rhythmModel` bzw. `edemaModel`)
+
+Beide Module sind ohne ihr Flag vollständig inert: `svFactor` bleibt 1, `pulseDeficit` 0, Shunt und Compliance kommen weiter aus den Szenarioparametern. Ein eigener Test sichert das für alle übrigen Szenarien ab.
+
+### Rhythmusmodul (`rhythmModel`)
+
+Abgebildet ist Vorhofflimmern mit schneller Überleitung. Je Herzschlag wird ein RR-Abstand gezogen (Variationskoeffizient `afRrCv` · 120/HF – die RR-Streuung **nimmt** mit steigender Frequenz ab, die Schlag-zu-Schlag-Schwankung des Auswurfs **zu**, Kerr 1998). Der Schlagvolumenfaktor je Schlag folgt dem Verhältnis des vorangehenden zum vorvorangehenden RR-Abstand:
+
+- `s0 = (1,01 · RR1/RR2 + 0,26) / 1,27` — die Regression von **Sumida 2003** für das Doppler-Geschwindigkeits-Zeit-Integral über der Aortenklappe (r = 0,99), normiert auf den Schlag mit RR1 = RR2, der dem Mittel über alle Schläge entspricht. **[V]**
+- Empfindlichkeit `sens = clamp(HF/120, 0,5, 2,0)` als Umsetzung von Kerr 1998. **Kalibrierung** der Zahlen, Richtung belegt.
+- Mittlerer Faktor = (1 − `afAtrialLoss`) · Mittel(s0) · Füllungsfaktor(HF). Der Vorhofbeitrag (15–20 %) und die diastolische Füllungszeit kommen also getrennt hinzu.
+- **Pulsdefizit** = Anteil der Schläge mit Faktor unter `PULSE_PALPABLE` = 0,5. Diese Schwelle, unterhalb derer ein Schlag peripher nicht mehr tastbar ist, ist **nicht belegbar und ausdrücklich Modellannahme** (siehe Rückmeldung des Cor-Threads: Cor erzeugt kein Pulsdefizit, die Engine rechnet es).
+- Muntinga 1999 belegt, dass vorangehendes RR, Vorlast, Nachlast und Kontraktionszustand unabhängig voneinander wirken — deshalb multiplizieren sich hier Rhythmusfaktor und Kontraktilität, statt verrechnet zu werden.
+
+**Kardioversion** (`cardiovert`, synchronisiert als Standard): Erfolgswahrscheinlichkeit `0,8 · (pH > 7,2 ? 1 : 0,6) · (SaO2 > 0,85 ? 1 : 0,7)`, begrenzt auf 0,1–0,9 — **Kalibrierung**; die Richtung (im schweren Säure-Basen- und Oxygenierungsproblem hält der Sinusrhythmus schlechter) ist Good Clinical Practice, keine zitierte Zahl. Gelingt sie, sinkt die Frequenz auf `hrExtraSinus` und der Vorhofbeitrag kommt zurück. Indikation nach ESC Vorhofflimmern 2024 (Klasse I, Evidenzgrad C bei akuter hämodynamischer Instabilität) und ERC/GRC 2025: Instabilität heißt hier MAP < 65 oder systolisch < 90 oder Laktat > 4 mmol/l, ersatzweise Lungenödem mit SaO2 < 92 %. Außerhalb dieser Lage ist sie der schwere Fehler `cardioversionWhenStable`; unsynchronisiert ausgelöst `unsynchronizedCardioversion` mit 30 % Kammerflimmern.
+
+### Ödemmodul (`edemaModel`)
+
+Zwei Zustandsgrößen: linksatrialer Füllungsdruck `lap` (mmHg) und Lungenwasser `water` (0–1, dimensionslos).
+
+- Zielwert des Füllungsdrucks = `lap0` + `lapPerLiter` · Kristalloide + `lapPerRate` · (HF − `hrRef`)/10 − `lapNitrate` · Nitratwirkung − `lapDiuretic` · Diuretikawirkung − 0,25 · PEEP; Annäherung mit τ 1,5 min.
+- Filtration = `edemaGain` · max(0, `lap` − `lapThreshold`), Abtransport = `edemaClear` · `water`. Die Schwelle 18 mmHg ist der klassische Lehrwert des hydrostatischen Lungenödems; Gain und Clearance sind **Kalibrierung**, so gewählt, dass der Startzustand im Gleichgewicht steht (`lap0` = 18 + 13,33 · `water0`) und sich unter Therapie in 60–90 min zurückbildet.
+- Daraus folgen Shunt (`shuntDry` + `shuntPerWater` · `water`, davon 75 % rekrutierbar), Compliance (`complianceDry` · (1 − `compliancePerWater` · `water`)), Rasselgeräusche und der rekrutierbare Compliance-Anteil. Dass der Shunt überwiegend **rekrutierbar** ist, ist der Kern: genau deshalb wirkt CPAP und nicht mehr FiO2.
+- Alveolärer Totraum und CO2-Sollwert fallen proportional zu `water/water0` auf Normalwerte zurück. Trocknet die Lunge, fällt der PaCO2 von selbst. **Modellkonstruktion.**
+- `peepAfterloadRelief` hebt die Kontraktilität mit steigendem PEEP (Nachlastsenkung des versagenden Ventrikels). Ohne diesen Term verschlechterte CPAP den Patienten, weil nur die Vorlastsenkung wirkte. Richtung belegt über die schnelle klinische Wirkung der NIV im kardialen Lungenödem, Größe **Kalibrierung**.
+- Die Atemarbeit wird unter PEEP entlastet (`cpapUnload`, bis 40 % bei PEEP 10) — sonst erschöpft der Patient auf Schweregrad 4 trotz richtiger Therapie.
+
+**Neue Maßnahmen:** `nitroglycerin_iv` (mg/h, Perfusor, 0 stoppt; Warnung unter systolisch 110 mmHg nach dem Lungenödem-Algorithmus der DGK-Pocket-Leitlinie Akutversorgung 2026/2027, Vasodilatatoren IIb erst ab 110 mmHg) und `furosemide_iv` (Wirkung ab 10 min über 35 min ansteigend; der Simulator gibt bewusst keine Dosisempfehlung).
+
+**Neue schwere Fehler:** `crystalloidInEdema` (über 0,5 l Kristalloid), `oxygenOnlyDespiteFailure` (SaO2 < 92 % und P/F < 200 über 10 min ohne Überdruck).
+
+**Zielsättigung:** 94–98 % nach der DGK-Pocket-Leitlinie kardiogener Schock 2020, S. 30 (kardiale Akutversorgung) — nicht 88–92 %. Der BTS-Bereich gilt bei Hyperkapnie-Risiko; dieser Patient hat keine bekannte COPD, und die Blutgasanalyse im Fall klärt das. Der Lernende muss die FiO2 also aktiv zurücknehmen, sonst bleibt der Fall ungelöst.
+
+**Geprüfte Startwerte** (Falldokument Abschnitt 4, Schweregrad 1–4): HF 124/145/166/182 (soll 125/145/165/180), MAP 104/90/72/59 (105/90/72/60), paO2 71/61/54/43 (68/58/52/45), P/F 89/76/67/54 (85/73/65/56), PaCO2 49/53/56/61 (48/52/55/62), pH 7,29/7,23/7,19/7,10 (7,30/7,24/7,20/7,09), Laktat 1,9/2,8/4,8/7,4 (1,9/2,8/4,8/7,0), AF 34/37/44/45 (28/32/36/38).
+
+**Abweichungen vom Falldokument, bewusst:**
+
+1. **Sättigungsspalte korrigiert.** Das Falldokument nannte SpO2 92/88/82/78 bei paO2 68/58/52/45. Bei den angegebenen pH-Werten ergibt die Dissoziationskurve 94/91/88/79 %. Die Spalte war in sich nicht stimmig; maßgeblich ist die Kurve, das Falldokument wurde angepasst.
+2. **Systolische Werte.** Das Dokument nennt 150/125/95/82 mmHg, die Engine erreicht 131/107/83/67. Der Pulsdruck folgt hier aus Schlagvolumen / arterieller Compliance (`cArt`, für den 78-Jährigen auf 1,1 gesenkt); ein systolischer Wert von 150 mmHg bei diesem Schlagvolumen und dieser Frequenz wäre nur über einen unrealistisch steifen Windkessel zu erzwingen. MAP, der im Modell und in der Bewertung führende Wert, stimmt. Die systolische Spalte des Falldokuments wird angepasst.
+3. **Atemfrequenz** liegt 5–7/min über der Tabelle, weil sie im Modell aus Atemantrieb und Atemarbeit entsteht und nicht gesetzt wird.
+4. **GCS auf Schweregrad 4** erreicht 10 statt 12; die Vigilanz folgt dem pH, der mit 7,10 getroffen wird.
+5. **Pulsdefizit** ist mit 0–3 % klein. Es entsteht nur, wenn kurze RR-Abstände das Schlagvolumen unter die (nicht belegbare) Tastbarkeitsschwelle drücken; bei Frequenzen um 160–180/min sind die RR-Abstände gleichmäßiger, nicht ungleichmäßiger (Kerr 1998). Ein großes Pulsdefizit wäre leicht zu erzwingen, aber nicht belegbar.
+
+**Geprüfter Verlauf:** Der vorgesehene Weg (CPAP/NIV mit PEEP 10, Schleifendiuretikum, Blutgasanalyse, 12-Kanal-EKG, FiO2 nach Sättigung zurücknehmen, Rhythmusentscheidung zuletzt) löst alle vier Schweregrade — 95 / 96 / 81 / 85 Punkte, ohne Intubation, ohne schweren Fehler. Entscheidend auf Schweregrad 4 ist die **Reihenfolge**: Wer zuerst kardiovertiert und erst danach oxygeniert, löst `severeHypoxemia` aus und die Kardioversion gelingt im pH 7,11 ohnehin selten. Gegenproben: 1 l balanciert → `crystalloidInEdema` und steigender Füllungsdruck; nur Reservoirmaske 15 l → P/F bleibt bei 65, `oxygenOnlyDespiteFailure`; Intubation mit VC 450/16 auf Schweregrad 3 → MAP 34, pH 6,90 (Vorlastverlust des vorlastabhängigen Ventrikels), die zweite Falle des Falls.
+
+**Änderung mit Breitenwirkung:** `severeHypoxemia` zählt nicht mehr, solange die Sättigung unter laufender Sauerstoff- oder Überdrucktherapie bereits steigt. Ohne diese Ausnahme wäre jedes Szenario, das hypoxäm startet, ab Sekunde 60 automatisch mit einem schweren Fehler belastet, auch bei sofort richtigem Handeln.

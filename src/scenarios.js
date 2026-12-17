@@ -45,6 +45,39 @@ export const BASE_PARAMS = {
   stressMet: 0,
   encephalopathy: 0,
 
+  // --- Rhythmusmodul (Vorhofflimmern mit schneller Überleitung). Nur aktiv bei rhythmModel: true;
+  // sonst bleibt der Rhythmus wie bisher Sinus bzw. Sinustachykardie und alle Werte sind wirkungslos.
+  rhythmModel: false,
+  rhythm0: 'sinus', // 'sinus' oder 'af'
+  hrMax: 175, // obere Grenze der Kammerfrequenz (Vorhofflimmern mit schneller Überleitung geht darüber)
+  // Verlust des Vorhofbeitrags zur Kammerfüllung bei Vorhofflimmern (Anteil des Schlagvolumens).
+  // MODELLANNAHME: Die Größenordnung (etwa 15–20 % beim gesunden, mehr beim steifen Ventrikel) ist
+  // Lehrbuchwissen ohne eigene geprüfte Quelle im Projekt und deshalb als [M] gekennzeichnet.
+  afAtrialLoss: 0.15,
+  // Streubreite der RR-Abstände (Variationskoeffizient) bei der Bezugsfrequenz 120/min.
+  afRrCv: 0.30,
+  // --- Lungenödemmodul (hydrostatisch). Nur aktiv bei edemaModel: true; sonst bleiben Shunt und
+  // Compliance fest wie bisher. Zustandsgröße ist der linksatriale Füllungsdruck (lap, mmHg) und
+  // daraus das Lungenwasser (0..1, dimensionslos).
+  edemaModel: false,
+  lap0: 10, // linksatrialer Druck zu Beginn (mmHg)
+  lapThreshold: 18, // ab hier übersteigt die Filtration den Lymphabfluss (Starling; Lehrkalibrierung)
+  lapPerLiter: 6, // Anstieg je Liter zugeführtem Kristalloid (mmHg/l)
+  lapPerRate: 0, // Anstieg je 10/min Kammerfrequenz über hrRef (mmHg) – kurze Diastole, unvollständige Entleerung
+  hrRef: 100, // Ausgangsfrequenz, auf die sich lapPerRate bezieht
+  cArt: 1.6, // arterielle Compliance in ml/mmHg (kleiner = steifere Gefäße = größere Blutdruckamplitude)
+  peepAfterloadRelief: 0, // Zunahme der effektiven Kontraktilität je cmH2O Überdruck (nur insuffizienter Ventrikel)
+  hrExtraSinus: null, // Frequenzantrieb nach erfolgreicher Kardioversion (null = unverändert)
+  lapNitrate: 0, // maximale Senkung durch Nitrat (mmHg)
+  lapDiuretic: 0, // maximale Senkung durch ein Schleifendiuretikum (mmHg)
+  edemaGain: 0.02, // Bildung des Lungenwassers je mmHg über der Schwelle und Minute
+  edemaClear: 0.04, // Abfluss je Minute (Anteil des vorhandenen Wassers)
+  water0: 0, // Lungenwasser zu Beginn
+  shuntDry: 0.03, // Shunt ohne Ödem
+  shuntPerWater: 0.45, // zusätzlicher Shunt bei vollem Lungenwasser
+  complianceDry: 0.08, // Compliance ohne Ödem (l/cmH2O)
+  compliancePerWater: 0.5, // relativer Complianceverlust bei vollem Lungenwasser
+
   // --- Stoffwechselmodul (Ketoazidose). Nur aktiv bei metabolicModel: true; sonst sind alle Werte wirkungslos
   // und die Säure-Basen-Rechnung läuft wie bisher über hco3Base und Laktat.
   metabolicModel: false,
@@ -703,6 +736,128 @@ export const SCENARIOS = {
       'Die erschöpfte respiratorische Kompensation erkennen, bevor sie kippt (erwarteter pCO2 nach Winter gegen gemessenen pCO2)',
       'Ohne Intubation stabilisieren: Volumen, Insulin, Kalium nach Wert, Auslöser suchen',
       'Wenn intubiert werden muss: Atemminutenvolumen am gemessenen Bedarf ausrichten, nicht an der Standardeinstellung',
+    ],
+  },
+
+  lungenoedem_tachyarrhythmie: {
+    id: 'lungenoedem_tachyarrhythmie',
+    title: 'Kardiales Lungenödem bei Tachyarrhythmie',
+    caseTitle: 'Luftnot im Sitzen, brodelndes Atemgeräusch, schneller unregelmäßiger Puls',
+    teaching: [
+      'Beim kardialen Lungenödem bessert Überdruckbeatmung Atemnot, Herzfrequenz, Azidose und Hyperkapnie schneller als Sauerstoff allein – die Sterblichkeit nach 7 Tagen ändert sich dadurch nicht (3CPO).',
+      'Bei Shunt hebt mehr FiO2 die Sättigung kaum. Was fehlt, ist Druck: CPAP/EPAP eröffnet überflutete Alveolen und senkt die Vorlast.',
+      'Ist die schnelle Kammerfrequenz Ursache oder Folge? Zeichen der Lebensgefahr nach ERC/GRC 2025 sind Schock, Synkope, myokardiale Ischämie und schwere Herzinsuffizienz mit Lungenödem – dann synchronisierte Kardioversion. Bei Sinustachykardie ausdrücklich nicht.',
+      'Vorhofflimmern kostet den Vorhofbeitrag zur Füllung, und kurze RR-Abstände kosten Schlagvolumen. Deshalb ist die am Monitor gezählte Frequenz höher als der tastbare Puls (Pulsdefizit).',
+      'Vorlastsenkung richtet sich nach dem Blutdruck: Vasodilatatoren sind im Lungenödem-Algorithmus erst ab systolisch 110 mmHg vorgesehen, Schleifendiuretika in jedem Ast.',
+      'Volumen ist hier kein Mittel der Wahl: jede Kristalloidgabe hebt den Füllungsdruck und damit das Lungenwasser.',
+      'Ein erhöhtes Troponin ist zunächst eine akute Myokardschädigung. Ohne Ischämiezeichen ist es kein Infarkt; die Begriffe „Typ 1“ und „Typ 2“ gibt es seit der Fünften Universellen Definition 2026 nicht mehr.',
+    ],
+    patient: { sex: 'm', heightCm: 174, weightKg: 82, age: 78 },
+    vignette: {
+      setting: 'Notaufnahme, Schockraum',
+      text: [
+        '78-jähriger Patient, bekannte Herzinsuffizienz und seit Jahren Vorhofflimmern unter Antikoagulation. Seit zwei Tagen zunehmende Luftnot, seit heute Nacht nur sitzend möglich. Die Ehefrau berichtet, die Wassertablette sei vergessen worden, seit die Enkel da waren.',
+        'Beim Eintreffen sitzend, nass geschwitzt, spricht in Zwei-Wort-Sätzen, brodelndes Atemgeräusch bis ans Bett hörbar. Der Rettungsdienst hat zwei Hübe Nitro-Spray und eine Maske mit Reservoir 15 l/min gegeben. Aktuelle Vitalparameter: siehe Monitor.',
+      ],
+    },
+    initial: { o2Device: 'nrb' },
+    vascularAccess: { initial: ['pvk'] },
+    lytes: { na: 138, k: 4.0, cl: 102 },
+    sono: {
+      lvNote: 'Linker Ventrikel deutlich eingeschränkt, Vorhof groß, Vena cava weit und kaum atemvariabel; beidseits dichte B-Linien (Falldesign)',
+    },
+    guideline: {
+      minLevel: 2,
+      title: 'Akutes kardiales Lungenödem: Sauerstoff, Überdruck, Vorlast',
+      source: 'DGK Master Pocket-Leitlinie Akutversorgung 2026/2027, S. 20 (Algorithmus Lungenödem); ERC/GRC 2025 Peri-Arrest-Tachykardien; ESC Vorhofflimmern 2024 (deutsche Pocket-Fassung S. 37)',
+      items: [
+        { id: 'niv', label: 'Atmungsunterstützung mit Überdruck (Empfehlungsgrad IIa)', check: 'setVentilator', mode: 'NIV', withinSec: 900 },
+        { id: 'diuretic', label: 'Schleifendiuretikum (Empfehlungsgrad I in jedem Ast)', check: 'med', ids: ['furosemide_iv'], withinSec: 1200 },
+        { id: 'abg', label: 'Blutgasanalyse (Zielbereich der Sättigung neu bewerten)', check: 'abg', withinSec: 900 },
+      ],
+    },
+    params: {
+      // Rhythmus- und Lungenödemmodul. Alle Startwerte stehen zusätzlich exakt in levelParams
+      // (Tabelle in /mnt/project-files/faelle/Fall-06-Lungenoedem-Tachyarrhythmie.md, Abschnitt 4).
+      rhythmModel: true,
+      rhythm0: 'af',
+      hrMax: 195,
+      afAtrialLoss: [0.16, 0.2],
+      afRrCv: 0.30,
+      edemaModel: true,
+      lapThreshold: 18,
+      lapPerLiter: 6,
+      // Ab Schweregrad 3 ist die Kammerfrequenz Mittreiber: kurze Diastole, unvollständige Entleerung
+      // des Vorhofs, steigender Füllungsdruck. Schweregrad 1–2 ohne diese Kopplung (Frequenz = Folge).
+      lapPerRate: [0, 1.0],
+      lapNitrate: 7,
+      lapDiuretic: 6,
+      // Bildung und Abfluss des Lungenwassers so aufeinander abgestimmt, dass der Startzustand steht
+      // (lap0 = 18 + 13,33 · water0) und eine Druckänderung in etwa 30 min wirkt.
+      edemaGain: 0.0015,
+      edemaClear: 0.02,
+      shuntDry: 0.03,
+      shuntPerWater: 0.45,
+      complianceDry: 0.075,
+      compliancePerWater: 0.45,
+      // Arterielle Compliance beim 78-Jährigen geringer als im Modellstandard (steifere Gefäße)
+      cArt: 1.1,
+      // Überflutete Alveolen öffnen schon bei moderatem Druck wieder (CPAP) und fallen ohne PEEP
+      // rasch zu: niedrige Schwelle, kleiner Öffnungsaufschlag. Lehrkalibrierung.
+      pClose50: 8,
+      openingOffset: 6,
+      // Nachlastentlastung durch Überdruck beim insuffizienten Ventrikel (Lehrkalibrierung)
+      peepAfterloadRelief: 0.035,
+      // Nach erfolgreicher Kardioversion bleibt eine Sinustachykardie, aber keine 165/min
+      hrExtraSinus: 25,
+      // Atmung: Orthopnoe mit hoher Atemarbeit, erhöhter Totraum, erschöpfte Pumpe
+      vco2: 220,
+      vo2: 270,
+      hb: 13.5,
+    },
+    levelParams: {
+      // Startwerte gegen Abschnitt 4 des Falldokuments kalibriert (Messwerte nach dem Einschwingen in
+      // docs/MODELL.md). lap0 folgt aus water0, damit das Lungenwasser im Startzustand im Gleichgewicht ist.
+      1: { water0: 0.671, lap0: 26.9, hrRef: 125, hrExtra: 80.5, contractility: 0.816, svrFactor: 1.25, stressedVolume: 1.15, afAtrialLoss: 0.16, lapPerRate: 0, vdAlvFrac: 0.03, veMax: 24, pimax: 66, rrBase: 22.5, co2Setpoint: 48, paco2Initial: 48, hco3Base: 22.5, lactate0: 2.44, lactateProduction: 0.006, encephalopathy: 0 },
+      2: { water0: 0.636, lap0: 26.5, hrRef: 145, hrExtra: 73.7, contractility: 0.595, svrFactor: 1.2, stressedVolume: 1.12, afAtrialLoss: 0.17, lapPerRate: 0, vdAlvFrac: 0.083, veMax: 22, pimax: 62, rrBase: 24.4, co2Setpoint: 52, paco2Initial: 52, hco3Base: 21.1, lactate0: 3.61, lactateProduction: 0.009, encephalopathy: 0 },
+      3: { water0: 0.734, lap0: 27.8, hrRef: 165, hrExtra: 71.9, contractility: 0.483, svrFactor: 1.1, stressedVolume: 1.10, afAtrialLoss: 0.19, lapPerRate: 1.5, vdAlvFrac: 0.256, veMax: 20, pimax: 56, rrBase: 23.8, co2Setpoint: 55, paco2Initial: 55, hco3Base: 22.1, lactate0: 3.76, lactateProduction: 0.014, encephalopathy: 0 },
+      4: { water0: 1.0, lap0: 31.3, hrRef: 180, hrExtra: 74, contractility: 0.60, svrFactor: 1.0, stressedVolume: 1.05, afAtrialLoss: 0.20, lapPerRate: 1.0, vdAlvFrac: 0.22, veMax: 13.5, pimax: 50, rrBase: 24, co2Setpoint: 62, paco2Initial: 62, hco3Base: 20.5, lactate0: 5.8, lactateProduction: 0.016, encephalopathy: 0 },
+    },
+    progression: {
+      // Erschöpfungsuhr: die Atempumpe ermüdet weiter, solange der Überdruck fehlt
+      pimax: { perMin: -0.08, limit: 32, haltedBy: 'edema', residual: { 1: 0.2, 2: 0.3, 3: 0.4, 4: 0.5 } },
+    },
+    events: [],
+    targets: { spo2Min: 94, spo2Max: 98, mapMin: 65 },
+    targetQuiz: {
+      minLevel: 3,
+      items: [
+        { id: 'spo2', label: 'Ziel-Sättigung in der kardialen Akutversorgung', unit: '%', metric: 'spo2', ref: { min: 94, max: 98 }, tol: 0, dec: 0, refText: '94–98 %', source: 'DGK-Pocket-Leitlinie kardiogener Schock 2020, S. 30 (SaO2 94–98 %)' },
+        { id: 'map', label: 'MAP-Untergrenze dieses Falls', unit: 'mmHg', metric: 'map', ref: { min: 65 }, tol: 0, dec: 0, refText: '≥ 65 mmHg', source: 'Simulationsziel dieses Falls (Projektfestlegung)' },
+        { id: 'ph', label: 'pH, ab dem der Fall als stabilisiert gilt', unit: '', metric: 'ph', ref: { min: 7.25 }, tol: 0.02, dec: 2, refText: '≥ 7,25 und Laktat fallend', source: 'Simulationsziel dieses Falls (Projektfestlegung)' },
+      ],
+    },
+    completion: {
+      stableSeconds: 300,
+      timeLimitSec: 5400,
+      criteria: [
+        { id: 'spo2', label: 'SpO2 94–98 % (kardiale Akutversorgung; FiO2 zurücknehmen)', metric: 'spo2', min: 94, max: 98 },
+        { id: 'map', label: 'MAP ≥ 65 mmHg', metric: 'map', min: 65 },
+        { id: 'ph', label: 'pH ≥ 7,25 bei fallendem Laktat', metric: 'ph', min: 7.25 },
+        { id: 'lactate', label: 'Laktat nicht mehr steigend', metric: 'lactateImproving', equals: true },
+      ],
+      checklist: [
+        { id: 'niv', label: 'CPAP/NIV begonnen', action: 'setVentilator', mode: 'NIV' },
+        { id: 'diuretic', label: 'Schleifendiuretikum gegeben', action: 'med', ids: ['furosemide_iv'] },
+        { id: 'abg', label: 'Blutgasanalyse', action: 'abg' },
+        { id: 'ecg12', label: '12-Kanal-EKG (Rhythmus und Ischämiezeichen)', action: 'ecg12' },
+      ],
+      criticalErrors: ['cardioversionWhenStable', 'unsynchronizedCardioversion', 'oxygenOnlyDespiteFailure', 'crystalloidInEdema', 'severeHypoxemia', 'sustainedHypotension', 'intubationWithoutPreox', 'paralysisWithoutHypnosis', 'apneaUnventilated', 'injuriousVentilation'],
+    },
+    goals: [
+      'Oxygenierung und Atemarbeit zuerst: Überdruck vor Tubus, Sauerstoff nach Zielbereich',
+      'Vorlast nach Blutdruck senken und entwässern',
+      'Dann erst die Rhythmusentscheidung: Ist die Frequenz Ursache oder Folge?',
     ],
   },
 };

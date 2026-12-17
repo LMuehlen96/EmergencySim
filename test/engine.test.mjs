@@ -1280,3 +1280,119 @@ test('Stoffwechselmodul bleibt in den übrigen Szenarien aus', () => {
     assert.ok(s.apply({ type: 'med', id: 'nahco3_iv', dose: 50 }).ok === false);
   }
 });
+
+// ---------------------------------------------------------------- Fall 6: kardiales Lungenödem bei Tachyarrhythmie
+const oedem = (level, opts = {}) =>
+  new Simulation(SCENARIOS.lungenoedem_tachyarrhythmie, level, { seed: 7, access: 'pvk', ...opts });
+
+test('Lungenödem: Startwerte treffen das Falldokument', () => {
+  // Werte aus /mnt/project-files/faelle/Fall-06-Lungenoedem-Tachyarrhythmie.md, Abschnitt 4.
+  // Ausnahme SpO2: Die Sättigungsspalte des Falldokuments passte nicht zu ihrer eigenen paO2-Spalte
+  // (paO2 52 mmHg bei pH 7,20 ergibt auf der Dissoziationskurve rund 88 %, nicht 82 %). Maßgeblich ist
+  // hier die Kurve; das Falldokument wurde entsprechend korrigiert.
+  const soll = {
+    1: { hr: 125, map: 105, spo2: 94, pf: 85, paco2: 48, ph: 7.3, lac: 1.9, gcs: 15 },
+    2: { hr: 145, map: 90, spo2: 91, pf: 73, paco2: 52, ph: 7.24, lac: 2.8, gcs: 15 },
+    3: { hr: 165, map: 72, spo2: 88, pf: 65, paco2: 55, ph: 7.2, lac: 4.8, gcs: 14 },
+    4: { hr: 180, map: 60, spo2: 79, pf: 56, paco2: 62, ph: 7.09, lac: 7.0, gcs: 12 },
+  };
+  for (const [lvl, w] of Object.entries(soll)) {
+    const s = oedem(Number(lvl));
+    assert.equal(s.rhythm.kind, 'af', `Stufe ${lvl}: Vorhofflimmern als Ausgangsrhythmus`);
+    assert.ok(Math.abs(s.circ.hr - w.hr) <= 8, `Stufe ${lvl}: HF ${s.circ.hr.toFixed(0)} statt ${w.hr}`);
+    assert.ok(Math.abs(s.circ.map - w.map) <= 8, `Stufe ${lvl}: MAP ${s.circ.map.toFixed(0)} statt ${w.map}`);
+    assert.ok(Math.abs(s.gas.sao2 * 100 - w.spo2) <= 4, `Stufe ${lvl}: SpO2 ${(s.gas.sao2 * 100).toFixed(0)} statt ${w.spo2}`);
+    assert.ok(Math.abs(s.gas.pao2 / s.fio2 - w.pf) <= 10, `Stufe ${lvl}: P/F ${(s.gas.pao2 / s.fio2).toFixed(0)} statt ${w.pf}`);
+    assert.ok(Math.abs(s.gas.paco2 - w.paco2) <= 5, `Stufe ${lvl}: pCO2 ${s.gas.paco2.toFixed(0)} statt ${w.paco2}`);
+    assert.ok(Math.abs(s.met.ph - w.ph) <= 0.05, `Stufe ${lvl}: pH ${s.met.ph.toFixed(2)} statt ${w.ph}`);
+    assert.ok(Math.abs(s.met.lactate - w.lac) <= 1.0, `Stufe ${lvl}: Laktat ${s.met.lactate.toFixed(1)} statt ${w.lac}`);
+  }
+});
+
+test('Lungenödem: Vorhofflimmern senkt das Schlagvolumen und erzeugt RR-Streuung', () => {
+  const s = oedem(3);
+  s.advance(60);
+  assert.ok(s.rhythm.rrMs.length >= 5, 'RR-Abstände werden geführt (Schnittstelle zu Master of Cor)');
+  const mean = s.rhythm.rrMs.reduce((a, b) => a + b, 0) / s.rhythm.rrMs.length;
+  const sd = Math.sqrt(s.rhythm.rrMs.reduce((a, b) => a + (b - mean) ** 2, 0) / s.rhythm.rrMs.length);
+  assert.ok(sd / mean > 0.1, `RR-Streuung ${(sd / mean).toFixed(2)} zu klein für Vorhofflimmern`);
+  assert.ok(s.rhythm.svFactor < 0.75, `Schlagvolumenfaktor ${s.rhythm.svFactor.toFixed(2)} – Vorhofbeitrag und kurze Füllung fehlen`);
+});
+
+test('Lungenödem: CPAP bessert Oxygenierung und Blutdruck, Sauerstoff allein nicht', () => {
+  const nurO2 = oedem(3);
+  nurO2.apply({ type: 'setO2Device', device: 'nrb', flow: 15 });
+  nurO2.advance(1800);
+  const druck = oedem(3);
+  druck.apply({ type: 'setVentilator', mode: 'NIV', nivMode: 'CPAP', peep: 10, fio2: 0.6 });
+  druck.advance(1800);
+  assert.ok(druck.gas.pao2 / druck.fio2 > nurO2.gas.pao2 / nurO2.fio2 + 50, 'Überdruck muss die Oxygenierung deutlich bessern');
+  assert.ok(druck.circ.map > nurO2.circ.map, 'Nachlastsenkung des versagenden Ventrikels: MAP steigt unter CPAP');
+  assert.ok(nurO2.errors.some((e) => e.id === 'oxygenOnlyDespiteFailure'), 'Sauerstoff ohne Überdruck ist ein schwerer Fehler');
+});
+
+test('Lungenödem: alle vier Schweregrade sind mit dem vorgesehenen Weg lösbar', () => {
+  for (const lvl of [1, 2, 3, 4]) {
+    const s = oedem(lvl);
+    s.apply({ type: 'setVentilator', mode: 'NIV', nivMode: lvl >= 4 ? 'ST' : 'CPAP', ipap: 20, peep: 10, fio2: 0.8 });
+    s.advance(300);
+    s.apply({ type: 'med', id: 'furosemide_iv', dose: 40 });
+    s.apply({ type: 'abg' });
+    s.apply({ type: 'ecg12' });
+    s.advance(600);
+    // FiO2 nach Sättigung zurücknehmen (Ziel 94–98 % in der kardialen Akutversorgung)
+    for (const t of [1800, 2700, 3600, 5400]) {
+      if (s.gas.sao2 > 0.98) {
+        s.apply({ type: 'setVentilator', mode: s.settings.mode, nivMode: s.settings.nivMode, ipap: s.settings.ipap, peep: s.settings.peep, fio2: Math.max(0.24, s.fio2 - 0.2) });
+      }
+      s.advance(Math.max(0, t - s.t));
+    }
+    assert.equal(s.outcome.status, 'solved', `Stufe ${lvl} bleibt ungelöst (pH ${s.met.ph.toFixed(2)}, MAP ${s.circ.map.toFixed(0)}, SpO2 ${(s.gas.sao2 * 100).toFixed(0)})`);
+    assert.equal(s.airway, 'none', `Stufe ${lvl}: Stabilisierung ohne Intubation ist der vorgesehene Weg`);
+    assert.ok(s.score().total >= 70, `Stufe ${lvl}: Punkte ${s.score().total}`);
+  }
+});
+
+test('Lungenödem: Volumengabe ist die Falle, nicht die Therapie', () => {
+  const s = oedem(3);
+  s.apply({ type: 'setVentilator', mode: 'NIV', nivMode: 'CPAP', peep: 10, fio2: 0.6 });
+  s.apply({ type: 'fluid', id: 'balanced', volumeMl: 1000, overMin: 15 });
+  s.advance(1800);
+  assert.ok(s.errors.some((e) => e.id === 'crystalloidInEdema'), 'Kristalloide im kardialen Lungenödem sind ein schwerer Fehler');
+  assert.ok(s.edema.lap > 24, `Füllungsdruck ${s.edema.lap.toFixed(0)} – Volumen muss ihn anheben`);
+});
+
+test('Lungenödem: Kardioversion nur bei Instabilität, nur synchronisiert', () => {
+  const unsync = oedem(3);
+  unsync.apply({ type: 'cardiovert', sync: false });
+  unsync.advance(120);
+  assert.ok(unsync.errors.some((e) => e.id === 'unsynchronizedCardioversion'), 'Unsynchronisierter Schock bei VHF ist ein schwerer Fehler');
+
+  // Instabiles Vorhofflimmern: Kardioversion ist indiziert (ESC AF 2024, Klasse I C) und kann gelingen.
+  let gelungen = 0;
+  for (const seed of [1, 3, 5, 7, 11, 13]) {
+    const s = oedem(3, { seed });
+    s.apply({ type: 'setVentilator', mode: 'NIV', nivMode: 'CPAP', peep: 10, fio2: 0.6 });
+    s.advance(300);
+    s.apply({ type: 'drug', id: 'ketamine', doseMgPerKg: 0.5 });
+    s.advance(60);
+    s.apply({ type: 'cardiovert', sync: true });
+    s.advance(120);
+    if (s.rhythm.kind === 'sinus') gelungen += 1;
+    assert.ok(!s.errors.some((e) => e.id === 'cardioversionWhenStable'), 'Bei Instabilität ist die Kardioversion kein Fehler');
+  }
+  assert.ok(gelungen >= 2, `Kardioversion gelingt zu selten (${gelungen} von 6)`);
+});
+
+test('Rhythmus- und Ödemmodul bleiben in den übrigen Szenarien aus', () => {
+  for (const id of ['sepsis_ards', 'copd_hypercapnia', 'polytrauma_shock', 'vf_acs', 'dka_intubationsfalle']) {
+    const s = new Simulation(id, 2, { seed: 3, access: 'pvk' });
+    assert.ok(!s.p.rhythmModel, `${id} darf das Rhythmusmodul nicht aktivieren`);
+    assert.ok(!s.p.edemaModel, `${id} darf das Ödemmodul nicht aktivieren`);
+    s.advance(300);
+    assert.equal(s.rhythm.svFactor, 1, `${id}: Schlagvolumenfaktor muss neutral bleiben`);
+    assert.equal(s.rhythm.pulseDeficit, 0, `${id}: kein Pulsdefizit ohne Rhythmusmodul`);
+    assert.ok(s.apply({ type: 'cardiovert', sync: true }).ok === false, `${id}: Kardioversion ohne Rhythmusmodell nicht möglich`);
+    assert.ok(s.apply({ type: 'med', id: 'nitroglycerin_iv', dose: 2 }).ok !== undefined);
+  }
+});

@@ -14,6 +14,7 @@ export const DRUG_GROUPS = [
   { id: 'lytes', label: 'Elektrolyte' },
   { id: 'metab', label: 'Stoffwechsel (Insulin, Puffer)' },
   { id: 'acs', label: 'Antithrombotika (ACS)' },
+  { id: 'cardio', label: 'Vorlastsenkung / Diurese' },
 ];
 
 export const DRUG_CATALOG = [
@@ -136,6 +137,15 @@ export const DRUG_CATALOG = [
     prep: '8,4 % = 1 mmol/ml; verdünnt über 30 min, nie als Bolus', onset: 'während der Infusion',
     info: 'Bei Ketoazidose nicht routinemäßig empfohlen (Konsensus 2024). Natriumzufuhr ohne Chlorid hebt das Bikarbonat; das gepufferte H+ wird zu CO2 und muss abgeatmet werden.',
     model: 'Anstieg HCO3 und Natrium um je ca. 1 mmol/l je 14 mmol bei 70 kg (Verteilungsvolumen 0,2 l/kg); zusätzlich CO2-Anfall von ca. 11 ml je mmol über wenige Minuten (Kalibrierung).' },
+  // --- Vorlastsenkung und Diurese (Lungenödemmodul)
+  { id: 'nitroglycerin_iv', group: 'cardio', name: 'Glyceroltrinitrat (Perfusor)', route: 'i. v. Dauerinfusion', unit: 'mg/h', std: 2, min: 0, max: 8, step: 0.5,
+    prep: 'z. B. 50 mg auf 50 ml = 1 mg/ml', onset: 'Minuten, kurze Halbwertszeit',
+    info: 'Vorlastsenkung. Beim akuten kardialen Lungenödem mit hypertensivem Notfall nennt die DGK Master Pocket-Leitlinie Akutversorgung 2026/2027 (S. 71, Grundlage ESC/ESH 2018, Tabelle 25) Nitroglycerin i. v. 2–8 mg/h zusammen mit einem Schleifendiuretikum. Im Lungenödem-Algorithmus derselben Leitlinie (S. 20) sind Vasodilatatoren erst ab systolisch ≥ 110 mmHg vorgesehen (Empfehlungsgrad IIb); darunter nicht. 0 mg/h stoppt die Infusion.',
+    model: 'Senkt den linksatrialen Füllungsdruck um bis zu lapNitrate mmHg (szenarioabhängig) und den venösen Rückstrom; Zeitkonstanten sind Lehrkalibrierung.' },
+  { id: 'furosemide_iv', group: 'cardio', name: 'Furosemid', route: 'i. v. Bolus', unit: 'mg', std: 40, min: 10, max: 120, step: 10,
+    prep: 'unverdünnt oder in 100 ml NaCl 0,9 %', onset: 'Diurese nach ca. 10–20 min',
+    info: 'Schleifendiuretikum, beim Lungenödem Empfehlungsgrad I in jedem Ast des Algorithmus (DGK Master Pocket-Leitlinie Akutversorgung 2026/2027, S. 20). Die Dosis richtet sich nach Vormedikation und Nierenfunktion; der Simulator gibt KEINE Dosisempfehlung, die Zahl im Feld ist nur die Eingabegröße des Modells.',
+    model: 'Senkt den linksatrialen Füllungsdruck um bis zu lapDiuretic mmHg mit Wirkbeginn nach ca. 15 min; Höhe und Zeitverlauf sind Lehrkalibrierung, keine Dosis-Wirkungs-Beziehung aus der Literatur.' },
 ];
 
 export const drugById = (id) => DRUG_CATALOG.find((d) => d.id === id);
