@@ -2,7 +2,7 @@
 // Lehr- und Lernsoftware. Keine Patientendaten, keine Entscheidungshilfe für reale Patienten.
 // Alles lokal: Profil, Logbuch und Freischaltungen liegen im Browser der Person.
 
-export const APP_VERSION = '0.4.6';
+export const APP_VERSION = '0.4.7';
 // Testphase: alle eingebauten Module ohne Lizenz nutzbar (für Kollegen-Feedback). Vor Verkauf auf false.
 export const PROTOTYPE_OPEN = true;
 export const STORAGE_KEY = 'em-hub-v1';
@@ -61,7 +61,7 @@ export const MODULES = [
   { id: 'master-sono', title: 'Master of Sono', sub: 'eFAST, fokussierte Echo, Lungensono', kind: 'master', patches: ['sono'], status: 'konzept', license: 'master' },
   { id: 'master-triage', title: 'Master of Triage', sub: 'Ersteinschätzung und MANV-Sichtung', kind: 'master', patches: ['triage'], status: 'konzept', license: 'master' },
   { id: 'blind-spot', title: 'BLIND SPOT', sub: 'Patientensicherheit und CRM', kind: 'master', patches: ['crm'], status: 'geplant', license: 'master' },
-  { id: 'fall-05', host: 'bga-trainer', hostNote: 'Fallübung zu Lektion 2 (Anionenlücke, Delta-Ratio, Natriumkorrektur)', title: 'Fall 5: Diabetische Ketoazidose mit Intubationsfalle', sub: 'Fallmodul (Lern- und Rechenmodul, keine Simulation): Blood Gas, Airway, Air und Cor an einer Patientin', kind: 'fall', case: 'fall5-dka', patches: ['air', 'bga', 'cor'], status: 'prototyp', version: '0.2', license: 'master', path: 'modules/fall-05/index.html' },
+  { id: 'fall-05', host: 'bga-trainer', hostNote: 'Fallübung zu Lektion 3 und 5 (Anionenlücke, Delta-Ratio, Natriumkorrektur)', title: 'Fall 5: Diabetische Ketoazidose mit Intubationsfalle', sub: 'Fallmodul (Lern- und Rechenmodul, keine Simulation): Blood Gas, Airway, Air und Cor an einer Patientin', kind: 'fall', case: 'fall5-dka', patches: ['air', 'bga', 'cor'], status: 'prototyp', version: '0.2', license: 'master', path: 'modules/fall-05/index.html' },
   { id: 'akronymus', title: 'Akronymus Medicus', sub: 'Merkhilfen der Notaufnahme', kind: 'master', patches: ['basis'], status: 'prototyp', license: 'master' },
 ];
 
