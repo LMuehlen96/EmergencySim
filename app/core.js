@@ -2,7 +2,7 @@
 // Lehr- und Lernsoftware. Keine Patientendaten, keine Entscheidungshilfe für reale Patienten.
 // Alles lokal: Profil, Logbuch und Freischaltungen liegen im Browser der Person.
 
-export const APP_VERSION = '0.4.4';
+export const APP_VERSION = '0.4.5';
 // Testphase: alle eingebauten Module ohne Lizenz nutzbar (für Kollegen-Feedback). Vor Verkauf auf false.
 export const PROTOTYPE_OPEN = true;
 export const STORAGE_KEY = 'em-hub-v1';
@@ -98,8 +98,11 @@ export const CASES = [
   { id: 'copd_hypercapnia', title: 'COPD-Exazerbation mit Hyperkapnie', patches: ['air', 'bga'], where: 'emergencysim', sim: true },
   { id: 'polytrauma_shock', title: 'Polytrauma mit hämorrhagischem Schock', patches: ['bleed', 'access', 'flow'], where: 'emergencysim', sim: true },
   { id: 'vf_acs', title: 'Kammerflimmern bei ACS', patches: ['rea', 'cor'], where: 'emergencysim', sim: true },
-  { id: 'dka_intubationsfalle', title: 'Fall 5: Ketoazidose – Simulation (Intubationsfalle)', patches: ['air', 'bga', 'flow'], where: 'emergencysim', sim: true },
-  { id: 'fall5-dka', title: 'Fall 5: Ketoazidose – Lernmodul (Rechenwege und Quellen)', patches: ['air', 'bga', 'cor'], where: 'modul', module: 'fall-05' },
+  // Fall 5 hat zwei Zugaenge (Simulation und Lernmodul) und steht deshalb auf EINER Karte:
+  // gleiches `group`. Beide Eintraege bleiben einzeln bestehen, weil die Ergebnisse unter
+  // verschiedenen Ids gemeldet werden (em-sim bzw. em-case) und im Logbuch so auftauchen.
+  { id: 'dka_intubationsfalle', group: 'fall5', title: 'Fall 5: Diabetische Ketoazidose mit Intubationsfalle', patches: ['air', 'bga', 'flow'], where: 'emergencysim', sim: true },
+  { id: 'fall5-dka', group: 'fall5', title: 'Fall 5: Ketoazidose – Lernmodul (Rechenwege und Quellen)', patches: ['air', 'bga', 'cor'], where: 'modul', module: 'fall-05' },
   { id: 'lungenoedem_tachyarrhythmie', title: 'Fall 6: Kardiales Lungenödem bei Tachyarrhythmie', patches: ['air', 'cor', 'bga'], where: 'emergencysim', sim: true },
 ];
 

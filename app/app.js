@@ -102,6 +102,17 @@ function phaseIndex(e) {
 }
 
 // ---------- Ansichten ----------
+function caseGroups() {
+  const out = [];
+  for (const c of C.CASES) {
+    const key = c.group || c.id;
+    let g = out.find((x) => x.key === key);
+    if (!g) { g = { key, items: [] }; out.push(g); }
+    g.items.push(c);
+  }
+  return out;
+}
+
 const VIEWS = {
   start() {
     const sts = C.PATCHES.map((p) => [p, C.patchStatus(S.achievements, p.id, today(), S.settings.validityMonths)]);
@@ -146,9 +157,16 @@ const VIEWS = {
     const res = S.simResults.slice().reverse().slice(0, 12);
     const title = (id) => C.CASES.find((c) => c.id === id)?.title || id;
     return `<h1>Fälle & Simulator</h1><p>Fallbeispiele verbinden die Masters mit dem Physiologie-Simulator oder laufen als eigenes Fallmodul. Ein gelöster Fall wird hier festgehalten; für Expert braucht er zusätzlich die Bestätigung eines Teachers.</p>
-      <div class="grid">${C.CASES.map((c) => `<article class="card"><span class="badge ${c.sim ? 'live' : ''}">${c.sim ? 'EmergencySim' : { entwurf: 'Fallentwurf 0.1', 'in-arbeit': 'in Arbeit', modul: 'Fallmodul' }[c.where]}</span><h3>${esc(c.title)}</h3>
-      <div class="muted">${c.patches.map((id) => esc(patch(id).name)).join(' · ') || 'Patch-Zuordnung folgt'}</div>
-      ${c.module ? `<div class="act"><a class="btn pri" href="#modul-${c.module}">Fall öffnen</a></div>` : ''}${c.sim ? `<div class="act">${[1, 2, 3, 4].map((l) => `<a class="btn ${l === 2 ? 'pri' : ''}" href="#sim-${c.id}-${l}" aria-label="Schweregrad ${l} starten">Schweregrad ${l}</a>`).join('')}</div>` : ''}</article>`).join('')}</div>
+      <div class="grid">${caseGroups().map((g) => {
+        const sim = g.items.find((c) => c.sim), mod = g.items.find((c) => c.module), head = sim || g.items[0];
+        const pats = [...new Set(g.items.flatMap((c) => c.patches))];
+        const badge = sim && mod ? 'EmergencySim + Fallmodul' : sim ? 'EmergencySim' : { entwurf: 'Fallentwurf 0.1', 'in-arbeit': 'in Arbeit', modul: 'Fallmodul' }[head.where];
+        return `<article class="card"><span class="badge ${sim ? 'live' : ''}">${badge}</span><h3>${esc(head.title)}</h3>
+      <div class="muted">${pats.map((id) => esc(patch(id).name)).join(' · ') || 'Patch-Zuordnung folgt'}</div>
+      ${sim ? `<div class="act"><span class="muted">Simulation:</span> ${[1, 2, 3, 4].map((l) => `<a class="btn ${l === 2 ? 'pri' : ''}" href="#sim-${sim.id}-${l}" aria-label="Schweregrad ${l} starten">Schweregrad ${l}</a>`).join('')}</div>` : ''}
+      ${mod ? `<div class="act">${sim ? '<span class="muted">Ohne Simulation:</span> ' : ''}<a class="btn ${sim ? '' : 'pri'}" href="#modul-${mod.module}">${sim ? 'Rechenwege &amp; Quellen' : 'Fall öffnen'}</a></div>` : ''}
+      ${sim && mod ? '<div class="muted" style="margin-top:6px">Dieselbe Patientin: der Simulator als Fall am Bett, das Lernmodul mit den Rechenwegen und Quellen dahinter.</div>' : ''}</article>`;
+      }).join('')}</div>
       <h2 style="margin-top:22px">Deine letzten Fälle</h2>
       ${res.length ? `<table class="stack"><thead><tr><th>Fall</th><th>Schweregrad</th><th>Ergebnis</th><th>Punkte</th><th>Datum</th></tr></thead><tbody>${res.map((r) => `<tr><td>${esc(title(r.scenario))}</td><td>${r.level ?? 'Fallmodul'}</td><td>${r.status === 'solved' ? '✓ gelöst' : 'nicht gelöst'}</td><td>${r.score ?? '–'}</td><td>${fmt(r.at.slice(0, 10))}</td></tr>`).join('')}</tbody></table>` : '<div class="note">Noch kein Fall abgeschlossen. Starte einen Fall, das Ergebnis erscheint nach dem Debriefing hier.</div>'}`;
   },
