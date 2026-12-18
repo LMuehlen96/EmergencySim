@@ -88,7 +88,16 @@ function moduleCard(m) {
   else if (a.locked) act = `<a class="btn" href="#lizenz">Freischalten</a>`;
   return `<article class="card"><div><span class="badge ${a.locked ? 'lock' : m.status}">${a.locked ? 'gesperrt' : C.STATUS_LABEL[m.status]}${m.version ? ' ' + esc(m.version) : ''}</span></div>
     <h3>${esc(m.title)}</h3><div class="sub">${esc(m.sub)}</div><div class="muted">Patch: ${ps}</div>${m.level1 ? `<div class="muted">Starter: ${esc(m.level1)}</div>` : ''}
-    ${!a.ok && !a.locked ? `<div class="muted">${esc(a.reason)}</div>` : ''}<div class="act">${act}</div></article>`;
+    ${!a.ok && !a.locked ? `<div class="muted">${esc(a.reason)}</div>` : ''}<div class="act">${act}</div>${hostedCases(m, a)}</article>`;
+}
+// Fallmodule, die fachlich zu diesem Master gehoeren (MODULES-Feld `host`), erscheinen
+// unter der Master-Karte und nicht als eigener Master. Der Fall selbst steht weiterhin
+// im Reiter "Faelle"; hier ist der Zugang an der Stelle, an der das Thema unterrichtet wird.
+function hostedCases(m, a) {
+  if (m.kind !== 'master' || !a.ok) return '';
+  const hosted = C.MODULES.filter((x) => x.host === m.id && x.path);
+  if (!hosted.length) return '';
+  return `<div class="modskills"><span class="muted">Fallübung:</span> ${hosted.map((x) => `<a class="btn" href="#modul-${x.id}">${esc(x.title)}</a>${x.hostNote ? `<div class="muted">${esc(x.hostNote)}</div>` : ''}`).join(' ')}</div>`;
 }
 function entryFor(skillId) { return S.log.find((e) => e.skillId === skillId && e.state !== 'freigegeben') || S.log.filter((e) => e.skillId === skillId).pop(); }
 function phaseIndex(e) {
@@ -293,7 +302,7 @@ function onWhere(msg) {
 }
 // Querverweis aus einem Modul: Zielmodul an der genannten Station öffnen
 function onLink(msg) {
-  const ALIAS = { bga: 'bga-trainer', 'master-bga': 'bga-trainer', 'master-blood-gas': 'bga-trainer', lab: 'labor', 'master-lab': 'labor', sim: 'emergencysim', bleeding: 'master-bleed', bleed: 'master-bleed' };
+  const ALIAS = { bga: 'bga-trainer', 'master-bga': 'bga-trainer', 'master-blood-gas': 'bga-trainer', lab: 'labor', 'master-lab': 'labor', sim: 'emergencysim', bleeding: 'master-bleed', bleed: 'master-bleed', fall5: 'fall-05', 'fall5-dka': 'fall-05' };
   const id = ALIAS[msg.module] || String(msg.module || '');
   if (id === 'skill' || id === 'skills') { location.hash = '#skills'; return; }
   const m = C.MODULES.find((x) => x.id === id || x.id === 'master-' + id);
