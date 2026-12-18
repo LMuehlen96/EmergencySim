@@ -9,12 +9,15 @@ Trainingssimulator für Notfall- und Intensivmedizin: Atemmechanik, Gasaustausch
 - **Offline:** [`dist/index.html`](dist/index.html) → „Download raw file“ → Datei im Browser öffnen.
 
 
+## Gesamt-App EmergencyMasters (Prototyp)
+In `app/` liegt ein klickbarer Prototyp der Gesamt-App: Kompetenzprofil mit Patches, Masters-Katalog, Skilltraining mit mentaler Simulation, Logbuch mit Teacher-Freigabe, Team-Übersicht für die Leitung und Freischaltung (Demo-Schlüssel). Alles lokal im Browser, offlinefähig (PWA). Online unter https://lmuehlen96.github.io/EmergencySim/app/. Architektur und offene Entscheidungen: [`docs/APP-ARCHITEKTUR.md`](docs/APP-ARCHITEKTUR.md).
+
 ## Feedback
 Im Simulator oben rechts **„Feedback“** – das öffnet ein vorausgefülltes GitHub-Formular mit Fallkontext (oder „Text kopieren“ für Tester ohne GitHub-Konto). Ablauf und Prioritäten: [TESTING.md](TESTING.md).
 
 ## Entwicklung
 - `src/` – Engine (`engine.js`), Grundgleichungen (`physiology.js`), Szenarien (`scenarios.js`), Schwierigkeitsstufen (`difficulty.js`), VF-Bibliothek (`vflibrary.js`)
-- `test/` – Plausibilitäts- und Regressionstests: `node --test test/engine.test.mjs` (Node ≥ 20)
+- `test/` – Plausibilitäts- und Regressionstests: `node --test test/engine.test.mjs`, Gesamt-App: `node --test test/app-core.test.mjs` (Node ≥ 20)
 - `tools/` – Audits: `audit.mjs` (Referenzbereiche), `curves.mjs` (Beatmungskurven), `calib.mjs`, `cpapcompare.mjs`, `hemorrhage.mjs`
 - `demo/template.html` + `node build.mjs` → `dist/index.html`
 - Jeder Push auf `main` testet, baut und veröffentlicht automatisch (GitHub Actions → GitHub Pages).

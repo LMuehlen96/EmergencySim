@@ -19,10 +19,11 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: node --test test/engine.test.mjs
+      - run: node --test test/app-core.test.mjs
       - run: node build.mjs
       - name: Prüfen, ob dist/index.html aktuell ist
         run: git diff --exit-code dist/index.html || (echo "dist/index.html ist veraltet – bitte lokal node build.mjs ausführen und mitcommitten" && exit 1)
-      - run: mkdir -p site && cp dist/index.html site/index.html && cp docs/MODELL.md site/ && touch site/.nojekyll
+      - run: mkdir -p site && cp dist/index.html site/index.html && cp docs/MODELL.md site/ && cp -r app site/app && touch site/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request'
         with: { path: site }
