@@ -1436,6 +1436,25 @@ test('Lungenödem: Kardioversion nur bei Instabilität, nur synchronisiert', () 
   assert.ok(!stabil._cardioversionIndicated(), 'Nach Stabilisierung entfällt die Indikation');
 });
 
+test('Lungenödem: Vasodilatator unterhalb der Schwelle von 110 mmHg wird gewertet', () => {
+  // DGK Master Pocket-Leitlinie Akutversorgung 2026/2027, S. 20: Vasodilatatoren erst ab
+  // systolisch 110 mmHg (IIb). Schweregrad 1 startet mit 132 mmHg, Schweregrad 2 mit 106.
+  const lauf = (lvl, stoppNach = null) => {
+    const s = new Simulation('lungenoedem_tachyarrhythmie', lvl, { seed: 7, access: 'pvk' });
+    assert.ok(s.apply({ type: 'med', id: 'nitroglycerin_iv', dose: 2 }).ok);
+    if (stoppNach !== null) { s.advance(stoppNach); s.apply({ type: 'med', id: 'nitroglycerin_iv', dose: 0 }); }
+    s.advance(300);
+    return s.errors.map((e) => e.id);
+  };
+  assert.ok(!lauf(1).includes('vasodilatorBelowThreshold'), 'Grad 1 liegt über 110 mmHg: kein Fehler');
+  assert.ok(lauf(2).includes('vasodilatorBelowThreshold'), 'Grad 2 liegt unter 110 mmHg: Fehler');
+  assert.ok(lauf(3).includes('vasodilatorBelowThreshold'), 'Grad 3 liegt unter 110 mmHg: Fehler');
+  assert.ok(!lauf(2, 60).includes('vasodilatorBelowThreshold'), 'nach 60 s gestoppt: noch kein Fehler');
+  // Der Hinweistext nennt die Schwelle schon bei der Gabe.
+  const s = new Simulation('lungenoedem_tachyarrhythmie', 2, { seed: 7, access: 'pvk' });
+  assert.match(s.apply({ type: 'med', id: 'nitroglycerin_iv', dose: 2 }).message, /110 mmHg/);
+});
+
 test('Rhythmus- und Ödemmodul bleiben in den übrigen Szenarien aus', () => {
   for (const id of ['sepsis_ards', 'copd_hypercapnia', 'polytrauma_shock', 'vf_acs', 'dka_intubationsfalle']) {
     const s = new Simulation(id, 2, { seed: 3, access: 'pvk' });

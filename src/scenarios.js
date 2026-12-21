@@ -865,7 +865,7 @@ export const SCENARIOS = {
         { id: 'abg', label: 'Blutgasanalyse', action: 'abg' },
         { id: 'ecg12', label: '12-Kanal-EKG (Rhythmus und Ischämiezeichen)', action: 'ecg12' },
       ],
-      criticalErrors: ['cardioversionWhenStable', 'unsynchronizedCardioversion', 'oxygenOnlyDespiteFailure', 'crystalloidInEdema', 'severeHypoxemia', 'sustainedHypotension', 'intubationWithoutPreox', 'paralysisWithoutHypnosis', 'apneaUnventilated', 'injuriousVentilation'],
+      criticalErrors: ['cardioversionWhenStable', 'unsynchronizedCardioversion', 'oxygenOnlyDespiteFailure', 'crystalloidInEdema', 'vasodilatorBelowThreshold', 'severeHypoxemia', 'sustainedHypotension', 'intubationWithoutPreox', 'paralysisWithoutHypnosis', 'apneaUnventilated', 'injuriousVentilation'],
     },
     goals: [
       'Oxygenierung und Atemarbeit zuerst: Überdruck vor Tubus, Sauerstoff nach Zielbereich',

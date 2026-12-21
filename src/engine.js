@@ -141,6 +141,7 @@ export const CRITICAL_ERRORS = {
   cardioversionWhenStable: { label: 'Kardioversion ohne Zeichen der Lebensgefahr', why: 'Der ERC/GRC-Algorithmus für Peri-Arrest-Tachykardien 2025 gilt ausdrücklich nicht für Sinustachykardien: Die Frequenz ist dort Folge und nicht Ursache, behandelt wird die Ursache. Bei Vorhofflimmern ist die elektrische Kardioversion bei akuter oder progredienter hämodynamischer Instabilität vorgesehen (ESC Vorhofflimmern 2024, Klasse I C) – ohne solche Zeichen nicht.' },
   unsynchronizedCardioversion: { label: 'Unsynchronisierter Schock beim Patienten mit Kreislauf', why: 'Beim Patienten mit Kreislauf wird der Schock auf die R-Zacke synchronisiert. Ein Schock in die vulnerable Phase kann Kammerflimmern auslösen. Ablauf und Energien lehrt der Master of Cor.' },
   oxygenOnlyDespiteFailure: { label: 'Nur Sauerstoff trotz schwerer Oxygenierungsstörung', why: 'Beim kardialen Lungenödem bessert nicht-invasive Überdruckbeatmung Atemnot, Herzfrequenz, Azidose und Hyperkapnie schneller als alleinige Sauerstofftherapie (3CPO, 1 069 Patienten; Sterblichkeit nach 7 Tagen unverändert). Bei Shunt hebt mehr FiO2 die Sättigung kaum – nötig ist Überdruck.' },
+  vasodilatorBelowThreshold: { label: 'Vasodilatator unterhalb der Algorithmus-Schwelle', why: 'Im Lungenödem-Algorithmus der DGK Master Pocket-Leitlinie Akutversorgung 2026/2027 (S. 20) sind Vasodilatatoren erst ab systolisch 110 mmHg vorgesehen (Empfehlungsgrad IIb); darunter führt die Vorlastsenkung zum Druckabfall, ohne die Oxygenierung zu verbessern — dafür wirkt der Überdruck (CPAP). Die Schwelle stammt aus der Leitlinie; dass die Gabe darunter als schwerer Fehler gewertet wird, ist eine didaktische Festlegung dieses Projekts.' },
   crystalloidInEdema: { label: 'Kristalloid beim Lungenödem', why: 'Beim hydrostatischen Lungenödem erhöht jede Volumenzufuhr den Füllungsdruck und damit das Lungenwasser. Die Grenze von 500 ml ist eine Projektfestlegung und keine Leitlinienangabe.' },
   glucoseWithoutDextrose: { label: 'Glukose unter 13,9 mmol/l ohne Glukosezufuhr', why: 'Der Konsensus 2024 verlangt ab Glukose unter 13,9 mmol/l eine Glukoseinfusion (5–10 %) und Insulin 0,05 U/kg/h, damit die Ketose weiter behandelt werden kann, ohne eine Hypoglykämie auszulösen.' },
 };
@@ -2405,6 +2406,10 @@ export class Simulation {
     if (this.drugs.crystalloidTotal > 2.0) this._recordError('crystalloidExcess', `${(this.drugs.crystalloidTotal * 1000).toFixed(0)} ml Kristalloid`);
     if (this.p.edemaModel) {
       // Projektfestlegung (Fall 6, Abschnitt 6.3): mehr als 500 ml Kristalloid beim Lungenödem
+      // Laufende Nitratinfusion unterhalb der Schwelle des Algorithmus (systolisch 110 mmHg).
+      // Zwischen 110 und dem Start steht nur der Hinweistext; wer die Infusion trotz des
+      // Hinweises laufen lässt, bekommt nach zwei Minuten den schweren Fehler.
+      this._errorTimer('vasodilatorBelowThreshold', (this.drugs.nitroglycerin?.rate ?? 0) > 0 && this.circ.sys < 110, 120, 'Glyceroltrinitrat bei systolisch < 110 mmHg');
       if ((this.drugs.crystalloidTotal ?? 0) > 0.5) this._recordError('crystalloidInEdema', `${((this.drugs.crystalloidTotal ?? 0) * 1000).toFixed(0)} ml Kristalloid bei Lungenödem`);
       // Nur Sauerstoff trotz schwerer Oxygenierungsstörung und steigender Atemarbeit: 3CPO belegt die
       // schnellere Besserung unter Überdruck, die Zeitgrenze von 10 min ist Lehrkalibrierung.

@@ -2,7 +2,7 @@
 // Lehr- und Lernsoftware. Keine Patientendaten, keine Entscheidungshilfe für reale Patienten.
 // Alles lokal: Profil, Logbuch und Freischaltungen liegen im Browser der Person.
 
-export const APP_VERSION = '0.4.7';
+export const APP_VERSION = '0.4.8';
 // Testphase: alle eingebauten Module ohne Lizenz nutzbar (für Kollegen-Feedback). Vor Verkauf auf false.
 export const PROTOTYPE_OPEN = true;
 export const STORAGE_KEY = 'em-hub-v1';
@@ -62,6 +62,7 @@ export const MODULES = [
   { id: 'master-triage', title: 'Master of Triage', sub: 'Ersteinschätzung und MANV-Sichtung', kind: 'master', patches: ['triage'], status: 'konzept', license: 'master' },
   { id: 'blind-spot', title: 'BLIND SPOT', sub: 'Patientensicherheit und CRM', kind: 'master', patches: ['crm'], status: 'geplant', license: 'master' },
   { id: 'fall-05', host: 'bga-trainer', hostNote: 'Fallübung zu Lektion 3 und 5 (Anionenlücke, Delta-Ratio, Natriumkorrektur)', title: 'Fall 5: Diabetische Ketoazidose mit Intubationsfalle', sub: 'Fallmodul (Lern- und Rechenmodul, keine Simulation): Blood Gas, Airway, Air und Cor an einer Patientin', kind: 'fall', case: 'fall5-dka', patches: ['air', 'bga', 'cor'], status: 'prototyp', version: '0.2', license: 'master', path: 'modules/fall-05/index.html' },
+  { id: 'fall-06', host: 'master-cor', hostNote: 'Fallübung zur Rhythmusentscheidung und zum kardialen Lungenödem', title: 'Fall 6: Kardiales Lungenödem bei Tachyarrhythmie', sub: 'Fallmodul (Lern- und Rechenmodul, keine Simulation): Cor, Air, Airway und Blood Gas an einer Patientin', kind: 'fall', case: 'fall6-lungenoedem', patches: ['air', 'bga', 'cor'], status: 'prototyp', version: '0.1', license: 'master', path: 'modules/fall-06/index.html' },
   { id: 'akronymus', title: 'Akronymus Medicus', sub: 'Merkhilfen der Notaufnahme', kind: 'master', patches: ['basis'], status: 'prototyp', license: 'master' },
 ];
 
@@ -103,7 +104,8 @@ export const CASES = [
   // verschiedenen Ids gemeldet werden (em-sim bzw. em-case) und im Logbuch so auftauchen.
   { id: 'dka_intubationsfalle', group: 'fall5', title: 'Fall 5: Diabetische Ketoazidose mit Intubationsfalle', patches: ['air', 'bga', 'flow'], where: 'emergencysim', sim: true },
   { id: 'fall5-dka', group: 'fall5', title: 'Fall 5: Ketoazidose – Lernmodul (Rechenwege und Quellen)', patches: ['air', 'bga', 'cor'], where: 'modul', module: 'fall-05' },
-  { id: 'lungenoedem_tachyarrhythmie', title: 'Fall 6: Kardiales Lungenödem bei Tachyarrhythmie', patches: ['air', 'cor', 'bga'], where: 'emergencysim', sim: true },
+  { id: 'lungenoedem_tachyarrhythmie', group: 'fall6', title: 'Fall 6: Kardiales Lungenödem bei Tachyarrhythmie', patches: ['air', 'cor', 'bga'], where: 'emergencysim', sim: true },
+  { id: 'fall6-lungenoedem', group: 'fall6', title: 'Fall 6: Lungenödem – Lernmodul (Rechenwege und Quellen)', patches: ['air', 'bga', 'cor'], where: 'modul', module: 'fall-06' },
 ];
 
 // ---------- Freischaltung ----------

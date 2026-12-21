@@ -302,7 +302,7 @@ function onWhere(msg) {
 }
 // Querverweis aus einem Modul: Zielmodul an der genannten Station öffnen
 function onLink(msg) {
-  const ALIAS = { bga: 'bga-trainer', 'master-bga': 'bga-trainer', 'master-blood-gas': 'bga-trainer', lab: 'labor', 'master-lab': 'labor', sim: 'emergencysim', bleeding: 'master-bleed', bleed: 'master-bleed', fall5: 'fall-05', 'fall5-dka': 'fall-05' };
+  const ALIAS = { bga: 'bga-trainer', 'master-bga': 'bga-trainer', 'master-blood-gas': 'bga-trainer', lab: 'labor', 'master-lab': 'labor', sim: 'emergencysim', bleeding: 'master-bleed', bleed: 'master-bleed', fall5: 'fall-05', 'fall5-dka': 'fall-05', fall6: 'fall-06', 'fall6-lungenoedem': 'fall-06' };
   const id = ALIAS[msg.module] || String(msg.module || '');
   if (id === 'skill' || id === 'skills') { location.hash = '#skills'; return; }
   const m = C.MODULES.find((x) => x.id === id || x.id === 'master-' + id);
