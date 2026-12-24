@@ -283,7 +283,8 @@ function moduleFrame(kind, arg) {
     src = m && m.path && m.path + (r.inner ? '#' + r.inner : '');
   }
   if (!m || !src || !C.canAccess(m, S.entitlements, today()).ok) return `<p>Modul nicht verfügbar. <a href="#masters">Zurück</a></p>`;
-  return `<div class="modbar"><a class="btn" href="${kind === 'sim' || m.kind === 'fall' ? '#faelle' : '#masters'}" id="modBack">← Zurück</a><b>${esc(m.title)}</b><span class="muted">${esc(m.sub)}</span><a class="btn" href="${esc(src)}" target="_blank" rel="noopener">Eigenes Fenster</a></div>
+  const mpc = m.patches && m.patches.length ? patch(m.patches[0]).color : 'var(--acc)';
+  return `<div class="modbar" style="--pc:${mpc}"><a class="btn" href="${kind === 'sim' || m.kind === 'fall' ? '#faelle' : '#masters'}" id="modBack">← Zurück</a><b>${esc(m.title)}</b><span class="muted">${esc(m.sub)}</span><a class="btn" href="${esc(src)}" target="_blank" rel="noopener">Eigenes Fenster</a></div>
     ${kind === 'sim' ? `<div class="modskills"><span class="muted">Weitere Fälle außerhalb des Simulators:</span> ${C.CASES.filter((c) => !c.sim).map((c) => c.module ? `<a class="btn pri" href="#modul-${c.module}">${esc(c.title)} (Fallmodul)</a>` : `<span class="muted">${esc(c.title)}: in Arbeit</span>`).join(' ')}</div>` : ''}
     ${(() => { const sk = kind === 'sim' ? [] : C.skillsForModule(m); return sk.length ? `<div class="modskills"><span class="muted">Skilltraining zu diesem Modul:</span> ${sk.map((x) => `<a class="btn" href="#skills-skill-${x.id}" data-from="${esc(m.title)}">${esc(x.title)}</a>`).join(' ')}</div>` : ''; })()}
     <iframe class="modframe" id="modFrame" src="${esc(src)}" title="${esc(m.title)}" allow="fullscreen"></iframe>`;
