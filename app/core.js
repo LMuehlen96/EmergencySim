@@ -2,7 +2,7 @@
 // Lehr- und Lernsoftware. Keine Patientendaten, keine Entscheidungshilfe für reale Patienten.
 // Alles lokal: Profil, Logbuch und Freischaltungen liegen im Browser der Person.
 
-export const APP_VERSION = '0.4.15';
+export const APP_VERSION = '0.5.0';
 // Testphase: alle eingebauten Module ohne Lizenz nutzbar (für Kollegen-Feedback). Vor Verkauf auf false.
 export const PROTOTYPE_OPEN = true;
 export const STORAGE_KEY = 'em-hub-v1';
@@ -31,7 +31,7 @@ export const PATCHES = [
   { id: 'bleed', name: 'Massive Blutung', color: '#e0483e' },
   { id: 'access', name: 'Gefäßzugänge', color: '#6ab7ff' },
   { id: 'flow', name: 'Schock & Kreislauf', color: '#F97366' },
-  { id: 'sono', name: 'Sonografie', color: '#b8c7d3' },
+  { id: 'sono', name: 'Sonografie', color: '#7fd4c1' },
   { id: 'triage', name: 'Triage', color: '#d4881c' },
   { id: 'team', name: 'Teamführung & Schockraum', color: '#8fd3a8' },
   { id: 'crm', name: 'Patientensicherheit & CRM', color: '#c9a3ff' },

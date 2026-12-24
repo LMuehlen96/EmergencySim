@@ -1,4 +1,5 @@
-:root{color-scheme:light dark;--bg:light-dark(#eef1f3,#0d1114);--card:light-dark(#ffffff,#151b20);--ink:light-dark(#141a1f,#e3e8ec);--mut:light-dark(#5b6670,#8f9aa3);--line:light-dark(#d5dbe0,#26303a);--acc:light-dark(#0b6e8a,#4cc3e0);--coral:#F97366;--warn:#e0483e;--ok:light-dark(#1d8a4a,#3be37a);--mon:#04070a}
+@font-face{font-family:"Barlow Condensed";font-style:normal;font-weight:500 700;font-display:swap;src:url(schrift/barlow-condensed.woff2) format("woff2")}
+:root{color-scheme:light dark;--s1:4px;--s2:8px;--s3:14px;--s4:22px;--s5:34px;--s6:52px;--r-ctl:8px;--r-card:12px;--r-big:16px;--bg:light-dark(#eef1f3,#0d1114);--card:light-dark(#ffffff,#151b20);--ink:light-dark(#141a1f,#e3e8ec);--mut:light-dark(#5b6670,#8f9aa3);--line:light-dark(#d5dbe0,#26303a);--acc:light-dark(#0b6e8a,#4cc3e0);--coral:#F97366;--warn:#e0483e;--ok:light-dark(#1d8a4a,#3be37a);--mon:#04070a}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
@@ -32,16 +33,18 @@ a.btn{display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;bo
 .hero p{color:#aab5bd}
 .hero .big{font:700 clamp(48px,8vw,84px)/1 "Barlow Condensed",sans-serif;color:var(--coral)}
 @media(max-width:820px){.hero{grid-template-columns:minmax(0,1fr)}}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:var(--s3);align-items:start}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);padding:var(--s3);display:flex;flex-direction:column;gap:var(--s2)}
+.card[style*="--pc"]{border-left:3px solid var(--pc)}
 .card .sub{color:var(--mut);font-size:14px}
 .card .act{margin-top:auto;display:flex;flex-wrap:wrap;gap:8px;padding-top:6px}
-.badge{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;background:light-dark(#e2e8ec,#1d262e);color:var(--mut);font-weight:500}
+.badge{display:inline-flex;align-self:start;font-size:12px;padding:3px 9px;border-radius:99px;background:light-dark(#e2e8ec,#1d262e);color:var(--mut);font-weight:500}
 .badge.live{background:var(--ok);color:#04120a}.badge.prototyp{background:light-dark(#d9eef4,#12313a);color:var(--acc)}.badge.lock{background:light-dark(#fde3e1,#3a1614);color:var(--warn)}
 .patches{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 .patch{border:0;background:#0b1015;color:#e3e8ec;border-radius:12px;padding:12px;text-align:left;display:flex;flex-direction:column;gap:8px;border-top:4px solid var(--pc);min-height:96px}
-.patch b{font:600 18px/1.1 "Barlow Condensed",sans-serif}
-.pips{display:flex;gap:4px}.pips i{flex:1;height:8px;border-radius:3px;background:#26303a}
+.patch b{font:600 18px/1.1 "Barlow Condensed",sans-serif;min-height:2.2em;display:flex;align-items:flex-start}
+.patch:hover{background:#121a21}.patch:hover b{color:#fff}
+.pips{display:flex;gap:4px;margin-top:auto}.pips i{flex:1;height:8px;border-radius:3px;background:#26303a}
 .pips i.erreicht{background:var(--pc)}.pips i.abgelaufen{background:#5b6670}.pips i.wartet{background:repeating-linear-gradient(45deg,var(--pc) 0 3px,#26303a 3px 6px)}
 .patch small{color:#8f9aa3;font-size:13px}
 .steps{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 16px;padding:0;list-style:none;counter-reset:s}
@@ -85,3 +88,17 @@ body.inmod .foot{display:none}
 .modskills{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:6px max(2vw,10px);background:var(--card);border-bottom:1px solid var(--line);font-size:14px}
 .modskills .btn{padding:4px 10px}
 .modskills+.modframe{height:calc(100dvh - 158px)}
+
+/* Patchfarbe als Kennfarbe: Punkt vor dem Patchnamen, Kante an der Karte */
+.pdot{display:inline-block;width:9px;height:9px;border-radius:99px;background:var(--pc);margin-right:6px;vertical-align:baseline}
+.patchline{display:flex;flex-wrap:wrap;gap:0 6px;align-items:baseline}
+/* Wenige gleichrangige Möglichkeiten: eine Zeile, nicht vier */
+.grade{display:flex;flex-direction:column;gap:var(--s1);margin-top:auto;padding-top:var(--s1)}
+.graderow{display:flex;gap:var(--s1)}
+.graderow .btn{flex:1;justify-content:center;padding:8px 0;font-variant-numeric:tabular-nums}
+/* Fallübung an der Master-Karte: angehängte Zeile, kein Kasten im Kasten */
+.hosted{margin-top:var(--s2);padding-top:var(--s2);border-top:1px solid var(--line);display:flex;flex-direction:column;gap:var(--s1)}
+.hostlink{display:flex;flex-direction:column;gap:2px;text-decoration:none;color:var(--ink);min-height:44px;justify-content:center}
+.hostlink b{font:600 17px/1.2 "Barlow Condensed",sans-serif}
+.hostlink:hover b{color:var(--acc)}
+.hosted .muted{font-size:13px}

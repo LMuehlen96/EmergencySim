@@ -80,14 +80,15 @@ function patchTile(p, st) {
 }
 function moduleCard(m) {
   const a = C.canAccess(m, S.entitlements, today());
-  const ps = m.patches.map((id) => esc(patch(id).name)).join(' · ');
+  const ps = m.patches.map((id) => `<span class="pdot" style="--pc:${patch(id).color}"></span>${esc(patch(id).name)}`).join(' <span class="muted">·</span> ');
+  const pc = patch(m.patches[0]).color;
   let act = '';
   if (a.ok && m.path) act = `<a class="btn pri" href="#modul-${m.id}">Öffnen</a>`;
   else if (a.ok && m.ext) act = `<a class="btn" href="${esc(m.ext)}" target="_blank" rel="noopener">Separat öffnen</a>`;
   else if (a.ok) act = `<span class="muted">Noch nicht eingebaut.</span>`;
   else if (a.locked) act = `<a class="btn" href="#lizenz">Freischalten</a>`;
-  return `<article class="card"><div><span class="badge ${a.locked ? 'lock' : m.status}">${a.locked ? 'gesperrt' : C.STATUS_LABEL[m.status]}${m.version ? ' ' + esc(m.version) : ''}</span></div>
-    <h3>${esc(m.title)}</h3><div class="sub">${esc(m.sub)}</div><div class="muted">Patch: ${ps}</div>${m.level1 ? `<div class="muted">Starter: ${esc(m.level1)}</div>` : ''}
+  return `<article class="card" style="--pc:${pc}"><div><span class="badge ${a.locked ? 'lock' : m.status}">${a.locked ? 'gesperrt' : C.STATUS_LABEL[m.status]}${m.version ? ' ' + esc(m.version) : ''}</span></div>
+    <h3>${esc(m.title)}</h3><div class="sub">${esc(m.sub)}</div><div class="muted patchline">${ps}</div>${m.level1 ? `<div class="muted">Starter: ${esc(m.level1)}</div>` : ''}
     ${!a.ok && !a.locked ? `<div class="muted">${esc(a.reason)}</div>` : ''}<div class="act">${act}</div>${hostedCases(m, a)}</article>`;
 }
 // Fallmodule, die fachlich zu diesem Master gehoeren (MODULES-Feld `host`), erscheinen
@@ -97,7 +98,7 @@ function hostedCases(m, a) {
   if (m.kind !== 'master' || !a.ok) return '';
   const hosted = C.MODULES.filter((x) => x.host === m.id && x.path);
   if (!hosted.length) return '';
-  return `<div class="modskills"><span class="muted">Fallübung:</span> ${hosted.map((x) => `<a class="btn" href="#modul-${x.id}">${esc(x.title)}</a>${x.hostNote ? `<div class="muted">${esc(x.hostNote)}</div>` : ''}`).join(' ')}</div>`;
+  return `<div class="hosted">${hosted.map((x) => `<a class="hostlink" href="#modul-${x.id}"><span class="muted">Fallübung</span><b>${esc(x.title)}</b></a>${x.hostNote ? `<div class="muted">${esc(x.hostNote)}</div>` : ''}`).join('')}</div>`;
 }
 function entryFor(skillId) { return S.log.find((e) => e.skillId === skillId && e.state !== 'freigegeben') || S.log.filter((e) => e.skillId === skillId).pop(); }
 function phaseIndex(e) {
@@ -150,7 +151,7 @@ const VIEWS = {
       <ol class="steps">${C.SKILL_PHASES.map((p) => `<li>${p.name}</li>`).join('')}</ol>
       <div class="grid">${C.SKILLS.map((s) => {
         const i = phaseIndex(entryFor(s.id));
-        return `<article class="card" style="border-top:4px solid ${patch(s.patch).color}"><span class="muted">${esc(patch(s.patch).name)}</span><h3>${esc(s.title)}</h3>
+        return `<article class="card" style="--pc:${patch(s.patch).color}"><span class="muted patchline"><span class="pdot" style="--pc:${patch(s.patch).color}"></span>${esc(patch(s.patch).name)}</span><h3>${esc(s.title)}</h3>
         <div class="sub">${i === 5 ? '✓ freigegeben' : 'Schritt ' + (i + 1) + ' von 5: ' + C.SKILL_PHASES[i].name}</div>
         ${s.theory.length ? '' : `<div class="muted">${esc(s.note || 'Inhalt folgt')}</div>`}
         <div class="act"><a class="btn ${s.theory.length ? 'pri' : ''}" href="#skills-skill-${s.id}">Öffnen</a></div></article>`; }).join('')}</div>
@@ -170,9 +171,9 @@ const VIEWS = {
         const sim = g.items.find((c) => c.sim), mod = g.items.find((c) => c.module), head = sim || g.items[0];
         const pats = [...new Set(g.items.flatMap((c) => c.patches))];
         const badge = sim && mod ? 'EmergencySim + Fallmodul' : sim ? 'EmergencySim' : { entwurf: 'Fallentwurf 0.1', 'in-arbeit': 'in Arbeit', modul: 'Fallmodul' }[head.where];
-        return `<article class="card"><span class="badge ${sim ? 'live' : ''}">${badge}</span><h3>${esc(head.title)}</h3>
-      <div class="muted">${pats.map((id) => esc(patch(id).name)).join(' · ') || 'Patch-Zuordnung folgt'}</div>
-      ${sim ? `<div class="act"><span class="muted">Simulation:</span> ${[1, 2, 3, 4].map((l) => `<a class="btn ${l === 2 ? 'pri' : ''}" href="#sim-${sim.id}-${l}" aria-label="Schweregrad ${l} starten">Schweregrad ${l}</a>`).join('')}</div>` : ''}
+        return `<article class="card"${pats.length ? ` style="--pc:${patch(pats[0]).color}"` : ''}><span class="badge ${sim ? 'live' : ''}">${badge}</span><h3>${esc(head.title)}</h3>
+      <div class="muted patchline">${pats.map((id) => `<span class="pdot" style="--pc:${patch(id).color}"></span>${esc(patch(id).name)}`).join(' <span class="muted">·</span> ') || 'Patch-Zuordnung folgt'}</div>
+      ${sim ? `<div class="grade"><span class="muted">Simulation, Schweregrad:</span><div class="graderow" role="group" aria-label="Schweregrad wählen">${[1, 2, 3, 4].map((l) => `<a class="btn ${l === 2 ? 'pri' : ''}" href="#sim-${sim.id}-${l}" aria-label="Schweregrad ${l} starten">${l}</a>`).join('')}</div></div>` : ''}
       ${mod ? `<div class="act">${sim ? '<span class="muted">Ohne Simulation:</span> ' : ''}<a class="btn ${sim ? '' : 'pri'}" href="#modul-${mod.module}">${sim ? 'Rechenwege &amp; Quellen' : 'Fall öffnen'}</a></div>` : ''}
       ${sim && mod ? '<div class="muted" style="margin-top:6px">Dieselbe Patientin: der Simulator als Fall am Bett, das Lernmodul mit den Rechenwegen und Quellen dahinter.</div>' : ''}</article>`;
       }).join('')}</div>
@@ -356,7 +357,7 @@ function learnerTermine() {
   return `<h1>Workshop-Termine</h1><p class="muted">Teacher deiner Klinik veröffentlichen Termine als Code (z. B. per Aushang, Mail oder Dienstchat). Hier siehst du, welche Termine zu deiner aktuellen Stufe passen. Die Organisation bleibt Sache deiner Klinik.</p>
     <div class="panel"><div class="row"><label style="flex:1">Termin-Code einfügen<textarea id="wIn" placeholder="EMST1.…"></textarea></label><button class="pri" id="wGo">Prüfen und übernehmen</button></div>
     ${S.anchor ? '' : '<p class="muted">Ohne Vertrauensanker (Reiter „Daten“) können Termine nicht geprüft werden.</p>'}</div>
-    ${rows.length ? `<div class="grid">${rows.map(({ w, f, i, ok, x }) => `<article class="card" style="border-top:4px solid ${patch(w.patch).color}"><span class="badge ${f.fits ? 'live' : ''}">${f.fits ? 'passt zu deiner Stufe' : `für Stufe ${w.targetLevel - 1} → ${w.targetLevel}`}</span>
+    ${rows.length ? `<div class="grid">${rows.map(({ w, f, i, ok, x }) => `<article class="card" style="--pc:${patch(w.patch).color}"><span class="badge ${f.fits ? 'live' : ''}">${f.fits ? 'passt zu deiner Stufe' : `für Stufe ${w.targetLevel - 1} → ${w.targetLevel}`}</span>
       <h3>${esc(patch(w.patch).name)}: Stufe ${w.targetLevel} ${esc(C.LEVELS[w.targetLevel - 1].name)}</h3>
       <div>${fmt(w.date)}${w.time ? ', ' + esc(w.time) + ' Uhr' : ''} · ${esc(w.place)}</div>
       ${w.skill ? `<div class="muted">Skill: ${esc(skill(w.skill)?.title || w.skill)}</div>` : ''}${w.note ? `<div class="muted">${esc(w.note)}</div>` : ''}
