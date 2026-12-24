@@ -2,7 +2,7 @@
 // Lehr- und Lernsoftware. Keine Patientendaten, keine Entscheidungshilfe für reale Patienten.
 // Alles lokal: Profil, Logbuch und Freischaltungen liegen im Browser der Person.
 
-export const APP_VERSION = '0.4.8';
+export const APP_VERSION = '0.4.9';
 // Testphase: alle eingebauten Module ohne Lizenz nutzbar (für Kollegen-Feedback). Vor Verkauf auf false.
 export const PROTOTYPE_OPEN = true;
 export const STORAGE_KEY = 'em-hub-v1';
@@ -58,7 +58,7 @@ export const MODULES = [
   { id: 'master-bleed', title: 'Master of Bleeding', sub: 'Blutungskontrolle, Beckengurt, Wundpacking, Gerinnung und Transfusion (Fibrinogen, PPSB, Antagonisierung), Massivtransfusion, Damage Control', kind: 'master', patches: ['bleed'], status: 'prototyp', version: '0.9.1', license: 'master', path: 'modules/master-bleed/index.html', level1: 'alle Wissenstests mindestens 80 %' },
   { id: 'master-access', title: 'Master of Access', sub: 'pVK, i.o., sonogesteuert, arteriell, ZVK – Pilot für den Skill-Pfad', kind: 'master', patches: ['access'], status: 'konzept', license: 'master' },
   { id: 'master-flow', title: 'Master of Flow', sub: 'Schock, Kreislauf, Perfusoren', kind: 'master', patches: ['flow'], status: 'konzept', license: 'master' },
-  { id: 'master-sono', title: 'Master of Sono', sub: 'eFAST, fokussierte Echo, Lungensono', kind: 'master', patches: ['sono'], status: 'konzept', license: 'master' },
+  { id: 'master-sono', title: 'Master of Sono', sub: 'Notfallsonografie am simulierten Schallraum: 16 Schnitte, 12 Pathologien, 7 Lektionen mit 34 Stationen, 7 Fälle. Anatomie nach BodyParts3D (CC BY 4.0)', kind: 'master', patches: ['sono'], status: 'prototyp', version: '0.1', license: 'master', path: 'modules/master-sono/index.html', level1: 'Abschlusstest mit mindestens 80 % richtig' },
   { id: 'master-triage', title: 'Master of Triage', sub: 'Ersteinschätzung und MANV-Sichtung', kind: 'master', patches: ['triage'], status: 'konzept', license: 'master' },
   { id: 'blind-spot', title: 'BLIND SPOT', sub: 'Patientensicherheit und CRM', kind: 'master', patches: ['crm'], status: 'geplant', license: 'master' },
   { id: 'fall-05', host: 'bga-trainer', hostNote: 'Fallübung zu Lektion 3 und 5 (Anionenlücke, Delta-Ratio, Natriumkorrektur)', title: 'Fall 5: Diabetische Ketoazidose mit Intubationsfalle', sub: 'Fallmodul (Lern- und Rechenmodul, keine Simulation): Blood Gas, Airway, Air und Cor an einer Patientin', kind: 'fall', case: 'fall5-dka', patches: ['air', 'bga', 'cor'], status: 'prototyp', version: '0.2', license: 'master', path: 'modules/fall-05/index.html' },
@@ -91,6 +91,7 @@ export const SKILLS = [
   { id: 'io', patch: 'access', title: 'Intraossärer Zugang', theory: [], mental: [], checklist: [] },
   { id: 'perfusor', patch: 'flow', title: 'Perfusor aufziehen und programmieren', theory: [], mental: [], checklist: [] },
   { id: 'efast', patch: 'sono', title: 'eFAST', theory: [], mental: [], checklist: [] },
+  { id: 'fokus-echo', patch: 'sono', title: 'Fokussierte Echokardiografie', theory: [], mental: [], checklist: [] },
 ];
 
 // Fallbeispiele (verknüpfen Masters mit dem Simulator)

@@ -215,7 +215,10 @@ test('Prototyp-Freischaltung öffnet nur eingebaute Lernmodule', () => {
   const m = (id) => C.MODULES.find((x) => x.id === id);
   assert.equal(C.canAccess(m('bga-trainer'), [], today).ok, true);
   assert.equal(C.canAccess(m('bga-trainer'), [], today, false).ok, false);
-  assert.equal(C.canAccess(m('master-sono'), [], today).ok, false);
+  // Ein Modul ohne `path` ist nicht zu oeffnen, auch mit Prototyp-Freischaltung.
+  // (Stand 24.12.2026: Master of Airway; Master of Sono stand hier, bis er eingebaut wurde.)
+  assert.equal(m('master-airway').path, undefined);
+  assert.equal(C.canAccess(m('master-airway'), [], today).ok, false);
 });
 
 test('Beispielprofil: erkennbar fiktiv, behält Kennung und Lizenzen', () => {
