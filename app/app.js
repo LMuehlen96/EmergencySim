@@ -158,7 +158,7 @@ const VIEWS = {
       <p class="muted">Demo-Inhalte, fachlich nicht geprüft. Die endgültigen Skilltrainings entstehen in einem eigenen Arbeitsstrang.</p>`;
   },
   logbuch() {
-    const rows = S.log.slice().reverse().map((e) => `<tr><td>${esc(skill(e.skillId)?.title || e.skillId)}</td><td>${esc(C.LOG_STATES[e.state])}</td><td>${fmt(e.approvedAt || e.created)}</td><td>${esc(e.teacher?.name || '')}</td><td>${esc(e.note)}</td></tr>`).join('');
+    const rows = S.log.slice().reverse().map((e) => `<tr><td data-l="Skill">${esc(skill(e.skillId)?.title || e.skillId)}</td><td data-l="Status">${esc(C.LOG_STATES[e.state])}</td><td data-l="Datum">${fmt(e.approvedAt || e.created)}</td><td data-l="Teacher">${esc(e.teacher?.name || '')}</td><td data-l="Notiz">${esc(e.note)}</td></tr>`).join('');
     return `<h1>Logbuch</h1><p class="muted">Deine Skilltrainings mit Status. Nur Übungen am Phantom oder in der Simulation, keine Patientendaten.</p>
       ${rows ? `<table class="stack"><thead><tr><th>Skill</th><th>Status</th><th>Datum</th><th>Teacher</th><th>Notiz</th></tr></thead><tbody>${rows}</tbody></table>` : '<div class="note">Noch keine Einträge. Starte ein Skilltraining.</div>'}
       <br><a class="btn pri" href="#skills">Zum Skilltraining</a>`;
@@ -178,7 +178,7 @@ const VIEWS = {
       ${sim && mod ? '<div class="muted" style="margin-top:6px">Dieselbe Patientin: der Simulator als Fall am Bett, das Lernmodul mit den Rechenwegen und Quellen dahinter.</div>' : ''}</article>`;
       }).join('')}</div>
       <h2 style="margin-top:22px">Deine letzten Fälle</h2>
-      ${res.length ? `<table class="stack"><thead><tr><th>Fall</th><th>Schweregrad</th><th>Ergebnis</th><th>Punkte</th><th>Datum</th></tr></thead><tbody>${res.map((r) => `<tr><td>${esc(title(r.scenario))}</td><td>${r.level ?? 'Fallmodul'}</td><td>${r.status === 'solved' ? '✓ gelöst' : 'nicht gelöst'}</td><td>${r.score ?? '–'}</td><td>${fmt(r.at.slice(0, 10))}</td></tr>`).join('')}</tbody></table>` : '<div class="note">Noch kein Fall abgeschlossen. Starte einen Fall, das Ergebnis erscheint nach dem Debriefing hier.</div>'}`;
+      ${res.length ? `<table class="stack"><thead><tr><th>Fall</th><th>Schweregrad</th><th>Ergebnis</th><th>Punkte</th><th>Datum</th></tr></thead><tbody>${res.map((r) => `<tr><td data-l="Fall">${esc(title(r.scenario))}</td><td data-l="Schweregrad">${r.level ?? 'Fallmodul'}</td><td data-l="Ergebnis">${r.status === 'solved' ? '✓ gelöst' : 'nicht gelöst'}</td><td data-l="Punkte">${r.score ?? '–'}</td><td data-l="Datum">${fmt(r.at.slice(0, 10))}</td></tr>`).join('')}</tbody></table>` : '<div class="note">Noch kein Fall abgeschlossen. Starte einen Fall, das Ergebnis erscheint nach dem Debriefing hier.</div>'}`;
   },
   termine() { return S.profile.role === 'teacher' ? teacherTermine() : learnerTermine(); },
   lizenz() {
