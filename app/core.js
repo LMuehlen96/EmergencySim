@@ -3,7 +3,7 @@
 // Alles lokal: Profil, Logbuch und Freischaltungen liegen im Browser der Person.
 import { emptyReview, cleanReview } from './review.js';
 
-export const APP_VERSION = '0.8.2';
+export const APP_VERSION = '0.8.3';
 // Testphase: alle eingebauten Module ohne Lizenz nutzbar (für Kollegen-Feedback). Vor Verkauf auf false.
 export const PROTOTYPE_OPEN = true;
 export const STORAGE_KEY = 'em-hub-v1';
@@ -59,7 +59,7 @@ export const MODULES = [
   { id: 'master-bleed', title: 'Master of Bleeding', sub: 'Blutungskontrolle, Beckengurt, Wundpacking, Gerinnung und Transfusion (Fibrinogen, PPSB, Antagonisierung), Massivtransfusion, Damage Control', kind: 'master', patches: ['bleed'], status: 'prototyp', version: '0.10.1', license: 'master', path: 'modules/master-bleed/index.html', level1: 'alle Wissenstests mindestens 80 %' },
   { id: 'master-access', title: 'Master of Access', sub: 'pVK, i.o., sonogesteuert, arteriell, ZVK – Pilot für den Skill-Pfad', kind: 'master', patches: ['access'], status: 'konzept', license: 'master' },
   { id: 'master-flow', title: 'Master of Flow', sub: 'Schock, Kreislauf, Perfusoren', kind: 'master', patches: ['flow'], status: 'konzept', license: 'master' },
-  { id: 'master-resuscitation', title: 'Master of Resuscitation', sub: 'Reanimation als Ablauf und Entscheidung: 10 Lektionen mit Lernseite und Übung, 10 Skill-Karten, eCPR und Hysterotomie am Modell. Fachlich noch nicht gegengelesen', kind: 'master', patches: ['rea'], status: 'prototyp', version: '0.3', license: 'master', path: 'modules/master-resuscitation/index.html', level1: 'Abschlusstest mit mindestens 80 % richtig' },
+  { id: 'master-resuscitation', title: 'Master of Resuscitation', sub: 'Reanimation als Ablauf und Entscheidung: 10 Lektionen mit Lernseite und Übung, 10 Skill-Karten, TEE-Sondenraum, Kanülierung von Hand, eCPR und Hysterotomie am Modell. Fachlich noch nicht gegengelesen', kind: 'master', patches: ['rea'], status: 'prototyp', version: '0.4', license: 'master', path: 'modules/master-resuscitation/index.html', level1: 'Abschlusstest mit mindestens 80 % richtig' },
   { id: 'master-sono', title: 'Master of Sono', sub: 'Notfallsonografie am simulierten Schallraum: 30 Schnitte, 12 Pathologien, 11 Lektionen mit 72 Stationen, 7 Fälle. Anatomie nach BodyParts3D (CC BY 4.0)', kind: 'master', patches: ['sono'], status: 'prototyp', version: '0.6.3', license: 'master', path: 'modules/master-sono/index.html', level1: 'Abschlusstest mit mindestens 80 % richtig' },
   { id: 'master-triage', title: 'Master of Triage', sub: 'Ersteinschätzung und MANV-Sichtung', kind: 'master', patches: ['triage'], status: 'konzept', license: 'master' },
   { id: 'blind-spot', title: 'BLIND SPOT', sub: 'Patientensicherheit und CRM', kind: 'master', patches: ['crm'], status: 'geplant', license: 'master' },
