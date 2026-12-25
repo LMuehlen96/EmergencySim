@@ -17,7 +17,7 @@ const strip = (h) => String(h ?? '').replace(/<span class="tag[^>]*>([VGKLM])<\/
 const hash = (t) => { let h = 2166136261; for (const c of t) h = Math.imul(h ^ c.codePointAt(0), 16777619); return (h >>> 0).toString(36); };
 const BILD = /\b(im Bild|das Bild|dem Bild|auf dem Bild|welcher Schnitt|siehst du hier|hier zu sehen|markiert|Monitor zeigt)\b/i;
 // Fragen, die sich auf ihre Station beziehen („diese Karte“, „vor beiden“) und allein nicht verständlich sind
-const OHNE_STATION = new Set(['mtp/1uukhnt', 'karte/qvbjjo', 'stud/bqaq6y', 'pack/zmiv3h', 'pack/13xty0u', 'ziel/lht6sd', 'quiz9/8dm81u']);
+const OHNE_STATION = new Set(['mtp/1uukhnt', 'karte/qvbjjo', 'stud/bqaq6y', 'pack/zmiv3h', 'pack/13xty0u', 'ziel/lht6sd', 'l9-quiz9/8dm81u']);
 const mk = (mod, patch, st, f, a, r, why, src) => ({ id: `${mod}/${st}/${hash(strip(f))}`, mod, patch, st, q: strip(f), a: a.map(strip), r, why: strip(why), src });
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined });
@@ -47,9 +47,11 @@ for (const x of await page.evaluate(() => {
 await browser.close();
 
 // Sono: Inhaltsdatei ist ein ES-Modul; q(f, o, a, e, bild)
+// Stationsadresse im Modul ist <lektion>-<station>, also l11-quiz11. Die blosse Stations-Id
+// fuehrt den Verweis "nachlesen" auf die Startstation (im Hub geprueft, 25.12.2026).
 const sono = await import(pathToFileURL(`${root}/sono/src/inhalt.js`).href);
 for (const l of sono.LEKTIONEN) for (const s of l.st.filter((x) => x.typ === 'quiz')) for (const f of s.fragen.filter((x) => !x.bild))
-  all.push(mk('master-sono', 'sono', s.id, f.f, f.o, f.a, f.e, s.src.map((k) => sono.SRC[k]).filter(Boolean).map((q) => ({ k: q[0], t: strip(q[1]), d: q[2] || '' }))));
+  all.push(mk('master-sono', 'sono', `${l.id}-${s.id}`, f.f, f.o, f.a, f.e, s.src.map((k) => sono.SRC[k]).filter(Boolean).map((q) => ({ k: q[0], t: strip(q[1]), d: q[2] || '' }))));
 
 const textOnly = all.filter((q) => !BILD.test(q.q) && !OHNE_STATION.has(q.id.split('/').slice(1).join('/')));
 const ok = cleanQuestions(textOnly);

@@ -101,7 +101,7 @@ function reviewView() {
     RV = { q, left: list.length, order: shuffle(q.a.map((_, i) => i)), choice: null, res: null };
   }
   const { q, order, choice, res, left } = RV, p = patch(q.patch), m = C.MODULES.find((x) => x.id === q.mod);
-  return head + `<p class="muted patchline"><span class="pdot" style="--pc:${p.color}"></span>${esc(p.name)} · ${left === 1 ? 'letzte Frage für heute' : `noch ${left} Fragen heute`}</p>
+  return head + `<p class="muted patchline"><span class="pdot" style="--pc:${p.color}"></span>${esc(p.name)} · ${left === 1 ? 'letzte Frage für heute' : `diese und ${left - 1} weitere heute`}</p>
     <div class="panel rv"><h2 id="rvQ">${esc(q.q)}</h2><div class="rvopts" role="group" aria-labelledby="rvQ">${order.map((i) => {
       const cl = !res ? '' : i === q.r ? 'ok' : i === choice ? 'no' : '';
       return `<button data-rv="${i}" class="${cl}" ${res ? 'disabled' : ''}>${cl === 'ok' ? '✓ ' : cl === 'no' ? '✗ ' : ''}${esc(q.a[i])}</button>`; }).join('')}</div>
@@ -110,7 +110,8 @@ function reviewView() {
       <div class="row" style="margin-top:14px"><button class="pri" id="rvNext">Weiter</button>${m ? `<a class="btn" href="#modul-${m.id}/${esc(q.st)}">In ${esc(m.title)} nachlesen</a>` : ''}</div>` : ''}</div></div>${reviewInfo()}`;
 }
 function reviewInfo() {
-  return `<p class="muted">Richtige Antworten kommen in wachsenden Abständen wieder (${R.INTERVALS.slice(1).join(', ')} Tage), falsche am nächsten Tag. Dass verteiltes Wiederholen das Wissen verbessert, zeigt eine Metaanalyse (<a href="https://doi.org/10.2196/57760" target="_blank" rel="noopener">Martinengo 2024</a>); die Abstände selbst sind eine Projektfestlegung. Ergebnisse siehst nur du, sie zählen für keine Stufe und stehen nicht im Nachweis für die Leitung.</p>`;
+  return `<p class="muted"><b>Die Fragen sind aus den Mastern erzeugt und nicht ärztlich gegengelesen.</b> Maßgeblich ist der jeweilige Master mit seinen Quellen.</p>
+  <p class="muted">Richtige Antworten kommen in wachsenden Abständen wieder (${R.INTERVALS.slice(1).join(', ')} Tage), falsche am nächsten Tag. Dass verteiltes Wiederholen das Wissen verbessert, zeigt eine Metaanalyse (<a href="https://doi.org/10.2196/57760" target="_blank" rel="noopener">Martinengo 2024</a>); die Abstände selbst sind eine Projektfestlegung. Ergebnisse siehst nur du, sie zählen für keine Stufe und stehen nicht im Nachweis für die Leitung.</p>`;
 }
 function bindReview() {
   const on = (id, f) => { const el = $('#' + id); if (el) el.onclick = f; };
