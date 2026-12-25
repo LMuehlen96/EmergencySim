@@ -352,13 +352,16 @@ function leadView() {
   if (!a) return `<h1>Team-Übersicht</h1><div class="panel"><h3>Ausbildungsleitung einrichten</h3><p class="muted">Erzeugt den Vertrauensanker der Einrichtung. Nur wer diesen Schlüssel (PIN) hat, kann Teacher zertifizieren. Im echten Betrieb gehört er auf ein eigenes, gesichertes Gerät der Klinik.</p>
     <div class="row"><label>Einrichtung<input id="org" maxlength="80" placeholder="z. B. ZNA Musterklinik"></label><label>PIN (mind. 8 Zeichen)<input id="aPin" type="password" autocomplete="new-password"></label><label>PIN wiederholen<input id="aPin2" type="password" autocomplete="new-password"></label><button class="pri" id="aSetup">Anker erzeugen</button></div></div>`;
   const scopes = C.SKILLS.filter((x) => x.checklist.length).map((x) => `<label class="check"><input type="checkbox" class="sc" value="${x.id}" checked> ${esc(x.title)}</label>`).join('');
+  const offene = a.certs.filter((c) => !a.revoked.includes(c.id) && c.exp >= today()).length;
   return `<h1>Team-Übersicht</h1><p class="muted">Die Leitung sieht nur Stufen, Ablaufdaten und geprüfte Freigaben von Personen, die ihren Nachweis geteilt haben. Das Profil gehört der Person.</p>
+    <div class="note">Hier benennst du auch deine Teacher: unten unter <b>Teacher zertifizieren</b> gibst du frei, wer welche Skills abnehmen darf (${offene} gültige${offene === 1 ? 's' : ''} Zertifikat${offene === 1 ? '' : 'e'}). Den Teacher-Schlüssel erzeugt die Person selbst auf ihrem Gerät und schickt dir ihren Anfrage-Code; du stellst darauf das Zertifikat aus. Widerrufen kannst du es jederzeit.</div>
     <div class="panel"><div class="row"><label style="flex:1">Nachweis-Code einfügen<textarea id="code" placeholder="EMST1.…"></textarea></label><button class="pri" id="addCode">Prüfen und hinzufügen</button></div></div>
     ${team}
     <div class="panel"><h3>Übersichtsbericht</h3><p class="muted">Enthält nur Stufen, Ablaufdaten und freigegebene Skills der Personen, die ihren Nachweis geteilt haben. Keine Notizen, kein Feedback, keine Testergebnisse.</p>
       <button class="pri" id="rep">Bericht erstellen</button><div id="repOut"></div></div>
     <details class="panel"><summary><b>Ausbildungsleitung ${esc(a.org)}</b> · Fingerabdruck ${esc(a.fp)}</summary><br>${codeBox(T.anchorCode(a), 'Vertrauensanker-Code für Teilnehmende und Teacher')}</details>
-    <details class="panel"><summary><b>Teacher zertifizieren</b> (${a.certs.length})</summary>
+    <details class="panel" open><summary><b>Teacher zertifizieren</b> (${a.certs.length})</summary>
+      <p class="muted">Schritt 1: Die Person richtet auf ihrem Gerät unter „Freigaben“ den Teacher-Zugang ein und schickt dir den Anfrage-Code. Schritt 2: Code hier einfügen, Skills ankreuzen, Zertifikat ausstellen und zurückgeben.</p>
       <label class="muted">Zertifikat-Anfrage des Teachers<textarea id="tq" placeholder="EMST1.…"></textarea></label>
       <label class="check"><input type="checkbox" id="scAll"> alle Skills (auch künftige)</label>${scopes}
       <div class="row"><label>Gültig bis<input id="cExp" type="date" value="${C.addMonths(today(), 24)}"></label><label>PIN der Leitung<input id="cPin" type="password" autocomplete="off"></label><button class="pri" id="cGo">Zertifikat ausstellen</button></div><div id="cOut"></div>
