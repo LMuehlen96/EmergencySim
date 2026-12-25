@@ -457,8 +457,13 @@ export function assignmentTarget(a) {
     return m ? { title: `${m.title}: Starter-Test`, href: `#modul-${m.id}`, auto: true } : null;
   }
   if (a.kind === 'ort' && String(a.ref).startsWith('#modul-') && PLACE.test(a.ref)) {
-    const m = MODULES.find((x) => x.id === parseModuleRoute(a.ref.slice(7)).id);
-    return m ? { title: String(a.title || m.title).slice(0, 90), href: a.ref, auto: false } : null;
+    const r = parseModuleRoute(a.ref.slice(7)), m = MODULES.find((x) => x.id === r.id);
+    if (!m) return null;
+    // Der Titel kommt vom Lernort des Teachers. Meldet ein Modul beim Öffnen noch keine Station,
+    // steht dort nur der Modulname – der Auftrag sähe dann aus wie „der ganze Master“. Dann die Station nennen.
+    const t = String(a.title || m.title).slice(0, 90);
+    const title = r.inner && !t.includes('·') && t.trim() === m.title ? `${m.title} · Station ${r.inner}` : t;
+    return { title, href: a.ref, auto: false };
   }
   return null;
 }

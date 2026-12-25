@@ -95,3 +95,10 @@ test('Auftrag: signiert, Ziel geprüft, erledigt nur bei passendem Ergebnis', as
   assert.ok(C.assignmentDone(s, m, today));
   assert.ok(C.migrate({ assignments: 'kaputt' }).assignments.length === 0);
 });
+
+test('Lektionsauftrag nennt die Station, wenn der Titel nur der Modulname ist', () => {
+  const ref = '#modul-master-sono/l9-haut';
+  assert.equal(C.assignmentTarget({ kind: 'ort', ref, title: 'Master of Sono' }).title, 'Master of Sono · Station l9-haut');
+  assert.equal(C.assignmentTarget({ kind: 'ort', ref, title: 'Master of Sono · Hautinfekte' }).title, 'Master of Sono · Hautinfekte');
+  assert.equal(C.assignmentTarget({ kind: 'ort', ref: '#modul-master-sono', title: 'Master of Sono' }).title, 'Master of Sono');
+});
