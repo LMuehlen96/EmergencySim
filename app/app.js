@@ -308,9 +308,25 @@ function teacherView() {
     ${t.cert.exp < today() ? '<div class="warnbox">Zertifikat abgelaufen. Bitte neues anfordern.</div>' : ''}</div>
     <div class="panel"><h3>Praktische Abnahme</h3><p class="muted">Anfrage-Code der Person einfügen und die Teilnehmer-ID mit ihrem Bildschirm vergleichen.</p>
     <div class="row"><label style="flex:1">Anfrage-Code<textarea id="rqIn" placeholder="EMST1.…"></textarea></label><button class="pri" id="rqGo">Anfrage öffnen</button></div><div id="rqArea"></div></div>
+    ${teacherTeam(t)}
     <div class="panel"><h3>Ausgestellt</h3>${t.issued.length ? `<table class="stack"><thead><tr><th>Datum</th><th>Teilnehmer-ID</th><th>Skill</th><th>Ergebnis</th></tr></thead><tbody>${t.issued.map((x) => `<tr><td>${fmt(x.date)}</td><td>${esc(x.pid)}</td><td>${esc(skill(x.skill)?.title || x.skill)}</td><td>${esc(x.result)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Noch keine.</p>'}
     <p class="muted">Gespeichert werden nur Pseudonym-IDs.</p><button class="danger" id="tReset">Teacher-Zugang löschen</button></div>`;
 }
+// Stand der Teilnehmenden, die ihren Nachweis geteilt haben – gefiltert auf die Kategorien,
+// für die das Zertifikat dieses Teachers gilt. Es wird nichts übertragen: die Person gibt frei.
+function teacherTeam(t) {
+  const sc = t.cert.scopes || [];
+  const rows = S.team.map((m) => C.memberForScopes(m, sc)).filter((m) => m && (m.levels.length || m.valid.length));
+  return `<div class="panel"><h3>Stand meiner Teilnehmenden</h3>
+    <p class="muted">Nur Personen, die dir ihren Nachweis-Code gegeben haben, und nur die Skills, für die dein Zertifikat gilt (${sc.includes('*') ? 'alle' : esc(sc.join(', '))}). Übertragen wird nichts.</p>
+    <div class="row"><label style="flex:1">Nachweis-Code einfügen<textarea id="tCode" placeholder="EMST1.…"></textarea></label><button class="pri" id="tAddCode">Prüfen und hinzufügen</button></div>
+    ${rows.length ? `<table class="stack"><thead><tr><th>Name / ID</th><th>Stufen</th><th>Freigaben in deinen Skills</th><th>geteilt am</th></tr></thead><tbody>
+      ${rows.map((m) => `<tr><td data-l="Name / ID">${esc(m.name || '–')}<br><span class="muted">${esc(m.pid)}</span></td>
+      <td data-l="Stufen">${m.levels.length ? m.levels.map((l) => `${esc((patch(l.id) || {}).name || l.id)} ${l.level}${l.expires < today() ? ' <span class="muted">(abgelaufen)</span>' : ''}`).join('<br>') : '<span class="muted">keine</span>'}</td>
+      <td data-l="Freigaben">${m.valid.length ? m.valid.map((e) => `${esc(skill(e.skill)?.title || e.skill)} <span class="muted">${fmt(e.date)}</span>`).join('<br>') : '<span class="muted">keine</span>'}</td>
+      <td data-l="geteilt am">${fmt(m.at)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Noch niemand hat dir einen Nachweis gegeben.</p>'}</div>`;
+}
+
 function abnahmeForm(r) {
   const d = skill(r.skill);
   if (!d) throw new Error('Unbekannter Skill.');
@@ -330,8 +346,8 @@ function abnahmeForm(r) {
 function leadView() {
   const a = S.admin;
   const team = S.team.length ? `<div class="scroll"><table><thead><tr><th>Name / ID</th>${C.PATCHES.map((p) => `<th>${esc(p.name)}</th>`).join('')}<th>Freigaben</th><th>Stand</th><th></th></tr></thead><tbody>
-    ${S.team.map((m, i) => `<tr><td>${esc(m.name || '–')}<br><span class="muted">${esc(m.pid)}</span></td>${C.PATCHES.map((p) => { const x = (m.levels || []).find((q) => q.id === p.id); const v = C.level2FromVerified(p.id, m.valid || []); const exp = x && x.expires < today(); const doubt = x && x.level >= 2 && !(v && v.reached); return `<td title="${x ? 'bis ' + fmt(x.expires) : ''}">${x ? (exp ? '<s>' + x.level + '</s>' : x.level) + (doubt ? ' <span class="muted" title="Stufe 2 nicht durch gültige Freigaben belegt">?</span>' : '') : ''}</td>`; }).join('')}
-    <td>${(m.valid || []).length} gültig${m.invalid ? `, <b style="color:var(--warn)">${m.invalid} ungültig</b>` : ''}</td><td>${fmt(m.at)}</td><td><button data-del="${i}" aria-label="entfernen">×</button></td></tr>`).join('')}</tbody></table></div>
+    ${S.team.map((m, i) => `<tr><td data-l="Name / ID">${esc(m.name || '–')}<br><span class="muted">${esc(m.pid)}</span></td>${C.PATCHES.map((p) => { const x = (m.levels || []).find((q) => q.id === p.id); const v = C.level2FromVerified(p.id, m.valid || []); const exp = x && x.expires < today(); const doubt = x && x.level >= 2 && !(v && v.reached); return `<td data-l="${esc(p.name)}" title="${x ? 'bis ' + fmt(x.expires) : ''}">${x ? (exp ? '<s>' + x.level + '</s>' : x.level) + (doubt ? ' <span class="muted" title="Stufe 2 nicht durch gültige Freigaben belegt">?</span>' : '') : ''}</td>`; }).join('')}
+    <td data-l="Freigaben">${(m.valid || []).length} gültig${m.invalid ? `, <b style="color:var(--warn-ink)">${m.invalid} ungültig</b>` : ''}</td><td data-l="Stand">${fmt(m.at)}</td><td><button data-del="${i}" aria-label="entfernen">×</button></td></tr>`).join('')}</tbody></table></div>
     <p class="muted">Zahl = Stufe laut Profil. „?“ = Stufe 2 nicht durch gültige, signierte Freigaben belegt. Stufe 1 ist Selbstauskunft.</p>` : '<div class="note">Noch keine Nachweise.</div>';
   if (!a) return `<h1>Team-Übersicht</h1><div class="panel"><h3>Ausbildungsleitung einrichten</h3><p class="muted">Erzeugt den Vertrauensanker der Einrichtung. Nur wer diesen Schlüssel (PIN) hat, kann Teacher zertifizieren. Im echten Betrieb gehört er auf ein eigenes, gesichertes Gerät der Klinik.</p>
     <div class="row"><label>Einrichtung<input id="org" maxlength="80" placeholder="z. B. ZNA Musterklinik"></label><label>PIN (mind. 8 Zeichen)<input id="aPin" type="password" autocomplete="new-password"></label><label>PIN wiederholen<input id="aPin2" type="password" autocomplete="new-password"></label><button class="pri" id="aSetup">Anker erzeugen</button></div></div>`;
@@ -339,6 +355,8 @@ function leadView() {
   return `<h1>Team-Übersicht</h1><p class="muted">Die Leitung sieht nur Stufen, Ablaufdaten und geprüfte Freigaben von Personen, die ihren Nachweis geteilt haben. Das Profil gehört der Person.</p>
     <div class="panel"><div class="row"><label style="flex:1">Nachweis-Code einfügen<textarea id="code" placeholder="EMST1.…"></textarea></label><button class="pri" id="addCode">Prüfen und hinzufügen</button></div></div>
     ${team}
+    <div class="panel"><h3>Übersichtsbericht</h3><p class="muted">Enthält nur Stufen, Ablaufdaten und freigegebene Skills der Personen, die ihren Nachweis geteilt haben. Keine Notizen, kein Feedback, keine Testergebnisse.</p>
+      <button class="pri" id="rep">Bericht erstellen</button><div id="repOut"></div></div>
     <details class="panel"><summary><b>Ausbildungsleitung ${esc(a.org)}</b> · Fingerabdruck ${esc(a.fp)}</summary><br>${codeBox(T.anchorCode(a), 'Vertrauensanker-Code für Teilnehmende und Teacher')}</details>
     <details class="panel"><summary><b>Teacher zertifizieren</b> (${a.certs.length})</summary>
       <label class="muted">Zertifikat-Anfrage des Teachers<textarea id="tq" placeholder="EMST1.…"></textarea></label>
@@ -665,6 +683,23 @@ function bind(v, arg) {
     toast('Widerrufen. Neue Liste verteilen.');
     const o = $('#rOut'); if (o) { o.innerHTML = codeBox(T.toCode(rv), 'Widerrufsliste – an alle Geräte verteilen'); wireCopy(o); }
   }));
+  const addNachweis = (sel, anchor, revoked) => busy($('#' + sel.btn), async () => {
+    const c = T.fromCode($('#' + sel.box).value);
+    if (c.t !== 'nachweis' || !Array.isArray(c.entries)) throw new Error('Das ist kein Nachweis-Code.');
+    if (!anchor) throw new Error('Ohne Vertrauensanker lässt sich der Nachweis nicht prüfen (Reiter „Daten“).');
+    const valid = [], bad = [];
+    for (const e of c.entries) { const v = await T.verifyEntry(e, anchor, revoked, c.pid); (v.ok ? valid : bad).push(e); }
+    const clean = { pid: String(c.pid).slice(0, 20), name: c.name ? String(c.name).slice(0, 40) : '', at: String(c.created).slice(0, 10),
+      levels: (c.levels || []).filter((p) => patch(p.id)).map((p) => ({ id: p.id, level: Math.max(0, Math.min(4, Number(p.level) | 0)), expires: String(p.expires).slice(0, 10) })),
+      valid: valid.map((e) => ({ skill: e.skill, result: e.result, kind: e.kind, date: e.date })), invalid: bad.length };
+    S.team = S.team.filter((t) => t.pid !== clean.pid).concat(clean); save(); route();
+    toast(`${valid.length} gültige, ${bad.length} ungültige Freigaben`);
+  });
+  if ($('#tAddCode')) $('#tAddCode').onclick = () => addNachweis({ btn: 'tAddCode', box: 'tCode' }, S.anchor, S.revoked);
+  on('rep', (ev) => {
+    const txt = C.teamReport(S.team, today(), S.admin ? S.admin.org : '');
+    const o = $('#repOut'); o.innerHTML = codeBox(txt, 'Übersichtsbericht'); wireCopy(o);
+  });
   on('addCode', (ev) => busy(ev.target, async () => {
     const c = T.fromCode($('#code').value);
     if (c.t !== 'nachweis' || !Array.isArray(c.entries)) throw new Error('Das ist kein Nachweis-Code.');

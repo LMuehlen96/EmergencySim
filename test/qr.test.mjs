@@ -102,3 +102,25 @@ test('Lektionsauftrag nennt die Station, wenn der Titel nur der Modulname ist', 
   assert.equal(C.assignmentTarget({ kind: 'ort', ref, title: 'Master of Sono · Hautinfekte' }).title, 'Master of Sono · Hautinfekte');
   assert.equal(C.assignmentTarget({ kind: 'ort', ref: '#modul-master-sono', title: 'Master of Sono' }).title, 'Master of Sono');
 });
+
+// Rollen: Teacher sieht nur seine Kategorien, Organisator alle (Lars 25.12.2026)
+test('memberForScopes zeigt nur Skills und Patches des Zertifikats', () => {
+  const sk = [{ id: 'a1', patch: 'air', title: 'A1', checklist: [] }, { id: 'b1', patch: 'bga', title: 'B1', checklist: [] }];
+  const m = { pid: 'P1', name: 'X', at: '2026-12-25', levels: [{ id: 'air', level: 2, expires: '2027-12-25' }, { id: 'bga', level: 1, expires: '2027-12-25' }],
+    valid: [{ skill: 'a1', date: '2026-12-01' }, { skill: 'b1', date: '2026-12-02' }], invalid: 3 };
+  const t = C.memberForScopes(m, ['a1'], sk);
+  assert.deepEqual(t.valid.map((e) => e.skill), ['a1']);
+  assert.deepEqual(t.levels.map((l) => l.id), ['air']);
+  assert.equal(C.memberForScopes(m, ['*'], sk).valid.length, 2);
+  assert.equal(C.memberForScopes(m, [], sk), null);
+  assert.equal(C.memberForScopes(m, ['a1'], sk).invalid, 0);
+});
+
+test('teamReport enthält nur Stufen und Freigaben, keine Notizen', () => {
+  const m = { pid: 'P1', name: 'X', at: '2026-12-25', levels: [{ id: 'air', level: 2, expires: '2027-12-25' }],
+    valid: [{ skill: 'a1', date: '2026-12-01' }], invalid: 0, note: 'geheim', feedback: 'auch geheim' };
+  const r = C.teamReport([m], '2026-12-25', 'ZNA Muster');
+  assert.match(r, /ZNA Muster/);
+  assert.match(r, /P1/);
+  assert.equal(/geheim/.test(r), false);
+});

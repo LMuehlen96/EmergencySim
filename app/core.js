@@ -3,7 +3,7 @@
 // Alles lokal: Profil, Logbuch und Freischaltungen liegen im Browser der Person.
 import { emptyReview, cleanReview } from './review.js';
 
-export const APP_VERSION = '0.7.0';
+export const APP_VERSION = '0.8.0';
 // Testphase: alle eingebauten Module ohne Lizenz nutzbar (für Kollegen-Feedback). Vor Verkauf auf false.
 export const PROTOTYPE_OPEN = true;
 export const STORAGE_KEY = 'em-hub-v1';
@@ -293,6 +293,36 @@ export function buildNachweis(state, today) {
     }).filter((x) => x.level > 0),
     entries: state.log.filter((e) => e.signed).map((e) => e.signed),
   };
+}
+
+// Sicht eines Teachers auf einen geteilten Nachweis: nur die Skills, für die sein Zertifikat gilt,
+// und nur die Patches dieser Skills. Ohne Zertifikat oder ohne Treffer bleibt nichts übrig.
+// Lars 25.12.2026: Teacher sehen ihre Kategorie, der Organisator alle. Geteilt wird weiterhin nur,
+// was die Person selbst als Nachweis-Code herausgibt – es wird nichts übertragen.
+export function memberForScopes(member, scopes, skills = SKILLS) {
+  if (!member || !Array.isArray(scopes) || !scopes.length) return null;
+  const all = scopes.includes('*');
+  const mine = new Set(skills.filter((x) => all || scopes.includes(x.id)).map((x) => x.id));
+  const valid = (member.valid || []).filter((e) => mine.has(e.skill));
+  const ps = new Set(skills.filter((x) => mine.has(x.id)).map((x) => x.patch));
+  return { ...member, valid, levels: (member.levels || []).filter((l) => ps.has(l.id)), invalid: 0 };
+}
+// Übersichtsbericht für den Organisator. Enthält bewusst nur Stufen, Ablaufdaten und freigegebene
+// Skills – keine Notizen, kein Feedback, keine Fehlversuche, keine Quizergebnisse.
+export function teamReport(team, today, org = '') {
+  const l = [`Übersicht Ausbildungsstand${org ? ' – ' + org : ''}`, `Stand: ${today}`, `Personen mit geteiltem Nachweis: ${team.length}`, ''];
+  const counts = PATCHES.map((p) => [p, [1, 2, 3, 4].map((n) => team.filter((m) => (m.levels || []).some((x) => x.id === p.id && x.level >= n)).length)]);
+  l.push('Patch | Starter | Advanced | Expert | Teacher');
+  for (const [p, c] of counts) if (c[0]) l.push(`${p.name} | ${c.join(' | ')}`);
+  l.push('', 'Je Person (nur freigegebene Skills und Stufen):');
+  for (const m of team) {
+    const st = (m.levels || []).filter((x) => x.level > 0).map((x) => `${(PATCHES.find((p) => p.id === x.id) || {}).name || x.id} ${x.level}${x.expires && x.expires < today ? ' (abgelaufen)' : ''}`);
+    const sk = (m.valid || []).map((e) => `${(SKILLS.find((s) => s.id === e.skill) || {}).title || e.skill} (${e.date})`);
+    l.push(`- ${m.name || m.pid} [${m.pid}], geteilt am ${m.at}`, `  Stufen: ${st.length ? st.join(', ') : 'keine'}`, `  Freigaben: ${sk.length ? sk.join(', ') : 'keine'}`);
+    if (m.invalid) l.push(`  ungültige Freigaben: ${m.invalid}`);
+  }
+  l.push('', 'Grundlage sind nur die Nachweise, die diese Personen selbst geteilt haben. Der Bericht enthält keine Notizen, kein Feedback und keine Testergebnisse.');
+  return l.join('\n');
 }
 
 // Stufe 2 je Patch aus geprüften Einträgen (für die Leitung): alle Skills des Patches mit
