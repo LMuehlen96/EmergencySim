@@ -111,3 +111,8 @@ body.inmod .foot{display:none}
 .rvopts button{text-align:left;color:var(--ink)}.rvopts button:disabled{opacity:1;cursor:default}
 .rvopts .ok{border:2px solid var(--ok)}.rvopts .no{border:2px solid var(--warn)}
 #rvFb:focus{outline:none}
+
+.qr{background:#fff;border-radius:var(--r-ctl);padding:4px;width:min(420px,100%);margin:0 auto 10px}.qr svg{display:block;width:100%;height:auto}
+.qrv{display:block;width:100%;max-height:50vh;object-fit:cover;border-radius:var(--r-ctl);background:#000;outline:2px solid var(--coral);margin-bottom:10px}
+/* Eingabefelder für Codes behalten auf schmalen Geräten ihre Breite, die Knöpfe rutschen darunter */
+.row>label:has(>textarea){flex-basis:min(100%,260px)!important}

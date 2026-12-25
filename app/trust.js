@@ -143,6 +143,28 @@ export async function signWorkshop(teacher, w, { pin, today }) {
   t.sig = await signObj(priv, t);
   return t;
 }
+// ---------- Aufträge (gleiches Signaturverfahren, nicht an eine Person gebunden) ----------
+// auftrag {t:"auftrag", v:1, id, kind:"fall"|"modul"|"ort", ref, level?, title?, due, note, iat, cert(tcert), sig}
+export async function signAssignment(teacher, a, { pin, today }) {
+  if (!teacher.cert) throw new Error('Kein Teacher-Zertifikat.');
+  if (teacher.cert.exp < today) throw new Error('Teacher-Zertifikat abgelaufen.');
+  if (!a.ref || !['fall', 'modul', 'ort'].includes(a.kind)) throw new Error('Bitte einen Fall oder eine Lektion wählen.');
+  if (!a.due || a.due < today) throw new Error('Frist fehlt oder liegt in der Vergangenheit.');
+  const priv = await openPriv(teacher.sealed, pin);
+  const o = { t: 'auftrag', v: 1, id: rid(10), kind: a.kind, ref: a.ref, level: a.level || undefined, title: a.title ? String(a.title).slice(0, 90) : undefined, due: a.due, note: String(a.note || '').slice(0, 200), iat: today, cert: teacher.cert };
+  o.sig = await signObj(priv, o);
+  return o;
+}
+export async function verifyAssignment(a, anchor, revoked) {
+  if (!a || a.t !== 'auftrag') return { ok: false, r: ['Kein Auftrags-Code.'] };
+  const r = await verifyCert(a.cert, anchor);
+  if (!r.length) {
+    if (!(await verifyObj(a.cert.pub, strip(a), a.sig))) r.push('Signatur ungültig – Auftrag wurde verändert.');
+    if (a.iat < a.cert.iat || a.iat > a.cert.exp) r.push('Auftrag liegt außerhalb der Gültigkeit des Teacher-Zertifikats.');
+    if ((revoked || []).includes(a.cert.id)) r.push('Teacher-Zertifikat wurde widerrufen.');
+  }
+  return { ok: !r.length, r };
+}
 export async function verifyWorkshop(w, anchor, revoked) {
   if (!w || w.t !== 'termin') return { ok: false, r: ['Kein Termin-Code.'] };
   const r = await verifyCert(w.cert, anchor);

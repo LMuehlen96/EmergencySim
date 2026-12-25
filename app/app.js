@@ -1,6 +1,7 @@
 import * as C from './core.js';
 import * as T from './trust.js';
 import * as R from './review.js';
+import { showQR, scanQR } from './qr-ui.js';
 {
 const $ = (s) => document.querySelector(s);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -19,8 +20,8 @@ function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add
 
 // ---------- Navigation ----------
 const TABS = {
-  learner: [['start', 'Profil'], ['masters', 'Masters'], ['auffrischung', 'Auffrischung'], ['skills', 'Skilltraining'], ['logbuch', 'Logbuch'], ['faelle', 'Fälle & Simulator'], ['termine', 'Termine'], ['lizenz', 'Freischaltung'], ['daten', 'Daten']],
-  teacher: [['freigabe', 'Freigaben'], ['termine', 'Termine'], ['skills', 'Skilltraining'], ['daten', 'Daten']],
+  learner: [['start', 'Profil'], ['masters', 'Masters'], ['auffrischung', 'Auffrischung'], ['skills', 'Skilltraining'], ['logbuch', 'Logbuch'], ['faelle', 'Fälle & Simulator'], ['termine', 'Termine & Aufträge'], ['lizenz', 'Freischaltung'], ['daten', 'Daten']],
+  teacher: [['freigabe', 'Freigaben'], ['termine', 'Termine & Aufträge'], ['skills', 'Skilltraining'], ['daten', 'Daten']],
   lead: [['team', 'Team-Übersicht'], ['lizenz', 'Klinik-Lizenz'], ['daten', 'Daten']],
 };
 const DEMO_BACKUP = 'em-hub-vor-beispiel';
@@ -189,7 +190,7 @@ const VIEWS = {
       <div class="row"><span class="big">${total}</span><span>von ${C.PATCHES.length * 4} Stufen<br><span class="muted">offene Anfragen beim Teacher: ${open}</span></span></div>
       ${(() => { const l = C.lastPlace(S); if (l) return `<a class="btn pri" href="${esc(l.h)}">Weiter, wo du warst: ${esc(l.t || 'zuletzt geöffnet')}</a>`; return next ? `<a class="btn pri" href="#skills-skill-${next.id}">Los geht's: ${esc(next.title)}</a>` : ''; })()}
       </div><div class="patches">${sts.map(([p, s]) => patchTile(p, s)).join('')}${summitTile()}</div></section>
-      ${reviewBox()}
+      ${assignmentBox()}${reviewBox()}
       ${tour()}
       <h2>So kommst du zur nächsten Stufe</h2>
       <ol class="steps">${C.LEVELS.map((l) => `<li><b>${l.name}</b><br><span class="muted">${esc(l.proof)}</span></li>`).join('')}</ol>
@@ -235,7 +236,7 @@ const VIEWS = {
       <h2 style="margin-top:22px">Deine letzten Fälle</h2>
       ${res.length ? `<table class="stack"><thead><tr><th>Fall</th><th>Schweregrad</th><th>Ergebnis</th><th>Punkte</th><th>Datum</th></tr></thead><tbody>${res.map((r) => `<tr><td data-l="Fall">${esc(title(r.scenario))}</td><td data-l="Schweregrad">${r.level ?? 'Fallmodul'}</td><td data-l="Ergebnis">${r.status === 'solved' ? '✓ gelöst' : 'nicht gelöst'}</td><td data-l="Punkte">${r.score ?? '–'}</td><td data-l="Datum">${fmt(r.at.slice(0, 10))}</td></tr>`).join('')}</tbody></table>` : '<div class="note">Noch kein Fall abgeschlossen. Starte einen Fall, das Ergebnis erscheint nach dem Debriefing hier.</div>'}`;
   },
-  termine() { return S.profile.role === 'teacher' ? teacherTermine() : learnerTermine(); },
+  termine() { return S.profile.role === 'teacher' ? teacherTermine() + teacherAuftrag() : learnerTermine(); },
   lizenz() {
     const ents = S.entitlements.map((e) => `<tr><td>${esc(C.PLANS[e.plan]?.label || e.plan)}</td><td>${e.sim ? 'ja' : 'nein'}</td><td>${e.masters === 'all' ? 'alle' : esc((e.masters || []).join(', '))}</td><td>${e.validUntil ? fmt(e.validUntil) : 'unbefristet'}${e.updatesUntil ? '<br><span class="muted">Updates bis ' + fmt(e.updatesUntil) + '</span>' : ''}</td></tr>`).join('');
     return `<h1>Freischaltung</h1>
@@ -252,7 +253,7 @@ const VIEWS = {
       ${a ? `<p>${esc(a.org)} · Fingerabdruck <b>${esc(a.fp)}</b>. Vergleiche ihn mit dem Aushang deiner Klinik.</p>` : '<p class="muted">Noch kein Anker. Ohne ihn kannst du Teacher-Freigaben nicht prüfen und nicht übernehmen.</p>'}
       <p class="muted">Teilnehmer-ID: <b>${esc(S.profile.pid)}</b> · ${S.revoked.length} widerrufene Zertifikate bekannt</p>
       <div class="row"><label style="flex:1">Anker- oder Widerrufs-Code einfügen<textarea id="ancIn" placeholder="EMST1.…"></textarea></label><button id="ancGo">Übernehmen</button></div></div>
-      <div class="panel"><h3>Nachweis für die Leitung</h3><p class="muted">Enthält Teilnehmer-ID, Anzeigename, Stufen, Ablaufdaten und die signierten Freigaben. Keine Notizen, kein Feedback.</p><button id="share">Nachweis-Code erzeugen</button><textarea id="shareOut" class="code" readonly hidden></textarea></div>
+      <div class="panel"><h3>Nachweis für die Leitung</h3><p class="muted">Enthält Teilnehmer-ID, Anzeigename, Stufen, Ablaufdaten und die signierten Freigaben. Keine Notizen, kein Feedback.</p><button id="share">Nachweis-Code erzeugen</button><div id="shareOut"></div></div>
       <div class="panel"><h3>Sichern und wiederherstellen</h3><div class="row"><button id="exp" class="pri">Export kopieren</button><label>Import (JSON-Datei)<input type="file" id="imp" accept="application/json,.json"></label></div>
       <textarea id="expOut" readonly hidden></textarea><p class="muted">Der Export enthält auch deinen PIN-verschlüsselten Teacher-Schlüssel, falls du Teacher bist.</p></div>
       <div class="panel"><h3>Alles löschen</h3><button class="danger" id="wipe">Alle Daten auf diesem Gerät löschen</button></div>`;
@@ -269,9 +270,29 @@ function summitTile() {
 }
 function simLinkUnused() { const m = C.MODULES.find((x) => x.id === 'emergencysim'); return C.canAccess(m, S.entitlements, today()).ok ? `<a class="btn pri" href="${m.url}" target="_blank" rel="noopener">Im Simulator spielen</a>` : `<a class="btn" href="#lizenz">Simulator freischalten</a>`; }
 
-const codeBox = (code, label) => `<label class="muted">${esc(label)}<textarea class="code" readonly>${esc(code)}</textarea></label><button type="button" data-copy>Kopieren</button>`;
-const preqFor = (e) => ({ t: 'preq', v: 1, pid: S.profile.pid, skill: e.skillId, kind: 'phantom', nonce: e.nonce, iat: e.history.find((h) => h.what === 'beim Teacher angefragt')?.at || today(), simDoneAt: e.mentalAt, simErrors: 0 });
-function wireCopy(root) { root.querySelectorAll('[data-copy]').forEach((b) => b.onclick = () => { const t = b.previousElementSibling.querySelector('textarea'); t.select(); navigator.clipboard?.writeText(t.value).then(() => toast('Kopiert'), () => toast('Text markiert – bitte selbst kopieren')); }); }
+const codeBox = (code, label) => `<label class="muted">${esc(label)}<textarea class="code" readonly>${esc(code)}</textarea></label><button type="button" data-copy>Kopieren</button> <button type="button" data-qr="${esc(label)}">Als QR-Code zeigen</button>`;
+const supSelect = (id, label) => `<label>${esc(label)}<select id="${id}"><option value="">– bitte wählen –</option>${C.SUPERVISION.map((x) => `<option value="${x.n}">${x.n} · ${esc(x.t)}</option>`).join('')}</select></label>`;
+const supText = (n) => { const x = C.SUPERVISION.find((y) => y.n === n); return x ? `${x.n} (${x.t})` : 'keine Angabe'; };
+function supCompare(self, teacher, a = 'Deine Einschätzung', b = 'Einschätzung des Teachers') {
+  const c = C.compareSup(self, teacher); if (!c) return '';
+  return `<div class="note" data-sup style="margin-top:10px"><b>Nötige Aufsicht.</b> ${esc(a)}: ${esc(supText(self))}. ${esc(b)}: ${esc(supText(teacher))}. ${esc(c.t)}</div>`;
+}
+const SUP_NOTE = 'Gilt für die Übung am Phantom und ist keine Freigabe für die Arbeit an Patienten.';
+const reqForm = (text) => `<div class="row">${supSelect('selfSup', 'Wie viel Aufsicht brauchst du beim nächsten Mal?')}<button class="pri" id="doReq">${text}</button></div>
+    <p class="muted">Dein Teacher schätzt dasselbe ein, ohne deine Antwort vorher zu sehen. ${SUP_NOTE} Skala nach ${C.SUP_SOURCE}.</p>`;
+const preqFor = (e) => ({ t: 'preq', v: 1, pid: S.profile.pid, skill: e.skillId, kind: 'phantom', nonce: e.nonce, iat: e.history.find((h) => h.what === 'beim Teacher angefragt')?.at || today(), simDoneAt: e.mentalAt, simErrors: 0, selfSup: e.selfSup || undefined });
+function wireCopy(root) { root.querySelectorAll('[data-copy]').forEach((b) => b.onclick = () => { const t = b.previousElementSibling.querySelector('textarea'); t.select(); navigator.clipboard?.writeText(t.value).then(() => toast('Kopiert'), () => toast('Text markiert – bitte selbst kopieren')); });
+  root.querySelectorAll('[data-qr]').forEach((b) => b.onclick = () => { const code = b.previousElementSibling.previousElementSibling.querySelector('textarea').value; showQR($('#dlg'), $('#dlgBody'), b.dataset.qr, code).catch((err) => toast(err.message)); });
+}
+// Neben jedes Eingabefeld für Codes kommt ein Scan-Knopf. Gescannter Text nimmt denselben Weg wie eingefügter, samt Prüfung.
+function wireScan(root) {
+  root.querySelectorAll('textarea[placeholder^="EMST1"]').forEach((t) => {
+    const label = t.closest('label'), go = label.parentElement.matches('.row') ? label.parentElement.querySelector('button') : null;
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = 'QR scannen'; b.dataset.scan = t.id;
+    label.insertAdjacentElement('afterend', b);
+    b.onclick = async () => { try { const code = await scanQR($('#dlg'), $('#dlgBody')); if (code) { t.value = code; if (go) go.click(); else toast('Code übernommen'); } } catch (err) { toast(err.message); } };
+  });
+}
 
 function teacherView() {
   const t = S.teacher;
@@ -299,6 +320,8 @@ function abnahmeForm(r) {
     ${d.checklist.map((c) => `<tr><td>${c.crit ? '★ ' : ''}${esc(c.t)}</td>${['ok', 'nok', 'nb'].map((v) => `<td><input type="radio" name="${c.id}" value="${v}" aria-label="${v}"></td>`).join('')}</tr>`).join('')}</tbody></table></div>
     <div class="row"><label>Gesamteindruck 1–5<select id="grs"><option value="">–</option>${[1, 2, 3, 4, 5].map((x) => `<option>${x}</option>`).join('')}</select></label>
     <label>Datum<input id="dt" type="date" value="${today()}" max="${today()}"></label></div>
+    <div class="row">${supSelect('tSup', 'Wie viel Aufsicht braucht die Person beim nächsten Mal?')}</div>
+    <p class="muted">Erst nach dem Signieren siehst du, was die Person selbst gewählt hat. ${SUP_NOTE} Wird nicht signiert und nicht an die Leitung exportiert.</p>
     <label class="muted">Feedback an die Person (wird nicht signiert, nicht an die Leitung exportiert)<textarea id="fb" maxlength="500"></textarea></label>
     <div class="row"><label>Deine PIN<input id="sPin" type="password" autocomplete="off"></label><button class="pri" id="sGo">Prüfen und signieren</button></div><div id="sOut"></div>
     <p class="muted">Bestehensregel (Platzhalter): kein ★-Punkt nicht erfüllt, höchstens 2 Punkte nicht erfüllt, Gesamteindruck ≥ 3.</p>`;
@@ -411,9 +434,10 @@ function learnerTermine() {
     const w = x.w, f = C.workshopFits(w, S.achievements, today(), S.settings.validityMonths);
     return { w, f, i, ok: x.ok, x };
   }).filter((x) => !x.f.past);
-  return `<h1>Workshop-Termine</h1><p class="muted">Teacher deiner Klinik veröffentlichen Termine als Code (z. B. per Aushang, Mail oder Dienstchat). Hier siehst du, welche Termine zu deiner aktuellen Stufe passen. Die Organisation bleibt Sache deiner Klinik.</p>
-    <div class="panel"><div class="row"><label style="flex:1">Termin-Code einfügen<textarea id="wIn" placeholder="EMST1.…"></textarea></label><button class="pri" id="wGo">Prüfen und übernehmen</button></div>
-    ${S.anchor ? '' : '<p class="muted">Ohne Vertrauensanker (Reiter „Daten“) können Termine nicht geprüft werden.</p>'}</div>
+  return `<h1>Termine & Aufträge</h1><p class="muted">Teacher deiner Klinik veröffentlichen Termine und Aufträge als Code (z. B. per Aushang, Mail oder Dienstchat). Hier siehst du offene Aufträge und welche Termine zu deiner aktuellen Stufe passen. Die Organisation bleibt Sache deiner Klinik.</p>
+    <div class="panel"><div class="row"><label style="flex:1">Termin- oder Auftrags-Code einfügen<textarea id="wIn" placeholder="EMST1.…"></textarea></label><button class="pri" id="wGo">Prüfen und übernehmen</button></div>
+    ${S.anchor ? '' : '<p class="muted">Ohne Vertrauensanker (Reiter „Daten“) können Termine und Aufträge nicht geprüft werden.</p>'}</div>
+    ${learnerAuftraege()}<h2>Workshop-Termine</h2>
     ${rows.length ? `<div class="grid">${rows.map(({ w, f, i, ok, x }) => `<article class="card" style="--pc:${patch(w.patch).color}"><span class="badge ${f.fits ? 'live' : ''}">${f.fits ? 'passt zu deiner Stufe' : `für Stufe ${w.targetLevel - 1} → ${w.targetLevel}`}</span>
       <h3>${esc(patch(w.patch).name)}: Stufe ${w.targetLevel} ${esc(C.LEVELS[w.targetLevel - 1].name)}</h3>
       <div>${fmt(w.date)}${w.time ? ', ' + esc(w.time) + ' Uhr' : ''} · ${esc(w.place)}</div>
@@ -434,6 +458,39 @@ function teacherTermine() {
     <div class="row"><label>Deine PIN<input id="wPin" type="password" autocomplete="off"></label><button class="pri" id="wSign">Signieren</button></div><div id="wOut"></div></div>`;
 }
 
+// ---------- Aufträge ----------
+function openAssignments() { return S.assignments.map((x, i) => ({ x, i, t: C.assignmentTarget(x.a), done: C.assignmentDone(S, x, today()) })).filter((y) => y.t); }
+function assignmentBox() {
+  const o = openAssignments().filter((y) => !y.done).sort((a, b) => (a.x.a.due < b.x.a.due ? -1 : 1));
+  if (!o.length) return '';
+  const y = o[0];
+  return `<div class="panel"><h3>${o.length === 1 ? 'Ein offener Auftrag' : o.length + ' offene Aufträge'}</h3><p>${esc(y.t.title)}, ${y.x.a.due < today() ? 'Frist war am' : 'fällig bis'} ${fmt(y.x.a.due)}</p><div class="row"><a class="btn pri" href="${esc(y.t.href)}">Öffnen</a><a class="btn" href="#termine">Alle Aufträge</a></div></div>`;
+}
+function learnerAuftraege() {
+  const l = openAssignments().sort((a, b) => (!!a.done - !!b.done) || (a.x.a.due < b.x.a.due ? -1 : 1));
+  return `<h2>Aufträge</h2>${l.length ? `<div class="grid">${l.map(({ x, i, t, done }) => `<article class="card"><span class="badge ${done ? 'live' : ''}">${done ? '✓ erledigt' : x.a.due < today() ? 'Frist abgelaufen' : 'offen'}</span><h3>${esc(t.title)}</h3>
+      <div>fällig bis ${fmt(x.a.due)}</div>${x.a.note ? `<div class="muted">${esc(x.a.note)}</div>` : ''}
+      <div class="muted">Teacher: ${esc(x.a.cert.name)} · Signatur geprüft${done ? ` · ${esc(done.by)} am ${fmt(done.date)}` : ''}</div>
+      <div class="act"><a class="btn ${done ? '' : 'pri'}" href="${esc(t.href)}">Öffnen</a>${!done && !t.auto ? `<button data-adone="${i}">Als erledigt abhaken</button>` : ''}<button data-adel="${i}">Entfernen</button></div></article>`).join('')}</div>
+    <p class="muted">Der Stand bleibt auf deinem Gerät. Dein Teacher erfährt davon nur, wenn du es zeigst.</p>` : '<div class="note">Keine Aufträge.</div>'}`;
+}
+function teacherAuftrag() {
+  if (!S.teacher || !S.teacher.cert) return '';
+  const place = C.lastPlace(S), ort = place && place.h.startsWith('#modul-') && place.h.includes('/') ? place : null;
+  const opts = (l) => l.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('');
+  return `<h1 style="margin-top:28px">Auftrag erteilen</h1><p class="muted">Gib einen Fall, einen Starter-Test oder eine einzelne Lektion mit Frist auf. Der Code gilt für alle, denen du ihn gibst. Eine Rückmeldung bekommst du nicht automatisch, weil nichts übertragen wird.</p>
+    <div class="panel"><div class="row"><label style="flex:1">Aufgabe<select id="aRef"><option value="">– bitte wählen –</option>
+      <optgroup label="Fall im Simulator">${opts(C.CASES.filter((c) => c.sim).map((c) => ['fall|' + c.id, c.title]))}</optgroup>
+      <optgroup label="Fall als Lernmodul">${opts(C.CASES.filter((c) => c.module).map((c) => ['fall|' + c.id, c.title]))}</optgroup>
+      <optgroup label="Master bis zum Starter-Test">${opts(C.MODULES.filter((m) => m.kind === 'master' && ['live', 'prototyp'].includes(m.status)).map((m) => ['modul|' + m.id, m.title]))}</optgroup>
+      ${ort ? `<optgroup label="Lektion, die du zuletzt geöffnet hast">${opts([['ort|' + ort.h, ort.t || ort.h]])}</optgroup>` : ''}</select></label>
+      <label id="aLvlBox" hidden>Schweregrad<select id="aLvl">${[1, 2, 3, 4].map((n) => `<option${n === 2 ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+      <label>Frist<input id="aDue" type="date" min="${today()}"></label></div>
+    ${ort ? '' : '<p class="muted">Einzelne Lektion aufgeben: Öffne sie zuerst in der Ansicht „Lernende“, dann erscheint sie hier in der Auswahl.</p>'}
+    <label class="muted">Hinweis (keine Patientendaten, keine Namen)<textarea id="aNote" maxlength="200" placeholder="z. B. Bitte vor dem Teamtraining durchspielen."></textarea></label>
+    <div class="row"><label>Deine PIN<input id="aSigPin" type="password" autocomplete="off"></label><button class="pri" id="aSign">Signieren</button></div><div id="aOut"></div></div>`;
+}
+
 function skillView(s) {
   let e = entryFor(s.id);
   const i = phaseIndex(e);
@@ -445,13 +502,13 @@ function skillView(s) {
   else if (i === 1) body = `<div class="mental" id="mental"><div class="ctr">Mentale Simulation · Augen schließen, Szene vorstellen, Hände mitbewegen</div><p id="mText">Bereit? Du gehst den Skill Schritt für Schritt im Kopf durch. Jeder Schritt hat 20 Sekunden.</p><div class="ring" id="mRing"></div><button class="pri" id="mGo">Starten</button></div>`;
   else if (i === 2) body = `<div class="panel"><h3>Beim Teacher melden</h3><p>Du bist bereit für die praktische Durchführung. Erzeuge einen Anfrage-Code und gib ihn einem zertifizierten Teacher.</p>
     ${S.anchor ? '' : '<div class="warnbox">Importiere zuerst den Vertrauensanker deiner Ausbildungsleitung (Reiter „Daten“), sonst kannst du die Freigabe später nicht prüfen.</div><br>'}
-    <button class="pri" id="doReq">Anfrage-Code erzeugen</button></div>`;
+    ${reqForm('Anfrage-Code erzeugen')}</div>`;
   else if (i === 3) body = `<div class="panel"><h3>Praktische Durchführung</h3><p>Zeig dem Teacher deine Teilnehmer-ID <b>${esc(S.profile.pid)}</b> und gib ihm diesen Code. Er prüft dich mit der Checkliste und gibt dir einen Freigabe-Code zurück.</p>
     ${codeBox(T.toCode(preqFor(e)), 'Anfrage-Code')}
     <div class="row"><label style="flex:1">Freigabe-Code des Teachers einfügen<textarea id="relIn" placeholder="EMST1.…"></textarea></label><button class="pri" id="relGo">Prüfen und übernehmen</button></div>
     <h3>Checkliste</h3><ul>${s.checklist.map((c) => `<li>${c.crit ? '★ ' : ''}${esc(c.t)}</li>`).join('')}</ul></div>`;
-  else if (e.state === 'zurueckgegeben') body = `<div class="warnbox">Nicht bestanden bei ${esc(e.teacher?.name)}.${e.feedback ? ' Feedback: ' + esc(e.feedback) : ''}</div><br><button class="pri" id="doReq">Neue Anfrage erzeugen</button>`;
-  else body = `<div class="note">✓ Freigegeben am ${fmt(e.approvedAt)} durch ${esc(e.teacher?.name)} (Signatur geprüft).${e.feedback ? ' Feedback: ' + esc(e.feedback) : ''} ${(() => { const r = C.level2Reached(s.patch, S.log); return r ? `Patch ${esc(p.name)}: ${r.done} von ${r.need} Skills für Stufe 2.` : ''; })()}</div><br><button id="again">Erneut üben</button>`;
+  else if (e.state === 'zurueckgegeben') body = `<div class="warnbox">Nicht bestanden bei ${esc(e.teacher?.name)}.${e.feedback ? ' Feedback: ' + esc(e.feedback) : ''}</div>${supCompare(e.selfSup, e.teacherSup)}<br><div class="panel">${reqForm('Neue Anfrage erzeugen')}</div>`;
+  else body = `<div class="note">✓ Freigegeben am ${fmt(e.approvedAt)} durch ${esc(e.teacher?.name)} (Signatur geprüft).${e.feedback ? ' Feedback: ' + esc(e.feedback) : ''} ${(() => { const r = C.level2Reached(s.patch, S.log); return r ? `Patch ${esc(p.name)}: ${r.done} von ${r.need} Skills für Stufe 2.` : ''; })()}</div>${supCompare(e.selfSup, e.teacherSup)}<br><button id="again">Erneut üben</button>`;
   const back = S.returnTo && S.returnTo.skill === s.id && /^#modul-/.test(S.returnTo.h) ? `<a class="btn" href="${esc(S.returnTo.h)}">← Zurück zu ${esc(S.returnTo.t)}</a> ` : '';
   return `${back}<a href="#skills">← Alle Skills</a><h1>${esc(s.title)}</h1><p class="muted">Patch ${esc(p.name)}${s.demo ? ' · Demo-Inhalt, fachlich nicht geprüft' : ''}</p>${steps}${body}
     ${i < 5 && e ? `<div class="panel"><label class="muted">Notiz (nur Übung, keine Patientendaten)<textarea id="note">${esc(e.note)}</textarea></label><button id="saveNote">Notiz speichern</button></div>` : ''}`;
@@ -482,7 +539,11 @@ function bind(v, arg) {
     const s = skill(arg);
     on('doRead', () => { act(ensureEntry(s.id), 'read'); route(); });
     on('mGo', () => runMental(s));
-    on('doReq', () => { act(entryFor(s.id), 'request', { nonce: T.rid(12) }); route(); });
+    on('doReq', () => {
+      const selfSup = C.cleanSup(+$('#selfSup').value);
+      if (!selfSup) return toast('Bitte wähle zuerst, wie viel Aufsicht du brauchst.');
+      act(entryFor(s.id), 'request', { nonce: T.rid(12), selfSup }); route();
+    });
     on('relGo', async () => {
       try {
         const o = T.fromCode($('#relIn').value);
@@ -491,6 +552,7 @@ function bind(v, arg) {
         const n = act(entryFor(s.id), 'release', { signed: o.entry, check, ownTeacherPub: S.teacher?.pub });
         if (!n) return;
         if (o.fb && !C.checkPersonalData(o.fb).length) { n.feedback = String(o.fb).slice(0, 500); upd(n); }
+        if (C.cleanSup(o.sup)) { n.teacherSup = o.sup; upd(n); }
         if (n.state === 'freigegeben') grantLevel2(s.patch); else toast('Nicht bestanden – Feedback lesen und erneut üben');
         route();
       } catch (err) { toast(err.message); }
@@ -509,7 +571,7 @@ function bind(v, arg) {
   });
   on('exp', () => { const t = $('#expOut'); t.hidden = false; t.value = JSON.stringify(S, null, 1); t.select(); navigator.clipboard?.writeText(t.value).then(() => toast('Export kopiert'), () => toast('Text markiert – bitte selbst kopieren')); });
   const imp = $('#imp'); if (imp) imp.onchange = async () => { try { S = C.migrate(JSON.parse(await imp.files[0].text())); save(); toast('Import fertig'); route(); } catch { toast('Datei nicht lesbar'); } };
-  on('share', () => { const t = $('#shareOut'); t.hidden = false; t.value = T.toCode(C.buildNachweis(S, today())); t.select(); navigator.clipboard?.writeText(t.value).then(() => toast('Code kopiert'), () => {}); });
+  on('share', () => { $('#shareOut').innerHTML = codeBox(T.toCode(C.buildNachweis(S, today())), 'Nachweis-Code'); wireCopy($('#shareOut')); });
   on('ancGo', async () => {
     try {
       const o = T.fromCode($('#ancIn').value);
@@ -520,10 +582,17 @@ function bind(v, arg) {
     } catch (err) { toast(err.message); }
   });
   on('wipe', () => confirmDlg('Alle Daten auf diesem Gerät löschen? Das lässt sich nicht rückgängig machen.', () => { S = C.emptyState(); save(); route(); }));
-  wireCopy(document);
+  wireCopy(document); wireScan($('#view'));
   on('wGo', async () => {
     try {
       const w = T.fromCode($('#wIn').value);
+      if (w.t === 'auftrag') {
+        const c = await T.verifyAssignment(w, S.anchor, S.revoked);
+        if (!c.ok) throw new Error(c.r.join(' '));
+        if (!C.assignmentTarget(w)) throw new Error('Diese Aufgabe kennt deine App-Version nicht.');
+        if (S.assignments.some((x) => x.a.id === w.id)) throw new Error('Auftrag ist schon eingetragen.');
+        S.assignments.push({ a: w }); save(); route(); toast('Auftrag übernommen'); return;
+      }
       const v = await T.verifyWorkshop(w, S.anchor, S.revoked);
       if (!v.ok) throw new Error(v.r.join(' '));
       if (S.workshops.some((x) => x.w.id === w.id)) throw new Error('Termin ist schon eingetragen.');
@@ -531,6 +600,16 @@ function bind(v, arg) {
     } catch (err) { toast(err.message); }
   });
   document.querySelectorAll('[data-wdel]').forEach((b) => b.onclick = () => { S.workshops.splice(+b.dataset.wdel, 1); save(); route(); });
+  document.querySelectorAll('[data-adone]').forEach((b) => b.onclick = () => { S.assignments[+b.dataset.adone].doneAt = today(); save(); route(); });
+  document.querySelectorAll('[data-adel]').forEach((b) => b.onclick = () => { S.assignments.splice(+b.dataset.adel, 1); save(); route(); });
+  const aSim = () => C.CASES.some((c) => c.sim && 'fall|' + c.id === $('#aRef').value);
+  if ($('#aRef')) $('#aRef').onchange = () => { $('#aLvlBox').hidden = !aSim(); };
+  on('aSign', (ev) => busy(ev.target, async () => {
+    const note = $('#aNote').value.trim(); if (C.checkPersonalData(note).length) throw new Error('Text enthält vermutlich personenbezogene Daten.');
+    const v = $('#aRef').value, k = v.indexOf('|'), kind = v.slice(0, k), ref = v.slice(k + 1);
+    const a = await T.signAssignment(S.teacher, { kind, ref, level: aSim() ? +$('#aLvl').value : undefined, title: kind === 'ort' ? C.lastPlace(S)?.t : undefined, due: $('#aDue').value, note }, { pin: $('#aSigPin').value, today: today() });
+    $('#aOut').innerHTML = codeBox(T.toCode(a), 'Auftrags-Code zum Verteilen'); wireCopy($('#aOut'));
+  }));
   on('wSign', (ev) => busy(ev.target, async () => {
     const note = $('#wNote').value, place = $('#wPlace').value;
     if (C.checkPersonalData(note + ' ' + place).length) throw new Error('Text enthält vermutlich personenbezogene Daten.');
@@ -558,9 +637,10 @@ function bind(v, arg) {
         for (const c of d.checklist) { const v = document.querySelector(`input[name=${c.id}]:checked`); if (v) items[c.id] = v.value; }
         const fb = $('#fb').value.trim();
         if (C.checkPersonalData(fb).length) throw new Error('Feedback enthält vermutlich Patientendaten. Bitte entfernen.');
+        const sup = C.cleanSup(+$('#tSup').value); if (!sup) throw new Error('Bitte die nötige Aufsicht einschätzen.');
         const entry = await T.signEntry(S.teacher, r, { pin: $('#sPin').value, items, grs: +$('#grs').value || null, date: $('#dt').value, checklist: d.checklist, today: today() });
         S.teacher.issued.unshift({ date: entry.date, pid: entry.pid, skill: entry.skill, result: entry.result }); save();
-        $('#sOut').innerHTML = `<div class="note">Ergebnis: <b>${esc(entry.result)}</b></div>` + codeBox(T.toCode({ t: 'release', v: 1, entry, fb }), 'Freigabe-Code für die Person');
+        $('#sOut').innerHTML = `<div class="note">Ergebnis: <b>${esc(entry.result)}</b></div>${supCompare(C.cleanSup(r.selfSup), sup, 'Selbsteinschätzung', 'Deine Einschätzung')}` + codeBox(T.toCode({ t: 'release', v: 1, entry, fb, sup }), 'Freigabe-Code für die Person');
         wireCopy($('#sOut')); ev.target.hidden = true;
       });
     } catch (err) { toast(err.message); }

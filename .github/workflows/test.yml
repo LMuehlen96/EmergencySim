@@ -19,7 +19,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: node --test test/engine.test.mjs
-      - run: node --test test/app-core.test.mjs test/review.test.mjs
+      - run: node --test test/app-core.test.mjs test/review.test.mjs test/qr.test.mjs
       # Die Moduldateien liegen nicht im Repo; in der Pipeline prueft dieser Lauf
       # daher nichts und meldet das. Er greift lokal vor dem Commit.
       - run: node --test test/module-dateien.test.mjs

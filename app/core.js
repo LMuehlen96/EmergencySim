@@ -3,7 +3,7 @@
 // Alles lokal: Profil, Logbuch und Freischaltungen liegen im Browser der Person.
 import { emptyReview, cleanReview } from './review.js';
 
-export const APP_VERSION = '0.6.0';
+export const APP_VERSION = '0.7.0';
 // Testphase: alle eingebauten Module ohne Lizenz nutzbar (für Kollegen-Feedback). Vor Verkauf auf false.
 export const PROTOTYPE_OPEN = true;
 export const STORAGE_KEY = 'em-hub-v1';
@@ -217,7 +217,7 @@ export function transition(entry, action, ctx = {}) {
       if (!['entwurf', 'zurueckgegeben'].includes(e.state)) fail('Nur Entwürfe können angefragt werden.');
       if (!e.read || !e.mental) fail('Vor der Anfrage: Theorie lesen und mentale Simulation abschließen.');
       if (!ctx.nonce) fail('Anfrage ohne Kennung.');
-      e.state = 'angefragt'; e.nonce = ctx.nonce; e.mentalAt = e.mentalAt || at; e.history.push({ at, what: 'beim Teacher angefragt' }); break;
+      e.state = 'angefragt'; e.nonce = ctx.nonce; e.selfSup = cleanSup(ctx.selfSup); e.teacherSup = null; e.mentalAt = e.mentalAt || at; e.history.push({ at, what: 'beim Teacher angefragt' }); break;
     case 'release': {
       // ctx.signed = Eintrag des Teachers, ctx.check = Ergebnis von verifyEntry()
       const s = ctx.signed;
@@ -235,6 +235,27 @@ export function transition(entry, action, ctx = {}) {
     default: fail('Unbekannte Aktion.');
   }
   return e;
+}
+
+// ---------- Beidseitige Einschätzung der nötigen Aufsicht ----------
+// Fünf Stufen in Anlehnung an ten Cate (Quelle: SUP_SOURCE), für die Übung formuliert. Die Einschätzung ist
+// Gesprächsanlass: unsigniert, ohne Einfluss auf Ergebnis und Stufe, nicht im Nachweis für die Leitung.
+export const SUP_SOURCE = 'ten Cate et al. 2015, AMEE Guide 99, doi:10.3109/0142159X.2015.1060308; Wortlaut für die Übung angepasst';
+export const SUPERVISION = [
+  { n: 1, t: 'nur zusehen' },
+  { n: 2, t: 'selbst durchführen, Aufsicht steht daneben' },
+  { n: 3, t: 'selbst durchführen, Aufsicht ist sofort erreichbar' },
+  { n: 4, t: 'selbstständig, Besprechung danach' },
+  { n: 5, t: 'andere dabei anleiten' },
+];
+export const cleanSup = (x) => (Number.isInteger(x) && x >= 1 && x <= 5 ? x : null);
+export function compareSup(self, teacher) {
+  if (!cleanSup(self) || !cleanSup(teacher)) return null;
+  const d = self - teacher;
+  if (d === 0) return { d, t: 'Beide Einschätzungen stimmen überein.' };
+  return d > 0
+    ? { d, t: 'Die Selbsteinschätzung liegt höher als die des Teachers. Bitte kurz besprechen, woran das liegt.' }
+    : { d, t: 'Die Selbsteinschätzung liegt niedriger als die des Teachers. Bitte kurz besprechen, was noch unsicher macht.' };
 }
 
 // Stufe 2 eines Patches: alle Skills des Patches freigegeben (Klinik kann die Liste ändern).
@@ -305,6 +326,7 @@ export function emptyState() {
     simResults: [], // { scenario, level, status, score, at } aus dem Simulator
     partials: [], // Teilerfolge für Starter bei Patches mit mehreren Modulen (STARTER_PARTS)
     workshops: [], // signierte Termin-Codes von Teachern
+    assignments: [], // signierte Aufträge von Teachern: { a, doneAt? }
     review: emptyReview(), // Auffrischung (review.js): nur für die Person selbst, nicht im Nachweis
     settings: { validityMonths: DEFAULT_VALIDITY_MONTHS },
   };
@@ -314,7 +336,7 @@ export function migrate(raw) {
   const base = emptyState();
   if (!raw || typeof raw !== 'object') return base;
   const s = { ...base, ...raw, profile: { ...base.profile, ...(raw.profile || {}) }, settings: { ...base.settings, ...(raw.settings || {}) } };
-  for (const k of ['achievements', 'log', 'entitlements', 'team', 'revoked', 'simResults', 'workshops', 'partials']) if (!Array.isArray(s[k])) s[k] = [];
+  for (const k of ['achievements', 'log', 'entitlements', 'team', 'revoked', 'simResults', 'workshops', 'partials', 'assignments']) if (!Array.isArray(s[k])) s[k] = [];
   s.review = cleanReview(raw.review);
   if (!s.profile.pid) s.profile.pid = newPid();
   delete s.teachers; // 0.1.0: Demo-PIN-Teacher entfallen
@@ -418,6 +440,42 @@ export function cleanMilieuState(m) {
 export function workshopFits(w, achievements, today, validityMonths = DEFAULT_VALIDITY_MONTHS) {
   const lvl = patchStatus(achievements, w.patch, today, validityMonths).level;
   return { level: lvl, fits: lvl === w.targetLevel - 1, past: w.date < today };
+}
+
+// ---------- Aufträge ----------
+// Nur Ziele, die es im Hub gibt; Lektionen („ort“) nur als Modul-Route. Liefert null bei unbekanntem Ziel.
+export function assignmentTarget(a) {
+  if (!a) return null;
+  if (a.kind === 'fall') {
+    const c = CASES.find((x) => x.id === a.ref);
+    if (!c) return null;
+    if (c.sim) return a.level >= 1 && a.level <= 4 && Number.isInteger(a.level) ? { title: `${c.title}, Schweregrad ${a.level}`, href: `#sim-${c.id}-${a.level}`, auto: true } : null;
+    return { title: c.title, href: `#modul-${c.module}`, auto: true };
+  }
+  if (a.kind === 'modul') {
+    const m = MODULES.find((x) => x.id === a.ref && x.kind === 'master');
+    return m ? { title: `${m.title}: Starter-Test`, href: `#modul-${m.id}`, auto: true } : null;
+  }
+  if (a.kind === 'ort' && String(a.ref).startsWith('#modul-') && PLACE.test(a.ref)) {
+    const m = MODULES.find((x) => x.id === parseModuleRoute(a.ref.slice(7)).id);
+    return m ? { title: String(a.title || m.title).slice(0, 90), href: a.ref, auto: false } : null;
+  }
+  return null;
+}
+// Fälle: gelöst ab Auftragsdatum, mindestens im verlangten Schweregrad. Starter-Test: zählt auch, wenn er schon vorher bestanden
+// wurde und nicht abgelaufen ist. Lektionen kann der Hub nicht prüfen, dort hakt die Person selbst ab.
+export function assignmentDone(state, item, today) {
+  const a = item.a;
+  if (item.doneAt) return { date: item.doneAt, by: 'selbst abgehakt' };
+  if (a.kind === 'fall') {
+    const r = state.simResults.find((x) => x.scenario === a.ref && x.status === 'solved' && (!a.level || x.level >= a.level) && localDate(new Date(x.at)) >= a.iat);
+    return r ? { date: localDate(new Date(r.at)), by: 'Fall gelöst' } : null;
+  }
+  if (a.kind === 'modul') {
+    const r = [...state.partials, ...state.achievements.filter((x) => x.level === 1)].find((x) => String(x.source).split('+').includes(a.ref) && addMonths(x.date, state.settings.validityMonths) >= today);
+    return r ? { date: r.date, by: 'Test bestanden' } : null;
+  }
+  return null;
 }
 
 // ---------- Beispielprofil zum Ausprobieren ----------

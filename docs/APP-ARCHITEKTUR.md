@@ -65,6 +65,23 @@ Im Prototyp schaltet ein Auswahlfeld die Ansicht um. Das ist keine Zugriffskontr
 - **Kopplung Cor ↔ Engine** (v1.1 mit `rrMs`: letzte bis zu 20 RR-Abstände 150–3000 ms; Lars 17.12.: ein gemeinsamer Patient; Vertrag `masters/cor-quelle/SCHNITTSTELLE-Cor-Engine.md`): Nachrichtentypen `em-cor` (CorZustand) und `em-milieu` (MilieuZustand), beide `v: 1`. Module senden mit `EMBridge.sendCor(z)` / `sendMilieu(z)` und empfangen mit `EMBridge.onCor(cb)` / `onMilieu(cb)`. Der Hub prüft jedes Feld (`core.cleanCorState` / `cleanMilieuState`: Aufzählung, Wertebereiche, wirksame ≤ elektrische Frequenz), entfernt fremde Felder und reicht nur an die **anderen** gekoppelten Rahmen (`iframe[data-couple]`) weiter. Allein geöffnet passiert nichts. Die gekoppelte Ansicht (Simulator und Cor nebeneinander) baut der Hub, sobald die Engine-Seite existiert. Taktgeber für den Rhythmus ist Cor, die Engine rechnet mit dem jeweils letzten CorZustand.
 - **Logos:** App-Icon, Favicon und PWA-Icons sind EmergencyMasters A (final). In der Fußzeile steht CorWerk D, einfarbig, passend zum hellen oder dunklen Modus. Die Quelle ist `/mnt/project-files/business/logo/final/`. Die C2PA-Metadaten wurden aus den SVGs entfernt (Dateigröße).
 
+**Freigabe per QR-Code (ab 0.7.0, Lars 25.12.2026: QR-Code und Text-Code nebeneinander):**
+- Der QR-Code transportiert denselben EMST1-Text. Signatur und Prüfung in `app/trust.js` sind unverändert. Gescannter Text landet im selben Eingabefeld wie eingefügter.
+- `app/qr.js` (ohne DOM): verdichtet, teilt in Stücke zu 440 Zeichen, sammelt sie in beliebiger Reihenfolge, prüft eine Prüfsumme gegen Lesefehler, begrenzt die entpackte Größe. `app/qr-ui.js`: Anzeige und Scan.
+- `app/qr-lib/`: Paket `qr` 0.7.2 von paulmillr (MIT oder Apache-2.0), unverändert, liegt lokal und wird erst beim Anzeigen oder Scannen geladen.
+- Kamerabilder werden nur im Arbeitsspeicher ausgewertet: nicht gespeichert, nicht übertragen. Die Kamera startet nur nach einem Klick und stoppt beim Schließen.
+- Ohne Kamera (z. B. Claude-App auf dem Handy, wo die Fähigkeit `camera` nicht durchgereicht wird) bleiben Foto des QR-Codes und Text-Code. Im Artefakt muss `camera` vor dem Veröffentlichen eingetragen sein.
+
+**Beidseitige Einschätzung der nötigen Aufsicht (ab 0.7.0, Lars 25.12.2026):**
+- Lernende wählen bei der Anfrage, Teacher bei der Abnahme eine von fünf Stufen. Der Teacher sieht die Selbsteinschätzung in der App erst nach dem Signieren. Das ist eine Hilfe gegen Beeinflussung, keine Geheimhaltung: Der Anfrage-Code enthält den Wert lesbar.
+- Skala in Anlehnung an ten Cate et al. 2015 (doi:10.3109/0142159X.2015.1060308, nur Abstract geprüft); der deutsche Wortlaut ist eine Projektfestlegung.
+- Gesprächsanlass, keine Bewertung: unsigniert, ohne Einfluss auf Ergebnis und Stufe, nicht im Nachweis für die Leitung (Test sichert das). Keine Freigabe für die Arbeit an Patienten.
+
+**Aufträge (ab 0.7.0, Lars 25.12.2026):**
+- Teacher signieren einen Code `auftrag` für einen Fall mit Schweregrad, einen Starter-Test oder die zuletzt geöffnete Lektion, mit Frist und Hinweis. Er ist nicht an eine Person gebunden.
+- Fall: erledigt, wenn ab Auftragsdatum mindestens im verlangten Schweregrad gelöst. Starter-Test: erledigt, wenn bestanden und nicht abgelaufen, auch vor dem Auftrag. Lektion: hakt die Person selbst ab.
+- Der Teacher bekommt keine automatische Rückmeldung, weil der Hub nichts überträgt.
+
 **Auffrischung (ab 0.6.0, von Lars am 25.12.2026 entschieden):**
 - `app/review.js` plant Wiederholungen: richtig = nächstes Fach (3, 7, 21, 60, 120 Tage), falsch = morgen wieder. 5 Fragen am Tag, mehr auf Wunsch. Die Abstände und die Menge sind Projektfestlegungen; belegt ist nur, dass verteiltes digitales Lernen das Wissen verbessert (Martinengo 2024, doi:10.2196/57760).
 - Gefragt wird nur aus Patches mit Starter (auch abgelaufen) oder bestandenem Teiltest.
