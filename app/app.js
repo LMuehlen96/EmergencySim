@@ -266,7 +266,8 @@ const VIEWS = {
 
 function summitTile() {
   const r = C.summitProgress(S.achievements, today(), S.settings.validityMonths);
-  return `<div class="patch" style="--pc:#fff"><small>Vorschlag</small><b>Capstone</b><small>${r.reached ? 'erreicht' : `Stufe 3 in ${r.patchesAtLevel3}/${r.need} Patches${r.ledSimulation ? '' : ', Simulation leiten'}`}</small></div>`;
+  // Gesamtabzeichen ueber alle Patches. Name und Kriterium sind ein Vorschlag, von Lars nicht entschieden.
+  return `<div class="patch" style="--pc:#fff" title="Gesamtabzeichen: Expert in ${r.need} Patches und eine Simulation selbst geleitet. Vorschlag, noch nicht entschieden."><small>Vorschlag</small><b>${esc(C.SUMMIT.name)}</b><small>Gesamtabzeichen über alle Patches: ${r.reached ? 'erreicht' : `Expert (Stufe 3) in ${r.patchesAtLevel3} von ${r.need} Patches${r.ledSimulation ? ', Simulation geleitet' : ', Simulation noch nicht geleitet'}`}</small></div>`;
 }
 function simLinkUnused() { const m = C.MODULES.find((x) => x.id === 'emergencysim'); return C.canAccess(m, S.entitlements, today()).ok ? `<a class="btn pri" href="${m.url}" target="_blank" rel="noopener">Im Simulator spielen</a>` : `<a class="btn" href="#lizenz">Simulator freischalten</a>`; }
 
