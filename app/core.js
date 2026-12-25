@@ -3,7 +3,7 @@
 // Alles lokal: Profil, Logbuch und Freischaltungen liegen im Browser der Person.
 import { emptyReview, cleanReview } from './review.js';
 
-export const APP_VERSION = '0.8.3';
+export const APP_VERSION = '0.8.4';
 // Testphase: alle eingebauten Module ohne Lizenz nutzbar (für Kollegen-Feedback). Vor Verkauf auf false.
 export const PROTOTYPE_OPEN = true;
 export const STORAGE_KEY = 'em-hub-v1';

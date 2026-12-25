@@ -189,7 +189,7 @@ const VIEWS = {
       <p>Jedes Modul, jedes Skilltraining und jeder Fall zahlt auf einen Patch ein. Vier Stufen: ${C.LEVELS.map((l) => l.name).join(', ')}. Stufen laufen ab und werden dann grau.</p>
       <div class="row"><span class="big">${total}</span><span>von ${C.PATCHES.length * 4} Stufen<br><span class="muted">offene Anfragen beim Teacher: ${open}</span></span></div>
       ${(() => { const l = C.lastPlace(S); if (l) return `<a class="btn pri" href="${esc(l.h)}">Weiter, wo du warst: ${esc(l.t || 'zuletzt geöffnet')}</a>`; return next ? `<a class="btn pri" href="#skills-skill-${next.id}">Los geht's: ${esc(next.title)}</a>` : ''; })()}
-      </div><div class="patches">${sts.map(([p, s]) => patchTile(p, s)).join('')}${summitTile()}</div></section>
+      </div><div class="patches">${sts.map(([p, s]) => patchTile(p, s)).join('')}</div></section>
       ${assignmentBox()}${reviewBox()}
       ${tour()}
       <h2>So kommst du zur nächsten Stufe</h2>
@@ -264,11 +264,9 @@ const VIEWS = {
 };
 
 
-function summitTile() {
-  const r = C.summitProgress(S.achievements, today(), S.settings.validityMonths);
-  // Gesamtabzeichen ueber alle Patches. Name und Kriterium sind ein Vorschlag, von Lars nicht entschieden.
-  return `<div class="patch" style="--pc:#fff" title="Gesamtabzeichen: Expert in ${r.need} Patches und eine Simulation selbst geleitet. Vorschlag, noch nicht entschieden."><small>Vorschlag</small><b>${esc(C.SUMMIT.name)}</b><small>Gesamtabzeichen über alle Patches: ${r.reached ? 'erreicht' : `Expert (Stufe 3) in ${r.patchesAtLevel3} von ${r.need} Patches${r.ledSimulation ? ', Simulation geleitet' : ', Simulation noch nicht geleitet'}`}</small></div>`;
-}
+// Gesamtabzeichen ("Capstone"): Kachel auf Wunsch von Lars am 25.12.2026 entfernt ("nimm das
+// capstone erstmal raus"). Kriterium und Rechnung bleiben in core.js (SUMMIT, summitProgress)
+// samt Test, damit es ohne Nacharbeit zurueckkommen kann, sobald es einen Zweck und einen Namen hat.
 function simLinkUnused() { const m = C.MODULES.find((x) => x.id === 'emergencysim'); return C.canAccess(m, S.entitlements, today()).ok ? `<a class="btn pri" href="${m.url}" target="_blank" rel="noopener">Im Simulator spielen</a>` : `<a class="btn" href="#lizenz">Simulator freischalten</a>`; }
 
 const codeBox = (code, label) => `<label class="muted">${esc(label)}<textarea class="code" readonly>${esc(code)}</textarea></label><button type="button" data-copy>Kopieren</button> <button type="button" data-qr="${esc(label)}">Als QR-Code zeigen</button>`;
