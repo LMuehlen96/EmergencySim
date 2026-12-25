@@ -105,3 +105,9 @@ body.inmod .foot{display:none}
 .hostlink b{font:600 17px/1.2 "Barlow Condensed",sans-serif}
 .hostlink:hover b{color:var(--acc)}
 .hosted .muted{font-size:13px}
+
+/* Auffrischung: Antworten sind ganze Sätze, deshalb untereinander (Gestaltungsstandard 4) */
+.rvopts{display:grid;gap:var(--s2);margin-bottom:var(--s3)}
+.rvopts button{text-align:left;color:var(--ink)}.rvopts button:disabled{opacity:1;cursor:default}
+.rvopts .ok{border:2px solid var(--ok)}.rvopts .no{border:2px solid var(--warn)}
+#rvFb:focus{outline:none}

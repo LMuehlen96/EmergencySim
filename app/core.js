@@ -1,8 +1,9 @@
 // EmergencyMasters Hub – Kernlogik (ohne DOM, testbar mit node --test)
 // Lehr- und Lernsoftware. Keine Patientendaten, keine Entscheidungshilfe für reale Patienten.
 // Alles lokal: Profil, Logbuch und Freischaltungen liegen im Browser der Person.
+import { emptyReview, cleanReview } from './review.js';
 
-export const APP_VERSION = '0.5.2';
+export const APP_VERSION = '0.6.0';
 // Testphase: alle eingebauten Module ohne Lizenz nutzbar (für Kollegen-Feedback). Vor Verkauf auf false.
 export const PROTOTYPE_OPEN = true;
 export const STORAGE_KEY = 'em-hub-v1';
@@ -304,6 +305,7 @@ export function emptyState() {
     simResults: [], // { scenario, level, status, score, at } aus dem Simulator
     partials: [], // Teilerfolge für Starter bei Patches mit mehreren Modulen (STARTER_PARTS)
     workshops: [], // signierte Termin-Codes von Teachern
+    review: emptyReview(), // Auffrischung (review.js): nur für die Person selbst, nicht im Nachweis
     settings: { validityMonths: DEFAULT_VALIDITY_MONTHS },
   };
 }
@@ -313,6 +315,7 @@ export function migrate(raw) {
   if (!raw || typeof raw !== 'object') return base;
   const s = { ...base, ...raw, profile: { ...base.profile, ...(raw.profile || {}) }, settings: { ...base.settings, ...(raw.settings || {}) } };
   for (const k of ['achievements', 'log', 'entitlements', 'team', 'revoked', 'simResults', 'workshops', 'partials']) if (!Array.isArray(s[k])) s[k] = [];
+  s.review = cleanReview(raw.review);
   if (!s.profile.pid) s.profile.pid = newPid();
   delete s.teachers; // 0.1.0: Demo-PIN-Teacher entfallen
   s.dataVersion = DATA_VERSION;

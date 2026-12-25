@@ -1,5 +1,6 @@
 import * as C from './core.js';
 import * as T from './trust.js';
+import * as R from './review.js';
 {
 const $ = (s) => document.querySelector(s);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -18,7 +19,7 @@ function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add
 
 // ---------- Navigation ----------
 const TABS = {
-  learner: [['start', 'Profil'], ['masters', 'Masters'], ['skills', 'Skilltraining'], ['logbuch', 'Logbuch'], ['faelle', 'Fälle & Simulator'], ['termine', 'Termine'], ['lizenz', 'Freischaltung'], ['daten', 'Daten']],
+  learner: [['start', 'Profil'], ['masters', 'Masters'], ['auffrischung', 'Auffrischung'], ['skills', 'Skilltraining'], ['logbuch', 'Logbuch'], ['faelle', 'Fälle & Simulator'], ['termine', 'Termine'], ['lizenz', 'Freischaltung'], ['daten', 'Daten']],
   teacher: [['freigabe', 'Freigaben'], ['termine', 'Termine'], ['skills', 'Skilltraining'], ['daten', 'Daten']],
   lead: [['team', 'Team-Übersicht'], ['lizenz', 'Klinik-Lizenz'], ['daten', 'Daten']],
 };
@@ -69,6 +70,58 @@ addEventListener('hashchange', route);
 $('#role').value = S.profile.role;
 $('#role').addEventListener('change', (e) => { S.profile.role = e.target.value; save(); location.hash = ''; route(); });
 $('#ver').textContent = C.APP_VERSION;
+
+// ---------- Auffrischung ----------
+// Fragen sind privat (modules/, nicht im Repo). Fehlt die Datei, erklärt die Ansicht das und der Startkasten entfällt.
+let QS = null; // null = lädt noch
+import('./modules/auffrischung.js').then((m) => { QS = R.cleanQuestions(m.QUESTIONS); }, () => { QS = []; }).then(() => { if (/^#?(start|auffrischung)?$/.test(location.hash) && S.profile.role === 'learner') route(); });
+let RV = null; // laufende Frage: { q, order, choice, res }
+const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const BELEG = { V: 'Studie', G: 'Leitlinie', K: 'Fundstelle bekannt, Wortlaut nicht geprüft', L: 'Lehrannahme', M: 'Modellaussage' };
+function reviewBox() {
+  if (!QS || !QS.length) return '';
+  const n = R.pickToday(QS, S, today()).length;
+  if (!n) return '';
+  return `<div class="panel"><div class="row"><span style="flex:1"><b>Auffrischung: ${n === 1 ? 'eine Frage' : n + ' Fragen'} für heute</b><br><span class="muted">Aus Themen, die du schon gelernt hast.</span></span><a class="btn" href="#auffrischung">Auffrischen</a></div></div>`;
+}
+function reviewView() {
+  const head = '<h1>Auffrischung</h1>';
+  if (!QS) return head + '<p>Fragen werden geladen.</p>';
+  if (!QS.length) return head + '<div class="note">In dieser Fassung sind keine Fragen enthalten. Sie gehören zu den Masters und werden mit ihnen ausgeliefert.</div>';
+  const t = today();
+  if (RV && !QS.includes(RV.q)) RV = null;
+  if (!RV) {
+    const list = R.pickToday(QS, S, t);
+    if (!list.length) {
+      if (!R.eligible(QS, S).length) return head + `<p>Hier wiederholst du, was du gelernt hast. Fragen erscheinen, sobald du in einem Patch Starter erreicht hast. Fragen gibt es bisher zu ${[...new Set(QS.map((q) => patch(q.patch).name))].map(esc).join(', ')}.</p><div class="row"><a class="btn pri" href="#masters">Zu den Masters</a><button id="rvAll">Ohne Starter ausprobieren</button></div>`;
+      const nx = R.nextDue(QS, S);
+      return head + `<div class="note">Für heute fertig.${nx ? ` Die nächste Wiederholung ist am ${fmt(nx <= t ? R.addDays(t, 1) : nx)} fällig.` : ''}</div><div class="row" style="margin-top:14px"><button id="rvMore">Noch ${R.PER_DAY} Fragen</button></div>${reviewInfo()}`;
+    }
+    const q = list[0];
+    RV = { q, left: list.length, order: shuffle(q.a.map((_, i) => i)), choice: null, res: null };
+  }
+  const { q, order, choice, res, left } = RV, p = patch(q.patch), m = C.MODULES.find((x) => x.id === q.mod);
+  return head + `<p class="muted patchline"><span class="pdot" style="--pc:${p.color}"></span>${esc(p.name)} · ${left === 1 ? 'letzte Frage für heute' : `noch ${left} Fragen heute`}</p>
+    <div class="panel rv"><h2 id="rvQ">${esc(q.q)}</h2><div class="rvopts" role="group" aria-labelledby="rvQ">${order.map((i) => {
+      const cl = !res ? '' : i === q.r ? 'ok' : i === choice ? 'no' : '';
+      return `<button data-rv="${i}" class="${cl}" ${res ? 'disabled' : ''}>${cl === 'ok' ? '✓ ' : cl === 'no' ? '✗ ' : ''}${esc(q.a[i])}</button>`; }).join('')}</div>
+    <div id="rvFb" tabindex="-1" aria-live="polite">${res ? `<p><b>${res.ok ? 'Richtig.' : 'Nicht richtig.'}</b> ${esc(q.why)}</p><p class="muted">Kommt wieder am ${fmt(res.due)}.</p>
+      <details><summary>Quellen des Abschnitts</summary><ul>${q.src.map((s) => `<li>${esc(BELEG[s.k] || s.k)}: ${esc(s.t)}${s.d ? ` <a href="https://doi.org/${encodeURI(s.d)}" target="_blank" rel="noopener">${esc(s.d)}</a>` : ''}</li>`).join('')}</ul></details>
+      <div class="row" style="margin-top:14px"><button class="pri" id="rvNext">Weiter</button>${m ? `<a class="btn" href="#modul-${m.id}/${esc(q.st)}">In ${esc(m.title)} nachlesen</a>` : ''}</div>` : ''}</div></div>${reviewInfo()}`;
+}
+function reviewInfo() {
+  return `<p class="muted">Richtige Antworten kommen in wachsenden Abständen wieder (${R.INTERVALS.slice(1).join(', ')} Tage), falsche am nächsten Tag. Dass verteiltes Wiederholen das Wissen verbessert, zeigt eine Metaanalyse (<a href="https://doi.org/10.2196/57760" target="_blank" rel="noopener">Martinengo 2024</a>); die Abstände selbst sind eine Projektfestlegung. Ergebnisse siehst nur du, sie zählen für keine Stufe und stehen nicht im Nachweis für die Leitung.</p>`;
+}
+function bindReview() {
+  const on = (id, f) => { const el = $('#' + id); if (el) el.onclick = f; };
+  document.querySelectorAll('[data-rv]').forEach((b) => b.onclick = () => {
+    if (!RV || RV.res) return;
+    RV.choice = +b.dataset.rv; RV.res = R.answer(S, RV.q, RV.choice, today()); save(); route(); $('#rvFb').focus({ preventScroll: true });
+  });
+  on('rvNext', () => { RV = null; route(); });
+  on('rvMore', () => { R.moreToday(S, today()); RV = null; save(); route(); });
+  on('rvAll', () => { S.review.all = true; save(); route(); });
+}
 
 // ---------- Bausteine ----------
 function patchTile(p, st) {
@@ -135,6 +188,7 @@ const VIEWS = {
       <div class="row"><span class="big">${total}</span><span>von ${C.PATCHES.length * 4} Stufen<br><span class="muted">offene Anfragen beim Teacher: ${open}</span></span></div>
       ${(() => { const l = C.lastPlace(S); if (l) return `<a class="btn pri" href="${esc(l.h)}">Weiter, wo du warst: ${esc(l.t || 'zuletzt geöffnet')}</a>`; return next ? `<a class="btn pri" href="#skills-skill-${next.id}">Los geht's: ${esc(next.title)}</a>` : ''; })()}
       </div><div class="patches">${sts.map(([p, s]) => patchTile(p, s)).join('')}${summitTile()}</div></section>
+      ${reviewBox()}
       ${tour()}
       <h2>So kommst du zur nächsten Stufe</h2>
       <ol class="steps">${C.LEVELS.map((l) => `<li><b>${l.name}</b><br><span class="muted">${esc(l.proof)}</span></li>`).join('')}</ol>
@@ -202,6 +256,7 @@ const VIEWS = {
       <textarea id="expOut" readonly hidden></textarea><p class="muted">Der Export enthält auch deinen PIN-verschlüsselten Teacher-Schlüssel, falls du Teacher bist.</p></div>
       <div class="panel"><h3>Alles löschen</h3><button class="danger" id="wipe">Alle Daten auf diesem Gerät löschen</button></div>`;
   },
+  auffrischung() { return reviewView(); },
   freigabe() { return teacherView(); },
   team() { return leadView(); },
 };
@@ -421,6 +476,7 @@ function bind(v, arg) {
   on('demoGo', startDemo);
   on('demoEnd', endDemo);
   on('saveName', () => { S.profile.displayName = $('#name').value.trim().slice(0, 40); save(); route(); });
+  if (v === 'auffrischung') bindReview();
   if (v === 'skills' && arg) {
     const s = skill(arg);
     on('doRead', () => { act(ensureEntry(s.id), 'read'); route(); });
