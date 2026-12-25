@@ -53,6 +53,23 @@ const sono = await import(pathToFileURL(`${root}/sono/src/inhalt.js`).href);
 for (const l of sono.LEKTIONEN) for (const s of l.st.filter((x) => x.typ === 'quiz')) for (const f of s.fragen.filter((x) => !x.bild))
   all.push(mk('master-sono', 'sono', `${l.id}-${s.id}`, f.f, f.o, f.a, f.e, s.src.map((k) => sono.SRC[k]).filter(Boolean).map((q) => ({ k: q[0], t: strip(q[1]), d: q[2] || '' }))));
 
+// Cor: Station "dringlich" (Lektion 6). Die Frage braucht den Rhythmusnamen, weil in der Auffrischung kein Monitor
+// danebensteht und sie sonst nicht lösbar wäre (Hinweis des Cor-Strangs). Antwortmöglichkeiten sind die drei Stufen.
+// Stationsadresse ist bei Cor die blanke Id, also #dringlich – anders als bei Sono (dort Lektion plus Station).
+{
+  const L = await import(pathToFileURL(`${root}/cor-quelle/src/lerntexte.js`).href);
+  const S = await import(pathToFileURL(`${root}/cor-quelle/src/szenarien.js`).href);
+  const opts = L.DRINGLICH_STUFEN.map((x) => x.name);
+  for (const f of L.DRINGLICH_FAELLE) {
+    const rhythmus = S.SZENARIEN[f.sz]?.name, quelle = L.QUELLEN[f.q];
+    if (!rhythmus || !quelle) { console.warn('Cor', f.id, 'ohne Rhythmus oder Quelle'); continue; }
+    const k = (/\[([VGKLM])\]/.exec(f.grund) || [, 'K'])[1];
+    const d = (/10\.\d{4,9}\/[^\s)]+/.exec(quelle) || [''])[0].replace(/[.,;]$/, '');
+    all.push(mk('master-cor', 'cor', 'dringlich', `${f.szenario} Im EKG: ${rhythmus}. Wie dringend ist das?`,
+      opts, f.stufe, f.grund, [{ k, t: strip(quelle), d }]));
+  }
+}
+
 const textOnly = all.filter((q) => !BILD.test(q.q) && !OHNE_STATION.has(q.id.split('/').slice(1).join('/')));
 const ok = cleanQuestions(textOnly);
 const n = {}; for (const q of ok) n[q.mod] = (n[q.mod] || 0) + 1;
