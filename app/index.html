@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EmergencyMasters</title>
+<meta name="claude:search" content="Prototyp einer Lern-App für Notfallmedizin, die Lernmodule (Masters), einen Physiologie-Simulator, Skilltrainings mit mentaler Simulation, ein Logbuch mit Teacher-Freigabe und ein Kompetenzprofil mit Patches in vier Stufen bündelt. Dunkle, ruhige Oberfläche im Stil eines Intensivmonitors. Alle Daten bleiben lokal im Browser.">
+<meta name="theme-color" content="#04070a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="icon" sizes="48x48" href="favicon.ico">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#start" aria-label="Start">
+    <img src="icon.svg" width="34" height="34" alt="">
+    <span><b>EmergencyMasters</b><small>CorWerk · Prototyp <span id="ver"></span></small></span>
+  </a>
+  <label class="role">Ansicht
+    <select id="role">
+      <option value="learner">Lernende</option>
+      <option value="teacher">Teacher</option>
+      <option value="lead">Leitung</option>
+    </select>
+  </label>
+</header>
+<nav class="tabs scroll" id="tabs"></nav>
+<main id="view" tabindex="-1"></main>
+<footer class="foot"><picture class="cw"><source srcset="corwerk-weiss.svg" media="(prefers-color-scheme: dark)"><img src="corwerk-navy.svg" alt="CorWerk" height="22"></picture> Lehr- und Lernsoftware, keine Entscheidungshilfe für reale Patienten. Keine Patientendaten eingeben. Alle Daten bleiben auf diesem Gerät. · Demo-Inhalte sind fachlich nicht geprüft.</footer>
+<dialog id="dlg"><form method="dialog" id="dlgBody"></form></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

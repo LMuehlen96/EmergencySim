@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Simulation } from '../src/engine.js';
 import { SCENARIOS } from '../src/scenarios.js';
-import { satFromPO2, phFrom, predictedBodyWeight } from '../src/physiology.js';
+import { satFromPO2, phFrom, predictedBodyWeight, p50 } from '../src/physiology.js';
 
 const HEALTHY = {
   id: 'healthy',
@@ -1135,4 +1135,335 @@ test('SOAP ME vor der Intubation und Beatmungsnotfall nach DOPES/HANDS', () => {
   const p1 = mk(), p2 = mk(); p2.apply({ type: 'prep', item: 'P' });
   for (const x of [p1, p2]) { x.apply({ type: 'setO2Device', device: 'nrb15' }); x.advance(180); x.apply({ type: 'drug', id: 'ketamine', doseMgPerKg: 1.5 }); x.apply({ type: 'drug', id: 'rocuronium', doseMgPerKg: 1.2 }); x.advance(120); }
   assert.ok(p2.gas.pao2Alv >= p1.gas.pao2Alv);
+});
+
+// ---------------------------------------------------------------- Stoffwechselmodul Ketoazidose (0.20.0)
+// Prüft die Rechenrichtung HCO3 = Na − Cl − Anionenlücke, die Wirkung von Insulin und Infusionen
+// sowie die Startwerte gegen Abschnitt 5 des Falldokuments. Keine klinische Validierung.
+const dka = (level = 3) => new Simulation(SCENARIOS.dka_intubationsfalle, level, { seed: 7, access: 'pvk' });
+
+test('Ketoazidose: Startwerte je Schweregrad entsprechen dem Falldokument', () => {
+  const soll = {
+    1: { ph: 7.22, hco3: 8, paco2: 20, ketones: 4.5, glucose: 24, na: 132, cl: 96, k: 4.6, gcs: 15 },
+    2: { ph: 7.10, hco3: 6, paco2: 20, ketones: 5.5, glucose: 28, na: 130, cl: 93, k: 5.0, gcs: 14 },
+    3: { ph: 6.98, hco3: 5, paco2: 22, ketones: 6.8, glucose: 32, na: 128, cl: 90, k: 5.4, gcs: 12 },
+    4: { ph: 6.84, hco3: 4, paco2: 24, ketones: 7.5, glucose: 34, na: 126, cl: 88, k: 5.8, gcs: 9 },
+  };
+  for (const level of [1, 2, 3, 4]) {
+    const s = dka(level);
+    const l = s._electrolytes(() => 0);
+    const S = soll[level];
+    assert.ok(Math.abs(s.met.ph - S.ph) <= 0.04, `Stufe ${level}: pH ${s.met.ph.toFixed(2)} statt ${S.ph}`);
+    assert.ok(Math.abs(s.met.hco3 - S.hco3) <= 0.5, `Stufe ${level}: HCO3 ${s.met.hco3.toFixed(1)}`);
+    assert.ok(Math.abs(s.gas.paco2 - S.paco2) <= 1.5, `Stufe ${level}: PaCO2 ${s.gas.paco2.toFixed(1)}`);
+    assert.ok(Math.abs(s.met.ketones - S.ketones) <= 0.1, `Stufe ${level}: Keton ${s.met.ketones}`);
+    assert.ok(Math.abs(s.met.glucose - S.glucose) <= 0.5, `Stufe ${level}: Glukose ${s.met.glucose}`);
+    assert.equal(l.na, S.na);
+    assert.equal(l.cl, S.cl);
+    assert.ok(Math.abs(l.k - S.k) <= 0.15, `Stufe ${level}: Kalium ${l.k}`);
+    assert.equal(s._vigilance().gcs, S.gcs, `Stufe ${level}: GCS ${s._vigilance().gcs}`);
+    // Elektroneutralität: HCO3 = Na − Cl − Anionenlücke
+    assert.ok(Math.abs(s.met.na - s.met.cl - s.met.ag - s.met.hco3) < 0.01);
+  }
+});
+
+test('Ketoazidose: metabolische Azidose dämpft den Atemantrieb nicht (CO2-Narkose nur bei Hyperkapnie)', () => {
+  const s = dka(4); // pH ca. 6,87 bei PaCO2 23 mmHg
+  assert.ok(s.met.ph < 6.95);
+  assert.equal(s._spontaneousDrive(), 1, 'Atemantrieb muss bei rein metabolischer Azidose voll erhalten sein');
+  assert.ok(s.resp.spont.ve > 12, `Kussmaul-Atmung erwartet, AMV ${s.resp.spont.ve.toFixed(1)}`);
+  // Umgekehrt: bei hyperkapnischem pH greift die Dämpfung weiterhin
+  const c = new Simulation(SCENARIOS.copd_hypercapnia, 4, { seed: 7, access: 'pvk' });
+  c.gas.paco2 = 95; c.met.ph = 6.92;
+  assert.ok(c._spontaneousDrive() < 0.3);
+});
+
+test('Ketoazidose: Insulin senkt Keton, Glukose und Kalium, HCO3 steigt', () => {
+  const s = dka(3);
+  const k0 = s._electrolytes(() => 0).k;
+  assert.ok(s.apply({ type: 'med', id: 'insulin_iv', dose: 6 }).ok);
+  assert.equal(s.drugs.insulin.rate, 6);
+  s.apply({ type: 'fluid', fluid: 'crystalloid', volumeMl: 1000, rateMlH: 1000 });
+  s.advance(3600);
+  assert.ok(s.met.ketones < 6.0, `Keton ${s.met.ketones.toFixed(2)} sollte unter Insulin fallen`);
+  assert.ok(s.met.glucose < 31, `Glukose ${s.met.glucose.toFixed(1)}`);
+  assert.ok(s.met.hco3 > 6, `HCO3 ${s.met.hco3.toFixed(1)} sollte steigen`);
+  assert.ok(s._electrolytes(() => 0).k < k0, 'Kalium muss unter Insulin fallen');
+  // 0 U/h stoppt den Perfusor
+  assert.ok(s.apply({ type: 'med', id: 'insulin_iv', dose: 0 }).ok);
+  assert.equal(s.drugs.insulin.rate, 0);
+});
+
+test('Ketoazidose: NaCl 0,9 % macht Hyperchlorämie, balanciert nicht', () => {
+  const runs = {};
+  for (const typ of ['nacl09', 'crystalloid']) {
+    const s = dka(3);
+    s.apply({ type: 'med', id: 'insulin_iv', dose: 6 });
+    for (let h = 0; h < 3; h++) { s.apply({ type: 'fluid', fluid: typ, volumeMl: 1000, rateMlH: 1000 }); s.advance(3600 * (h + 1) - s.t); }
+    runs[typ] = s._electrolytes(() => 0);
+    runs[typ].hco3 = s.met.hco3;
+    runs[typ].ketones = s.met.ketones;
+  }
+  assert.ok(runs.nacl09.cl > runs.crystalloid.cl + 8, `Cl ${runs.nacl09.cl} gegen ${runs.crystalloid.cl}`);
+  assert.ok(runs.nacl09.hco3 < runs.crystalloid.hco3 - 3, 'Bikarbonat muss unter NaCl 0,9 % niedriger bleiben');
+  // gleiche Ketonclearance: der Unterschied kommt allein vom Chlorid, nicht von der Ketose
+  assert.ok(Math.abs(runs.nacl09.ketones - runs.crystalloid.ketones) < 0.2);
+  assert.ok(Math.abs(runs.nacl09.ag - runs.crystalloid.ag) <= 12);
+});
+
+test('Ketoazidose: Hypoventilation nach Intubation ist der Leitfehler', () => {
+  const vorbereiten = (s) => {
+    s.apply({ type: 'fluid', fluid: 'crystalloid', volumeMl: 1500, rateMlH: 3000 });
+    s.apply({ type: 'med', id: 'insulin_iv', dose: 6 });
+    // 15 min Vorbehandlung: Kreislauf gestützt, Fall aber noch nicht gelöst (nach Fallabschluss
+    // wertet die Engine keine schweren Fehler mehr – siehe docs/MODELL.md, bekannte Grenzen)
+    s.advance(900);
+    s.apply({ type: 'setO2Device', device: 'nrb' });
+    s.advance(180);
+    s.apply({ type: 'drug', id: 'ketamine', doseMgPerKg: 1.5 });
+    s.apply({ type: 'drug', id: 'rocuronium', doseMgPerKg: 1.2 });
+    s.advance(60);
+    s.apply({ type: 'intubate' });
+    s.advance(s.difficulty.intubation.durationSec + 5);
+  };
+  // Vergleichswert ist der PaCO2 VOR dem Versuch, nicht der nach dessen Apnoe
+  const falle = dka(3); vorbereiten(falle);
+  assert.ok(falle.atIntubation.paco2 < 30, `Vergleichswert ${falle.atIntubation.paco2.toFixed(0)} mmHg`); // zuletzt spontan gehaltener PaCO2, nicht der nach der Apnoe der Einleitung
+  falle.apply({ type: 'setVentilator', mode: 'VC', vtMl: 420, rr: 14, peep: 5, fio2: 0.6, ti: 1.0 });
+  falle.advance(600);
+  assert.ok(falle.errors.some((e) => e.id === 'hypoventilationAcidosis'), 'Leitfehler muss ausgelöst werden');
+  assert.ok(falle.met.ph < 7.0, `pH ${falle.met.ph.toFixed(2)} muss unter die Ausgangslage fallen`);
+
+  const richtig = dka(3); vorbereiten(richtig);
+  richtig.apply({ type: 'setVentilator', mode: 'VC', vtMl: 400, rr: 32, peep: 5, fio2: 0.6, ti: 0.7 });
+  richtig.advance(600);
+  assert.ok(!richtig.errors.some((e) => e.id === 'hypoventilationAcidosis'), 'bedarfsgerechtes AMV ist kein Fehler');
+  assert.ok(richtig.met.ph > falle.met.ph + 0.1, `pH ${richtig.met.ph.toFixed(2)} gegen ${falle.met.ph.toFixed(2)}`);
+});
+
+test('Ketoazidose: Bikarbonat hebt HCO3 und Natrium, gilt als schwerer Fehler', () => {
+  const s = dka(3);
+  const na0 = s.met.na;
+  assert.ok(s.apply({ type: 'med', id: 'nahco3_iv', dose: 100 }).ok);
+  s.advance(1800);
+  assert.ok(s.met.hco3 > 9, `HCO3 ${s.met.hco3.toFixed(1)} muss deutlich steigen`);
+  assert.ok(s.met.na > na0 + 4, `Natrium ${s.met.na.toFixed(1)} statt ${na0.toFixed(1)}`);
+  assert.ok(s.errors.some((e) => e.id === 'routineBicarbonate'));
+});
+
+test('Ketoazidose: vorgesehener Weg ohne Intubation löst den Fall', () => {
+  const s = dka(3);
+  s.apply({ type: 'setO2Device', device: 'nasal' });
+  s.apply({ type: 'fluid', fluid: 'crystalloid', volumeMl: 1000, rateMlH: 1000 });
+  s.apply({ type: 'med', id: 'insulin_iv', dose: 6 });
+  s.advance(1800);
+  s.apply({ type: 'fluid', fluid: 'crystalloid', volumeMl: 1000, rateMlH: 500 });
+  s.apply({ type: 'med', id: 'kcl_iv', dose: 20 });
+  s.advance(1800);
+  s.apply({ type: 'med', id: 'kcl_iv', dose: 20 });
+  s.advance(1800);
+  assert.equal(s.outcome.status, 'solved');
+  assert.equal(s.errors.length, 0);
+  assert.equal(s.airway, 'none', 'Stabilisierung ohne Intubation ist der vorgesehene Weg');
+  assert.ok(s.score().total >= 70, `Punkte ${s.score().total}`);
+});
+
+test('Stoffwechselmodul bleibt in den übrigen Szenarien aus', () => {
+  for (const id of ['sepsis_ards', 'copd_hypercapnia', 'polytrauma_shock', 'vf_acs']) {
+    const s = new Simulation(id, 2, { seed: 3, access: 'pvk' });
+    assert.ok(!s.p.metabolicModel, `${id} darf das Stoffwechselmodul nicht aktivieren`);
+    assert.equal(s.met.ketones, undefined);
+    const abg = s._abgValues();
+    assert.equal(abg.glucose, undefined);
+    assert.equal(abg.ketones, undefined);
+    assert.ok(s.apply({ type: 'med', id: 'insulin_iv', dose: 5 }).ok === false);
+    assert.ok(s.apply({ type: 'med', id: 'nahco3_iv', dose: 50 }).ok === false);
+  }
+});
+
+// ---------------------------------------------------------------- Fall 6: kardiales Lungenödem bei Tachyarrhythmie
+const oedem = (level, opts = {}) =>
+  new Simulation(SCENARIOS.lungenoedem_tachyarrhythmie, level, { seed: 7, access: 'pvk', ...opts });
+
+test('Lungenödem: Startwerte treffen das Falldokument', () => {
+  // Werte aus /mnt/project-files/faelle/Fall-06-Lungenoedem-Tachyarrhythmie.md, Abschnitt 4.
+  // Sättigung: Das Falldokument nannte zuerst die Werte der Standardkurve. Seit die Engine den
+  // Bohr-Effekt rechnet (P50 steigt mit fallendem pH), liegt die Sättigung bei gleichem paO2 tiefer.
+  // Schweregrad 4 ist zusätzlich ein Sonderfall, siehe docs/MODELL.md: Die dort dokumentierte
+  // Kombination aus paO2 45, pH 7,09 und Laktat 7,0 ist kein stabiler Zustand, weil die
+  // Sauerstoffversorgung dann weit unter den kritischen Wert fällt. Deshalb dort weitere Toleranz.
+  const soll = {
+    1: { hr: 125, map: 105, spo2: 92, pf: 88, paco2: 48, ph: 7.3, lac: 1.9, gcs: 15 },
+    2: { hr: 145, map: 90, spo2: 84, pf: 73, paco2: 52, ph: 7.24, lac: 2.8, gcs: 14 },
+    3: { hr: 165, map: 74, spo2: 79, pf: 66, paco2: 53, ph: 7.22, lac: 4.5, gcs: 13 },
+    4: { hr: 183, map: 58, spo2: 77, pf: 73, paco2: 63, ph: 7.08, lac: 7.4, gcs: 8 },
+  };
+  for (const [lvl, w] of Object.entries(soll)) {
+    const s = oedem(Number(lvl));
+    assert.equal(s.rhythm.kind, 'af', `Stufe ${lvl}: Vorhofflimmern als Ausgangsrhythmus`);
+    assert.ok(Math.abs(s.circ.hr - w.hr) <= 8, `Stufe ${lvl}: HF ${s.circ.hr.toFixed(0)} statt ${w.hr}`);
+    assert.ok(Math.abs(s.circ.map - w.map) <= 8, `Stufe ${lvl}: MAP ${s.circ.map.toFixed(0)} statt ${w.map}`);
+    assert.ok(Math.abs(s.gas.sao2 * 100 - w.spo2) <= 4, `Stufe ${lvl}: SpO2 ${(s.gas.sao2 * 100).toFixed(0)} statt ${w.spo2}`);
+    assert.ok(Math.abs(s.gas.pao2 / s.fio2 - w.pf) <= 10, `Stufe ${lvl}: P/F ${(s.gas.pao2 / s.fio2).toFixed(0)} statt ${w.pf}`);
+    assert.ok(Math.abs(s.gas.paco2 - w.paco2) <= 5, `Stufe ${lvl}: pCO2 ${s.gas.paco2.toFixed(0)} statt ${w.paco2}`);
+    assert.ok(Math.abs(s.met.ph - w.ph) <= 0.05, `Stufe ${lvl}: pH ${s.met.ph.toFixed(2)} statt ${w.ph}`);
+    assert.ok(Math.abs(s.met.lactate - w.lac) <= 1.0, `Stufe ${lvl}: Laktat ${s.met.lactate.toFixed(1)} statt ${w.lac}`);
+  }
+});
+
+test('Lungenödem: die vier Schweregrade bilden eine Reihe', () => {
+  const w = [1, 2, 3, 4].map((l) => { const s = oedem(l); return { hr: s.circ.hr, map: s.circ.map, spo2: s.gas.sao2 * 100, ph: s.met.ph, lac: s.met.lactate, gcs: s._vigilance().gcs }; });
+  for (let i = 1; i < 4; i++) {
+    assert.ok(w[i].hr > w[i - 1].hr, `Kammerfrequenz muss mit dem Schweregrad steigen (${i + 1})`);
+    assert.ok(w[i].map < w[i - 1].map, `MAP muss mit dem Schweregrad fallen (${i + 1})`);
+    assert.ok(w[i].spo2 <= w[i - 1].spo2 + 0.5, `Sättigung darf mit dem Schweregrad nicht steigen (${i + 1})`);
+    assert.ok(w[i].ph <= w[i - 1].ph + 0.01, `pH darf mit dem Schweregrad nicht steigen (${i + 1})`);
+    assert.ok(w[i].lac > w[i - 1].lac, `Laktat muss mit dem Schweregrad steigen (${i + 1})`);
+    assert.ok(w[i].gcs <= w[i - 1].gcs, `GCS darf mit dem Schweregrad nicht steigen (${i + 1})`);
+  }
+});
+
+test('Bohr-Effekt: Azidose verschiebt die Bindungskurve nach rechts', () => {
+  // Severinghaus 1966: d log P50 / d pH = −0,48. P50 bei pH 7,40 = 26,9 mmHg.
+  assert.ok(Math.abs(p50(7.4) - 26.9) < 0.1);
+  assert.ok(Math.abs(p50(7.2) - 33.6) < 0.3, `P50 bei pH 7,20 = ${p50(7.2).toFixed(1)}`);
+  assert.ok(Math.abs(p50(7.6) - 21.5) < 0.3, `P50 bei pH 7,60 = ${p50(7.6).toFixed(1)}`);
+  // Bei gleichem PO2 liegt die Sättigung im sauren Blut tiefer, im alkalischen höher.
+  assert.ok(satFromPO2(60, 7.2) < satFromPO2(60) - 0.05);
+  assert.ok(satFromPO2(60, 7.6) > satFromPO2(60) + 0.03);
+  // Ohne pH gilt weiterhin exakt die Standardkurve (Rückwärtskompatibilität aller Szenarien).
+  assert.equal(satFromPO2(60, undefined), satFromPO2(60));
+  // 2,3-DPG: negative Verschiebung nach links, höhere Affinität, höhere Sättigung bei gleichem PO2.
+  assert.ok(Math.abs(p50(7.4, -0.1) - 21.4) < 0.2, `P50 bei dpgLog −0,10 = ${p50(7.4, -0.1).toFixed(1)}`);
+  assert.ok(satFromPO2(60, 7.2, -0.1) > satFromPO2(60, 7.2));
+});
+
+test('Ketoazidose: erniedrigtes 2,3-DPG wirkt dem Bohr-Effekt entgegen', () => {
+  // Clerbaux, Intensive Care Med 1989;15:495–498: in vivo P50 20,5–22,5 Torr bei Ketoazidose.
+  // Ohne diese Linksverschiebung läge die Sättigung bei pH 6,87 etwa 4 Prozentpunkte tiefer – das
+  // wäre ein Modellartefakt und kein erwartbarer klinischer Befund.
+  const s = new Simulation('dka_intubationsfalle', 4, { seed: 7, access: 'pvk' });
+  assert.equal(s.p.dpgLogShift, -0.1);
+  assert.ok(s.met.ph < 6.95, `pH ${s.met.ph.toFixed(2)}`);
+  assert.ok(s.gas.pao2 > 100, `PaO2 ${s.gas.pao2.toFixed(0)}`);
+  assert.ok(s.gas.sao2 > 0.94, `SaO2 ${(s.gas.sao2 * 100).toFixed(0)} % – bei gesunder Lunge zu tief`);
+  // Die übrigen Szenarien bleiben bei 0.
+  for (const id of ['sepsis_ards', 'copd_hypercapnia', 'lungenoedem_tachyarrhythmie']) {
+    assert.equal(new Simulation(id, 2, { seed: 3, access: 'pvk' }).p.dpgLogShift, 0, id);
+  }
+});
+
+test('Lungenödem: Vorhofflimmern senkt das Schlagvolumen und erzeugt RR-Streuung', () => {
+  const s = oedem(3);
+  s.advance(60);
+  assert.ok(s.rhythm.rrMs.length >= 5, 'RR-Abstände werden geführt (Schnittstelle zu Master of Cor)');
+  const mean = s.rhythm.rrMs.reduce((a, b) => a + b, 0) / s.rhythm.rrMs.length;
+  const sd = Math.sqrt(s.rhythm.rrMs.reduce((a, b) => a + (b - mean) ** 2, 0) / s.rhythm.rrMs.length);
+  assert.ok(sd / mean > 0.1, `RR-Streuung ${(sd / mean).toFixed(2)} zu klein für Vorhofflimmern`);
+  assert.ok(s.rhythm.svFactor < 0.75, `Schlagvolumenfaktor ${s.rhythm.svFactor.toFixed(2)} – Vorhofbeitrag und kurze Füllung fehlen`);
+});
+
+test('Lungenödem: CPAP bessert Oxygenierung und Blutdruck, Sauerstoff allein nicht', () => {
+  const nurO2 = oedem(3);
+  nurO2.apply({ type: 'setO2Device', device: 'nrb', flow: 15 });
+  nurO2.advance(1800);
+  const druck = oedem(3);
+  druck.apply({ type: 'setVentilator', mode: 'NIV', nivMode: 'CPAP', peep: 10, fio2: 0.6 });
+  druck.advance(1800);
+  assert.ok(druck.gas.pao2 / druck.fio2 > nurO2.gas.pao2 / nurO2.fio2 + 50, 'Überdruck muss die Oxygenierung deutlich bessern');
+  assert.ok(druck.circ.map > nurO2.circ.map, 'Nachlastsenkung des versagenden Ventrikels: MAP steigt unter CPAP');
+  assert.ok(nurO2.errors.some((e) => e.id === 'oxygenOnlyDespiteFailure'), 'Sauerstoff ohne Überdruck ist ein schwerer Fehler');
+});
+
+test('Lungenödem: alle vier Schweregrade sind mit dem vorgesehenen Weg lösbar', () => {
+  for (const lvl of [1, 2, 3, 4]) {
+    const s = oedem(lvl);
+    s.apply({ type: 'setVentilator', mode: 'NIV', nivMode: lvl >= 4 ? 'ST' : 'CPAP', ipap: 20, peep: 10, fio2: 0.8 });
+    s.advance(300);
+    s.apply({ type: 'med', id: 'furosemide_iv', dose: 40 });
+    s.apply({ type: 'abg' });
+    s.apply({ type: 'ecg12' });
+    s.advance(600);
+    // FiO2 nach Sättigung zurücknehmen (Ziel 94–98 % in der kardialen Akutversorgung)
+    for (const t of [1800, 2700, 3600, 5400]) {
+      if (s.gas.sao2 > 0.98) {
+        s.apply({ type: 'setVentilator', mode: s.settings.mode, nivMode: s.settings.nivMode, ipap: s.settings.ipap, peep: s.settings.peep, fio2: Math.max(0.24, s.fio2 - 0.2) });
+      }
+      s.advance(Math.max(0, t - s.t));
+    }
+    assert.equal(s.outcome.status, 'solved', `Stufe ${lvl} bleibt ungelöst (pH ${s.met.ph.toFixed(2)}, MAP ${s.circ.map.toFixed(0)}, SpO2 ${(s.gas.sao2 * 100).toFixed(0)})`);
+    assert.equal(s.airway, 'none', `Stufe ${lvl}: Stabilisierung ohne Intubation ist der vorgesehene Weg`);
+    assert.ok(s.score().total >= 70, `Stufe ${lvl}: Punkte ${s.score().total}`);
+  }
+});
+
+test('Lungenödem: Volumengabe ist die Falle, nicht die Therapie', () => {
+  const s = oedem(3);
+  s.apply({ type: 'setVentilator', mode: 'NIV', nivMode: 'CPAP', peep: 10, fio2: 0.6 });
+  s.apply({ type: 'fluid', id: 'balanced', volumeMl: 1000, overMin: 15 });
+  s.advance(1800);
+  assert.ok(s.errors.some((e) => e.id === 'crystalloidInEdema'), 'Kristalloide im kardialen Lungenödem sind ein schwerer Fehler');
+  assert.ok(s.edema.lap > 24, `Füllungsdruck ${s.edema.lap.toFixed(0)} – Volumen muss ihn anheben`);
+});
+
+test('Lungenödem: Kardioversion nur bei Instabilität, nur synchronisiert', () => {
+  const unsync = oedem(3);
+  unsync.apply({ type: 'cardiovert', sync: false });
+  unsync.advance(120);
+  assert.ok(unsync.errors.some((e) => e.id === 'unsynchronizedCardioversion'), 'Unsynchronisierter Schock bei VHF ist ein schwerer Fehler');
+
+  // Instabiles Vorhofflimmern: Kardioversion ist indiziert (ESC AF 2024, Klasse I C) und kann gelingen.
+  // Geschockt wird im Instabilitätsfenster. Wer erst mit CPAP stabilisiert, braucht sie oft nicht mehr –
+  // das ist die Lehraussage, und genau deshalb steht die Rhythmusentscheidung im Fall an letzter Stelle.
+  let gelungen = 0;
+  for (const seed of [1, 3, 5, 7, 11, 13]) {
+    const s = oedem(3, { seed });
+    s.apply({ type: 'drug', id: 'ketamine', doseMgPerKg: 0.5 });
+    s.advance(60);
+    assert.ok(s._cardioversionIndicated(), 'Schweregrad 3 ist im Ausgangszustand instabil');
+    s.apply({ type: 'cardiovert', sync: true });
+    s.advance(120);
+    if (s.rhythm.kind === 'sinus') gelungen += 1;
+    assert.ok(!s.errors.some((e) => e.id === 'cardioversionWhenStable'), 'Bei Instabilität ist die Kardioversion kein Fehler');
+  }
+  assert.ok(gelungen >= 2, `Kardioversion gelingt zu selten (${gelungen} von 6)`);
+
+  // Gegenprobe: nach erfolgreicher Stabilisierung mit CPAP ist sie keine Maßnahme mehr.
+  const stabil = oedem(3);
+  stabil.apply({ type: 'setVentilator', mode: 'NIV', nivMode: 'CPAP', peep: 10, fio2: 0.5 });
+  stabil.apply({ type: 'med', id: 'furosemide_iv', dose: 40 });
+  stabil.advance(1200);
+  assert.ok(!stabil._cardioversionIndicated(), 'Nach Stabilisierung entfällt die Indikation');
+});
+
+test('Lungenödem: Vasodilatator unterhalb der Schwelle von 110 mmHg wird gewertet', () => {
+  // DGK Master Pocket-Leitlinie Akutversorgung 2026/2027, S. 20: Vasodilatatoren erst ab
+  // systolisch 110 mmHg (IIb). Schweregrad 1 startet mit 132 mmHg, Schweregrad 2 mit 106.
+  const lauf = (lvl, stoppNach = null) => {
+    const s = new Simulation('lungenoedem_tachyarrhythmie', lvl, { seed: 7, access: 'pvk' });
+    assert.ok(s.apply({ type: 'med', id: 'nitroglycerin_iv', dose: 2 }).ok);
+    if (stoppNach !== null) { s.advance(stoppNach); s.apply({ type: 'med', id: 'nitroglycerin_iv', dose: 0 }); }
+    s.advance(300);
+    return s.errors.map((e) => e.id);
+  };
+  assert.ok(!lauf(1).includes('vasodilatorBelowThreshold'), 'Grad 1 liegt über 110 mmHg: kein Fehler');
+  assert.ok(lauf(2).includes('vasodilatorBelowThreshold'), 'Grad 2 liegt unter 110 mmHg: Fehler');
+  assert.ok(lauf(3).includes('vasodilatorBelowThreshold'), 'Grad 3 liegt unter 110 mmHg: Fehler');
+  assert.ok(!lauf(2, 60).includes('vasodilatorBelowThreshold'), 'nach 60 s gestoppt: noch kein Fehler');
+  // Der Hinweistext nennt die Schwelle schon bei der Gabe.
+  const s = new Simulation('lungenoedem_tachyarrhythmie', 2, { seed: 7, access: 'pvk' });
+  assert.match(s.apply({ type: 'med', id: 'nitroglycerin_iv', dose: 2 }).message, /110 mmHg/);
+});
+
+test('Rhythmus- und Ödemmodul bleiben in den übrigen Szenarien aus', () => {
+  for (const id of ['sepsis_ards', 'copd_hypercapnia', 'polytrauma_shock', 'vf_acs', 'dka_intubationsfalle']) {
+    const s = new Simulation(id, 2, { seed: 3, access: 'pvk' });
+    assert.ok(!s.p.rhythmModel, `${id} darf das Rhythmusmodul nicht aktivieren`);
+    assert.ok(!s.p.edemaModel, `${id} darf das Ödemmodul nicht aktivieren`);
+    s.advance(300);
+    assert.equal(s.rhythm.svFactor, 1, `${id}: Schlagvolumenfaktor muss neutral bleiben`);
+    assert.equal(s.rhythm.pulseDeficit, 0, `${id}: kein Pulsdefizit ohne Rhythmusmodul`);
+    assert.ok(s.apply({ type: 'cardiovert', sync: true }).ok === false, `${id}: Kardioversion ohne Rhythmusmodell nicht möglich`);
+    assert.ok(s.apply({ type: 'med', id: 'nitroglycerin_iv', dose: 2 }).ok !== undefined);
+  }
 });
