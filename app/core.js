@@ -3,7 +3,7 @@
 // Alles lokal: Profil, Logbuch und Freischaltungen liegen im Browser der Person.
 import { emptyReview, cleanReview } from './review.js';
 
-export const APP_VERSION = '0.8.7';
+export const APP_VERSION = '0.8.8';
 // Testphase: alle eingebauten Module ohne Lizenz nutzbar (für Kollegen-Feedback). Vor Verkauf auf false.
 export const PROTOTYPE_OPEN = true;
 export const STORAGE_KEY = 'em-hub-v1';
@@ -56,7 +56,7 @@ export const MODULES = [
   { id: 'bga-trainer', title: 'Master of Blood Gas', sub: 'Blutgasanalyse (bisher BGA-Trainer): Säure-Basen-Rechenübungen mit Fehlererkennung in 5 Lektionen, Querverweise auf Labor, Air und Bleeding', kind: 'master', patches: ['bga'], status: 'prototyp', version: '0.6', license: 'master', path: 'modules/bga-trainer/index.html', level1: 'Abschlusstest: 10 Aufgaben aus Lektion 1–4, mindestens 80 % vollständig richtig' },
   { id: 'labor', title: 'Master of Lab', sub: 'Laborwerte im Notfall (bisher Labor-Modul)', kind: 'master', patches: ['bga'], status: 'prototyp', license: 'master', path: 'modules/labor/index.html' },
   { id: 'master-cor', title: 'Master of Cor', sub: 'EKG aus einem Erregungsmodell, Herz im Thorax', kind: 'master', patches: ['cor'], status: 'prototyp', version: '0.5', license: 'master', path: 'modules/master-cor/index.html', level1: 'Abschlusstest Monitor-Quiz: mindestens 8 der letzten 10 Fälle richtig' },
-  { id: 'master-bleed', title: 'Master of Bleeding', sub: 'Blutungskontrolle, Beckengurt, Wundpacking, Gerinnung und Transfusion (Fibrinogen, PPSB, Antagonisierung), Massivtransfusion, Damage Control', kind: 'master', patches: ['bleed'], status: 'prototyp', version: '0.11', license: 'master', path: 'modules/master-bleed/index.html', level1: 'alle Wissenstests mindestens 80 %' },
+  { id: 'master-bleed', title: 'Master of Bleeding', sub: 'Blutungskontrolle, Beckengurt, Wundpacking, Gerinnung und Transfusion (Fibrinogen, PPSB, Antagonisierung), Massivtransfusion, Damage Control', kind: 'master', patches: ['bleed'], status: 'prototyp', version: '0.11.1', license: 'master', path: 'modules/master-bleed/index.html', level1: 'alle Wissenstests mindestens 80 %' },
   { id: 'master-access', title: 'Master of Access', sub: 'pVK, i.o., sonogesteuert, arteriell, ZVK – Pilot für den Skill-Pfad', kind: 'master', patches: ['access'], status: 'konzept', license: 'master' },
   { id: 'master-flow', title: 'Master of Flow', sub: 'Schock, Kreislauf, Perfusoren', kind: 'master', patches: ['flow'], status: 'konzept', license: 'master' },
   { id: 'master-resuscitation', title: 'Master of Resuscitation', sub: 'Reanimation als Ablauf und Entscheidung: 10 Lektionen mit Lernseite und Übung, 10 Skill-Karten, TEE-Sondenraum, Kanülierung von Hand, eCPR und Hysterotomie am Modell. Fachlich noch nicht gegengelesen', kind: 'master', patches: ['rea'], status: 'prototyp', version: '0.4', license: 'master', path: 'modules/master-resuscitation/index.html', level1: 'Abschlusstest mit mindestens 80 % richtig' },
