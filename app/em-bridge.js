@@ -30,6 +30,14 @@
   if (embedded) {
     addEventListener('hashchange', () => setTimeout(where, 0));
     addEventListener('load', () => setTimeout(where, 50));
+    // Ein Modul, das die Adresse mit replaceState oder pushState setzt (im Rahmen die richtige
+    // Wahl, weil sonst der Zurueck-Knopf durch die Stationen springt), loest KEIN hashchange aus.
+    // Ohne das Folgende haette der Hub den letzten Lernort nicht mehr mitbekommen. Deshalb hier
+    // einmal nachziehen, damit kein Modul daran denken muss.
+    for (const name of ['replaceState', 'pushState']) {
+      const orig = history[name];
+      if (typeof orig === 'function') history[name] = function (...args) { const r = orig.apply(history, args); setTimeout(where, 0); return r; };
+    }
   }
   const EMBridge = {
     link(mod, station) {
