@@ -284,3 +284,15 @@ test('Kopplung Cor ↔ Engine: nur gültige Zustände werden weitergereicht', ()
   assert.equal(C.cleanMilieuState({ type: 'em-milieu', v: 1, kalium: 7.1, ph: 7.1, ischaemie: null }).kalium, 7.1);
   assert.equal(C.cleanMilieuState({ type: 'em-milieu', v: 1, kalium: 7.1, ph: 7.1, ischaemie: { region: 'septal', staerke: 1 } }), null);
 });
+
+// Alles loeschen muss auch den Fortschritt in den Modulen erfassen (Pruefroutine 28.12.2026)
+test('wipeAll loescht Hub- und Modulschluessel, nichts Fremdes', () => {
+  const m = new Map([['em-hub-v1', '1'], ['em-hub-vor-beispiel', '1'], ['em-hub-inbox', '1'],
+    ['master-sono-fortschritt-v1', '1'], ['em-master-air-l1-progress', '1'], ['bga-trainer-abschlusstest', '1'],
+    ['masterOfCor.v1', '1'], ['fall05-ketoazidose-fortschritt-v1', '1'], ['resuscitation-fortschritt-v1', '1'],
+    ['theme', 'dark'], ['andere-app', 'x']]);
+  const storage = { get length() { return m.size; }, key: (i) => [...m.keys()][i], removeItem: (k) => m.delete(k) };
+  const weg = C.wipeAll(storage);
+  assert.equal(weg.length, 9);
+  assert.deepEqual([...m.keys()].sort(), ['andere-app', 'theme']);
+});

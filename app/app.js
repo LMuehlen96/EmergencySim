@@ -256,7 +256,7 @@ const VIEWS = {
       <div class="panel"><h3>Nachweis für die Leitung</h3><p class="muted">Enthält Teilnehmer-ID, Anzeigename, Stufen, Ablaufdaten und die signierten Freigaben. Keine Notizen, kein Feedback.</p><button id="share">Nachweis-Code erzeugen</button><div id="shareOut"></div></div>
       <div class="panel"><h3>Sichern und wiederherstellen</h3><div class="row"><button id="exp" class="pri">Export kopieren</button><label>Import (JSON-Datei)<input type="file" id="imp" accept="application/json,.json"></label></div>
       <textarea id="expOut" readonly hidden></textarea><p class="muted">Der Export enthält auch deinen PIN-verschlüsselten Teacher-Schlüssel, falls du Teacher bist.</p></div>
-      <div class="panel"><h3>Alles löschen</h3><button class="danger" id="wipe">Alle Daten auf diesem Gerät löschen</button></div>`;
+      <div class="panel"><h3>Alles löschen</h3><p class="muted">Löscht das Profil, das Logbuch, die Auffrischung, deinen Teacher-Schlüssel und den Fortschritt <b>in den Modulen</b> (jeder Master speichert seinen eigenen Stand). Nicht gelöscht werden Nachweis-Codes, die du schon weitergegeben hast.</p><button class="danger" id="wipe">Alle Daten auf diesem Gerät löschen</button></div>`;
   },
   auffrischung() { return reviewView(); },
   freigabe() { return teacherView(); },
@@ -601,7 +601,12 @@ function bind(v, arg) {
       save(); route();
     } catch (err) { toast(err.message); }
   });
-  on('wipe', () => confirmDlg('Alle Daten auf diesem Gerät löschen? Das lässt sich nicht rückgängig machen.', () => { S = C.emptyState(); save(); route(); }));
+  on('wipe', () => confirmDlg('Alle Daten auf diesem Gerät löschen? Das lässt sich nicht rückgängig machen.', () => {
+    // Auch den Fortschritt in den Modulen, die Sicherung vor dem Beispielprofil und die
+    // Nachrichtenablage, nicht nur das Hub-Profil.
+    let n = 0; try { n = C.wipeAll(localStorage).length; } catch { /* ohne Speicher */ }
+    S = C.emptyState(); save(); route(); toast(`${n} Einträge gelöscht, auch der Fortschritt in den Modulen`);
+  }));
   wireCopy(document); wireScan($('#view'));
   on('wGo', async () => {
     try {

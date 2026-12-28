@@ -3,7 +3,7 @@
 // Alles lokal: Profil, Logbuch und Freischaltungen liegen im Browser der Person.
 import { emptyReview, cleanReview } from './review.js';
 
-export const APP_VERSION = '0.8.4';
+export const APP_VERSION = '0.8.5';
 // Testphase: alle eingebauten Module ohne Lizenz nutzbar (für Kollegen-Feedback). Vor Verkauf auf false.
 export const PROTOTYPE_OPEN = true;
 export const STORAGE_KEY = 'em-hub-v1';
@@ -276,6 +276,24 @@ const PII_PATTERNS = [
 ];
 export function checkPersonalData(text) {
   return PII_PATTERNS.filter((p) => p.re.test(text || '')).map((p) => p.why);
+}
+
+// ---------- Alles loeschen ----------
+// "Alles löschen" hat bis 0.8.5 nur das Hub-Profil (em-hub-v1) zurueckgesetzt. Der Fortschritt
+// INNERHALB der Module liegt aber unter eigenen Schluesseln, ebenso die Sicherung des eigenen
+// Profils vor dem Beispielprofil und die Nachrichtenablage. Wer loescht, erwartet, dass alles weg
+// ist. Deshalb raeumt der Hub jetzt alle Schluessel ab, die zu ihm oder zu einem Modul gehoeren.
+// Das Muster deckt auch kuenftige Modulfassungen ab, solange sie bei dieser Benennung bleiben.
+export const DATA_KEY_PATTERN = /^(em-hub|em-master|master-|bga-trainer|labor-|fall\d*[a-z-]*|masterOfCor|resuscitation-|emergencysim)/i;
+export function appStorageKeys(storage) {
+  const out = [];
+  for (let i = 0; i < storage.length; i++) { const k = storage.key(i); if (k && DATA_KEY_PATTERN.test(k)) out.push(k); }
+  return out;
+}
+export function wipeAll(storage) {
+  const keys = appStorageKeys(storage);
+  for (const k of keys) storage.removeItem(k);
+  return keys;
 }
 
 // ---------- Nachweis für die Leitung ----------
