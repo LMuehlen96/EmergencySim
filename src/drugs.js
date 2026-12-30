@@ -12,7 +12,9 @@ export const DRUG_GROUPS = [
   { id: 'misc', label: 'Nichtopioid-Analgetika / Antipyrese' },
   { id: 'coag', label: 'Gerinnung' },
   { id: 'lytes', label: 'Elektrolyte' },
+  { id: 'metab', label: 'Stoffwechsel (Insulin, Puffer)' },
   { id: 'acs', label: 'Antithrombotika (ACS)' },
+  { id: 'cardio', label: 'Vorlastsenkung / Diurese' },
 ];
 
 export const DRUG_CATALOG = [
@@ -126,6 +128,24 @@ export const DRUG_CATALOG = [
     prep: 'als Kurzinfusion verdünnt, über 60 min (nie als Bolus)', onset: 'während der Infusion',
     info: 'Bei Hypokaliämie. Nie als Bolus – Gefahr von Herzrhythmusstörungen bis Kammerflimmern. Laufrate und periphere Höchstkonzentration nach Hausstandard.',
     model: 'Anstieg ca. 0,1 mmol/l je 10 mmol, langsam abklingend (Kalibrierung).' },
+  // --- Stoffwechsel (nur in Szenarien mit Stoffwechselmodul wirksam)
+  { id: 'insulin_iv', group: 'metab', name: 'Normalinsulin (Perfusor)', route: 'i. v. Dauerinfusion', unit: 'U/h', std: 7, min: 0, max: 20, step: 1,
+    prep: 'z. B. 50 U auf 50 ml NaCl 0,9 % = 1 U/ml', onset: 'Ketonabfall über Stunden',
+    info: 'Dosis als Laufrate, nicht als Bolus. Standarddosis 0,1 U/kg/h (bei 70 kg also 7 U/h). 0 U/h stoppt die Infusion. Bei Kalium unter 3,5 mmol/l erst Kalium substituieren und Insulin aussetzen (ADA/EASD/JBDS/AACE/DTS-Konsensus 2024).',
+    model: 'β-Hydroxybutyrat fällt bei 0,1 U/kg/h um ca. 1,0 mmol/l/h (Konsensus 2024 nennt 0,5 mmol/l/h als Mindestabfall zur Therapiekontrolle), Glukose um ca. 3 mmol/l/h, Kalium um ca. 0,5 mmol/l/h – Geschwindigkeiten als Lehrkalibrierung.' },
+  { id: 'nahco3_iv', group: 'metab', name: 'Natriumhydrogencarbonat 8,4 %', route: 'i. v. über ca. 30 min', unit: 'mmol', std: 50, min: 20, max: 100, step: 10,
+    prep: '8,4 % = 1 mmol/ml; verdünnt über 30 min, nie als Bolus', onset: 'während der Infusion',
+    info: 'Bei Ketoazidose nicht routinemäßig empfohlen (Konsensus 2024). Natriumzufuhr ohne Chlorid hebt das Bikarbonat; das gepufferte H+ wird zu CO2 und muss abgeatmet werden.',
+    model: 'Anstieg HCO3 und Natrium um je ca. 1 mmol/l je 14 mmol bei 70 kg (Verteilungsvolumen 0,2 l/kg); zusätzlich CO2-Anfall von ca. 11 ml je mmol über wenige Minuten (Kalibrierung).' },
+  // --- Vorlastsenkung und Diurese (Lungenödemmodul)
+  { id: 'nitroglycerin_iv', group: 'cardio', name: 'Glyceroltrinitrat (Perfusor)', route: 'i. v. Dauerinfusion', unit: 'mg/h', std: 2, min: 0, max: 8, step: 0.5,
+    prep: 'z. B. 50 mg auf 50 ml = 1 mg/ml', onset: 'Minuten, kurze Halbwertszeit',
+    info: 'Vorlastsenkung. Beim akuten kardialen Lungenödem mit hypertensivem Notfall nennt die DGK Master Pocket-Leitlinie Akutversorgung 2026/2027 (S. 71, Grundlage ESC/ESH 2018, Tabelle 25) Nitroglycerin i. v. 2–8 mg/h zusammen mit einem Schleifendiuretikum. Im Lungenödem-Algorithmus derselben Leitlinie (S. 20) sind Vasodilatatoren erst ab systolisch ≥ 110 mmHg vorgesehen (Empfehlungsgrad IIb); darunter nicht. 0 mg/h stoppt die Infusion.',
+    model: 'Senkt den linksatrialen Füllungsdruck um bis zu lapNitrate mmHg (szenarioabhängig) und den venösen Rückstrom; Zeitkonstanten sind Lehrkalibrierung.' },
+  { id: 'furosemide_iv', group: 'cardio', name: 'Furosemid', route: 'i. v. Bolus', unit: 'mg', std: 40, min: 10, max: 120, step: 10,
+    prep: 'unverdünnt oder in 100 ml NaCl 0,9 %', onset: 'Diurese nach ca. 10–20 min',
+    info: 'Schleifendiuretikum, beim Lungenödem Empfehlungsgrad I in jedem Ast des Algorithmus (DGK Master Pocket-Leitlinie Akutversorgung 2026/2027, S. 20). Die Dosis richtet sich nach Vormedikation und Nierenfunktion; der Simulator gibt KEINE Dosisempfehlung, die Zahl im Feld ist nur die Eingabegröße des Modells.',
+    model: 'Senkt den linksatrialen Füllungsdruck um bis zu lapDiuretic mmHg mit Wirkbeginn nach ca. 15 min; Höhe und Zeitverlauf sind Lehrkalibrierung, keine Dosis-Wirkungs-Beziehung aus der Literatur.' },
 ];
 
 export const drugById = (id) => DRUG_CATALOG.find((d) => d.id === id);
