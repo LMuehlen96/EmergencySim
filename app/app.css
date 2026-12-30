@@ -67,6 +67,9 @@ table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;p
 .check input{width:22px;height:22px;min-height:0}
 .warnbox{border-left:4px solid var(--warn);background:light-dark(#fdeeec,#2a1513);padding:10px 14px;border-radius:6px;font-size:14px}
 .note{border-left:4px solid var(--acc);background:light-dark(#e6f3f7,#10262d);padding:10px 14px;border-radius:6px;font-size:14px}
+.note.warn{border-left-color:var(--warn);background:light-dark(#fdeceb,#2d1512)}
+.note.warn strong{color:var(--warn-ink)}
+.note p{margin:6px 0 0}
 .muted{color:var(--mut);font-size:14px}
 dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);max-width:min(560px,94vw);padding:20px}
 dialog::backdrop{background:#0008}

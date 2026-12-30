@@ -16,6 +16,11 @@ function load() { try { S = C.migrate(JSON.parse(localStorage.getItem(C.STORAGE_
 function save() { try { localStorage.setItem(C.STORAGE_KEY, JSON.stringify(S)); } catch { toast('Speichern nicht möglich – Daten nur bis zum Schließen'); } }
 load();
 
+// In einer Dateivorschau oder einem sandboxed Rahmen wirft schon der ZUGRIFF auf localStorage
+// (SecurityError), nicht erst getItem. Einmal prüfen und dem Lernenden sagen, dass nichts bleibt.
+const STORAGE_OK = (() => { try { localStorage.setItem('em-probe', '1'); localStorage.removeItem('em-probe'); return true; } catch { return false; } })();
+function storageNote() { return STORAGE_OK ? '' : `<div class="note warn"><strong>Dieser Stand wird nicht gespeichert.</strong><p class="muted">Dieses Fenster hat keinen Zugriff auf den Browserspeicher, etwa in einer Dateivorschau oder einem eingebetteten Rahmen. Du kannst alles ausprobieren, aber beim Schließen ist der Fortschritt weg. Öffne die App in einem eigenen Tab, damit dein Stand bleibt.</p></div>`; }
+
 function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 2600); }
 
 // ---------- Navigation ----------
@@ -190,7 +195,7 @@ const VIEWS = {
       <div class="row"><span class="big">${total}</span><span>von ${C.PATCHES.length * 4} Stufen<br><span class="muted">offene Anfragen beim Teacher: ${open}</span></span></div>
       ${(() => { const l = C.lastPlace(S); if (l) return `<a class="btn pri" href="${esc(l.h)}">Weiter, wo du warst: ${esc(l.t || 'zuletzt geöffnet')}</a>`; return next ? `<a class="btn pri" href="#skills-skill-${next.id}">Los geht's: ${esc(next.title)}</a>` : ''; })()}
       </div><div class="patches">${sts.map(([p, s]) => patchTile(p, s)).join('')}</div></section>
-      ${assignmentBox()}${reviewBox()}
+      ${storageNote()}${assignmentBox()}${reviewBox()}
       ${tour()}
       <h2>So kommst du zur nächsten Stufe</h2>
       <ol class="steps">${C.LEVELS.map((l) => `<li><b>${l.name}</b><br><span class="muted">${esc(l.proof)}</span></li>`).join('')}</ol>
@@ -215,7 +220,7 @@ const VIEWS = {
   },
   logbuch() {
     const rows = S.log.slice().reverse().map((e) => `<tr><td data-l="Skill">${esc(skill(e.skillId)?.title || e.skillId)}</td><td data-l="Status">${esc(C.LOG_STATES[e.state])}</td><td data-l="Datum">${fmt(e.approvedAt || e.created)}</td><td data-l="Teacher">${esc(e.teacher?.name || '')}</td><td data-l="Notiz">${esc(e.note)}</td></tr>`).join('');
-    return `<h1>Logbuch</h1><p class="muted">Deine Skilltrainings mit Status. Nur Übungen am Phantom oder in der Simulation, keine Patientendaten.</p>
+    return `<h1>Logbuch</h1>${storageNote()}<p class="muted">Deine Skilltrainings mit Status. Nur Übungen am Phantom oder in der Simulation, keine Patientendaten.</p>
       ${rows ? `<table class="stack"><thead><tr><th>Skill</th><th>Status</th><th>Datum</th><th>Teacher</th><th>Notiz</th></tr></thead><tbody>${rows}</tbody></table>` : '<div class="note">Noch keine Einträge. Starte ein Skilltraining.</div>'}
       <br><a class="btn pri" href="#skills">Zum Skilltraining</a>`;
   },
